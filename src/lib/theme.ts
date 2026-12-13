@@ -168,19 +168,19 @@ export const COLORS = DARK_COLORS;
 // ─── Design Tokens (theme-independent) ─────────────────────────────
 
 export const FONTS = {
-  thin: 'Montserrat-Thin',
-  extraLight: 'Montserrat-ExtraLight',
-  light: 'Montserrat-Light',
-  regular: 'Montserrat-Regular',
-  medium: 'Montserrat-Medium',
-  semiBold: 'Montserrat-SemiBold',
-  bold: 'Montserrat-Bold',
-  extraBold: 'Montserrat-ExtraBold',
-  black: 'Montserrat-Black',
-  italic: 'Montserrat-Italic',
-  mediumItalic: 'Montserrat-MediumItalic',
-  semiBoldItalic: 'Montserrat-SemiBoldItalic',
-  boldItalic: 'Montserrat-BoldItalic',
+  thin: 'PlusJakartaSans-ExtraLight',
+  extraLight: 'PlusJakartaSans-ExtraLight',
+  light: 'PlusJakartaSans-Light',
+  regular: 'PlusJakartaSans-Regular',
+  medium: 'PlusJakartaSans-Medium',
+  semiBold: 'PlusJakartaSans-SemiBold',
+  bold: 'PlusJakartaSans-Bold',
+  extraBold: 'PlusJakartaSans-ExtraBold',
+  black: 'PlusJakartaSans-ExtraBold',
+  italic: 'PlusJakartaSans-Italic',
+  mediumItalic: 'PlusJakartaSans-MediumItalic',
+  semiBoldItalic: 'PlusJakartaSans-SemiBoldItalic',
+  boldItalic: 'PlusJakartaSans-BoldItalic',
 };
 
 export const SPACING = {

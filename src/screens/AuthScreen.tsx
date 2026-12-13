@@ -300,13 +300,11 @@ const AuthScreen = () => {
               ]}>
               {/* Header Branding */}
               <View style={styles.logoRow}>
-                <LinearGradient
-                  colors={[colors.primaryStart, colors.primaryEnd]}
-                  style={styles.logoBadge}
-                  start={{x: 0, y: 0}}
-                  end={{x: 1, y: 1}}>
-                  <Icon name="rocket" size={22} color="#FFFFFF" />
-                </LinearGradient>
+                <Image
+                  source={require('../assets/brand_icon.png')}
+                  style={styles.logoBadgeImage}
+                  resizeMode="contain"
+                />
                 <View style={styles.brandTextContainer}>
                   <Text style={[styles.logoTitle, {color: colors.textPrimary}]}>
                     PrepRole
@@ -736,17 +734,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.md,
   },
-  logoBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 5,
+  logoBadgeImage: {
+    width: 42,
+    height: 42,
   },
   brandTextContainer: {
     marginLeft: SPACING.sm + 4,

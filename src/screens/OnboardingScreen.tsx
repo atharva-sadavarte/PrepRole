@@ -8,6 +8,7 @@ import {
   Animated,
   StatusBar,
   ScrollView,
+  Image,
   useWindowDimensions,
 } from 'react-native';
 import LinearGradient from '../components/LinearGradient';
@@ -484,13 +485,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             },
           ]}>
           <View style={styles.brandRow}>
-            <View
-              style={[
-                styles.brandLogoBg,
-                {backgroundColor: colors.accentSoft},
-              ]}>
-              <Icon name="sparkles" size={15} color={colors.accent} />
-            </View>
+            <Image
+              source={require('../assets/brand_icon.png')}
+              style={styles.brandLogoImage}
+              resizeMode="contain"
+            />
             <Text style={[styles.brandTitle, {color: colors.textPrimary}]}>
               PrepRole
             </Text>
@@ -640,12 +639,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  brandLogoBg: {
+  brandLogoImage: {
     width: 28,
     height: 28,
-    borderRadius: RADIUS.sm,
-    justifyContent: 'center',
-    alignItems: 'center',
     marginRight: SPACING.xs,
   },
   brandTitle: {
