@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -13,11 +13,11 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import LinearGradient from './LinearGradient';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import type {PurchasesPackage} from 'react-native-purchases';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { PurchasesPackage } from 'react-native-purchases';
 import Icon from './Icon';
-import {useTheme} from '../context/ThemeContext';
-import {FONTS, RADIUS, SPACING} from '../lib/theme';
+import { useTheme } from '../context/ThemeContext';
+import { FONTS, RADIUS, SPACING } from '../lib/theme';
 import {
   getOfferings,
   purchasePackage,
@@ -26,9 +26,9 @@ import {
   findScanPackPackage,
   getLocalizedFallbackPrice,
 } from '../services/purchaseService';
-import {useQuota} from '../context/QuotaContext';
+import { useQuota } from '../context/QuotaContext';
 
-const {width} = Dimensions.get('window');
+const { width } = Dimensions.get('window');
 
 interface PaywallModalProps {
   visible: boolean;
@@ -50,10 +50,10 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
   reason = 'upgrade',
 }) => {
   const insets = useSafeAreaInsets();
-  const {height: screenHeight} = useWindowDimensions();
+  const { height: screenHeight } = useWindowDimensions();
   const isCompact = screenHeight < 700;
-  const {colors, isDark} = useTheme();
-  const {packages: contextPackages, monthlyPrice: contextMonthlyPrice, packPrice: contextPackPrice} = useQuota();
+  const { colors, isDark } = useTheme();
+  const { packages: contextPackages, monthlyPrice: contextMonthlyPrice, packPrice: contextPackPrice } = useQuota();
   const [selectedPlan, setSelectedPlan] = useState<PlanType>('monthly');
   const [loading, setLoading] = useState(false);
   const [packages, setPackages] = useState<PurchasesPackage[]>(contextPackages || []);
@@ -89,7 +89,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
       Alert.alert(
         'Pro Active',
         'You already have an active PrepRole Pro subscription with unlimited scans.',
-        [{text: 'Great', onPress: onClose}],
+        [{ text: 'Great', onPress: onClose }],
       );
       return;
     }
@@ -161,7 +161,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
       Alert.alert(
         'Subscription Restored',
         'Your PrepRole Pro subscription has been successfully restored! You now have unlimited scans.',
-        [{text: 'Continue', onPress: () => { onClose(); onSuccess?.(); }}],
+        [{ text: 'Continue', onPress: () => { onClose(); onSuccess?.(); } }],
       );
     } else {
       Alert.alert(
@@ -176,14 +176,14 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
   const modalTitle = isPro
     ? 'PrepRole Pro Active'
     : currentCredits === 0 || reason === 'out_of_credits'
-    ? 'Unlock PrepRole Pro'
-    : 'Upgrade to PrepRole Pro';
+      ? 'Unlock PrepRole Pro'
+      : 'Upgrade to PrepRole Pro';
 
   const modalSubtitle = isPro
     ? 'Your account has active Pro membership with unlimited ATS resume evaluations, role diagnostics, and interview drills.'
     : currentCredits === 0 || reason === 'out_of_credits'
-    ? 'You have used all your free resume scans. Upgrade to Pro for unlimited scans, deep keyword diagnostics, and interview drills.'
-    : 'Accelerate your job search with unlimited resume scans, advanced keyword optimization, and real-time interview prep.';
+      ? 'You have used all your free resume scans. Upgrade to Pro for unlimited scans, deep keyword diagnostics, and interview drills.'
+      : 'Accelerate your job search with unlimited resume scans, advanced keyword optimization, and real-time interview prep.';
 
   return (
     <Modal
@@ -191,7 +191,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
       animationType="slide"
       transparent={true}
       onRequestClose={onClose}>
-      <View style={[styles.backdrop, {backgroundColor: colors.overlay}]}>
+      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
         <View
           style={[
             styles.modalContainer,
@@ -206,8 +206,8 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
             <View style={styles.dragIndicator} />
             <TouchableOpacity
               onPress={onClose}
-              style={[styles.closeButton, {backgroundColor: isDark ? '#262320' : '#EFECE5'}]}
-              hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+              style={[styles.closeButton, { backgroundColor: isDark ? '#262320' : '#EFECE5' }]}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Icon name="close" size={18} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
@@ -218,17 +218,17 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               <LinearGradient
                 colors={[colors.primaryStart, colors.primaryEnd]}
                 style={[styles.crownBadge, isCompact && styles.crownBadgeCompact]}
-                start={{x: 0, y: 0}}
-                end={{x: 1, y: 1}}>
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}>
                 <Icon name="diamond" size={isCompact ? 20 : 24} color="#FFFFFF" />
               </LinearGradient>
             </View>
 
             {/* Title & Subtitle */}
-            <Text style={[styles.title, isCompact && styles.titleCompact, {color: colors.textPrimary}]}>
+            <Text style={[styles.title, isCompact && styles.titleCompact, { color: colors.textPrimary }]}>
               {modalTitle}
             </Text>
-            <Text style={[styles.subtitle, isCompact && styles.subtitleCompact, {color: colors.textSecondary}]}>
+            <Text style={[styles.subtitle, isCompact && styles.subtitleCompact, { color: colors.textSecondary }]}>
               {modalSubtitle}
             </Text>
 
@@ -248,7 +248,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               <View
                 style={[
                   styles.popularTag,
-                  {backgroundColor: colors.primaryStart},
+                  { backgroundColor: colors.primaryStart },
                 ]}>
                 <Text style={styles.popularTagText}>MOST POPULAR</Text>
               </View>
@@ -269,26 +269,26 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                       <View
                         style={[
                           styles.radioDot,
-                          {backgroundColor: colors.primaryStart},
+                          { backgroundColor: colors.primaryStart },
                         ]}
                       />
                     )}
                   </View>
                   <View style={styles.planTitleContainer}>
-                    <Text style={[styles.planName, {color: colors.textPrimary}]}>
+                    <Text style={[styles.planName, { color: colors.textPrimary }]}>
                       Monthly Pro
                     </Text>
-                    <Text style={[styles.planDesc, {color: colors.textSecondary}]}>
+                    <Text style={[styles.planDesc, { color: colors.textSecondary }]}>
                       Unlimited scans & continuous coaching
                     </Text>
                   </View>
                 </View>
 
                 <View style={styles.priceCol}>
-                  <Text style={[styles.priceAmount, {color: colors.primaryStart}]}>
+                  <Text style={[styles.priceAmount, { color: colors.primaryStart }]}>
                     {monthlyPrice}
                   </Text>
-                  <Text style={[styles.pricePeriod, {color: colors.textMuted}]}>
+                  <Text style={[styles.pricePeriod, { color: colors.textMuted }]}>
                     / month
                   </Text>
                 </View>
@@ -298,25 +298,25 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               <View style={styles.featuresList}>
                 <View style={styles.featureBullet}>
                   <Icon name="checkmark-circle" size={16} color={colors.success} />
-                  <Text style={[styles.featureText, {color: colors.textPrimary}]}>
+                  <Text style={[styles.featureText, { color: colors.textPrimary }]}>
                     Unlimited full ATS resume evaluations
                   </Text>
                 </View>
                 <View style={styles.featureBullet}>
                   <Icon name="checkmark-circle" size={16} color={colors.success} />
-                  <Text style={[styles.featureText, {color: colors.textPrimary}]}>
+                  <Text style={[styles.featureText, { color: colors.textPrimary }]}>
                     Target role matching & keyword gap diagnostics
                   </Text>
                 </View>
                 <View style={styles.featureBullet}>
                   <Icon name="checkmark-circle" size={16} color={colors.success} />
-                  <Text style={[styles.featureText, {color: colors.textPrimary}]}>
+                  <Text style={[styles.featureText, { color: colors.textPrimary }]}>
                     Personalized bullet rewrites with quantified impact
                   </Text>
                 </View>
                 <View style={styles.featureBullet}>
                   <Icon name="checkmark-circle" size={16} color={colors.success} />
-                  <Text style={[styles.featureText, {color: colors.textPrimary}]}>
+                  <Text style={[styles.featureText, { color: colors.textPrimary }]}>
                     {Platform.OS === 'ios'
                       ? 'Cancel anytime in Apple App Store settings'
                       : 'Cancel anytime in Google Play Store settings'}
@@ -355,26 +355,26 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                       <View
                         style={[
                           styles.radioDot,
-                          {backgroundColor: colors.primaryStart},
+                          { backgroundColor: colors.primaryStart },
                         ]}
                       />
                     )}
                   </View>
                   <View style={styles.planTitleContainer}>
-                    <Text style={[styles.planName, {color: colors.textPrimary}]}>
+                    <Text style={[styles.planName, { color: colors.textPrimary }]}>
                       5-Scan Credit Pack
                     </Text>
-                    <Text style={[styles.planDesc, {color: colors.textSecondary}]}>
+                    <Text style={[styles.planDesc, { color: colors.textSecondary }]}>
                       One-time top up • Credits never expire
                     </Text>
                   </View>
                 </View>
 
                 <View style={styles.priceCol}>
-                  <Text style={[styles.priceAmount, {color: colors.primaryStart}]}>
+                  <Text style={[styles.priceAmount, { color: colors.primaryStart }]}>
                     {packPrice}
                   </Text>
-                  <Text style={[styles.pricePeriod, {color: colors.textMuted}]}>
+                  <Text style={[styles.pricePeriod, { color: colors.textMuted }]}>
                     one-time
                   </Text>
                 </View>
@@ -383,13 +383,13 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               <View style={styles.featuresList}>
                 <View style={styles.featureBullet}>
                   <Icon name="checkmark-circle" size={16} color={colors.success} />
-                  <Text style={[styles.featureText, {color: colors.textPrimary}]}>
+                  <Text style={[styles.featureText, { color: colors.textPrimary }]}>
                     5 complete AI resume scans & scores
                   </Text>
                 </View>
                 <View style={styles.featureBullet}>
                   <Icon name="checkmark-circle" size={16} color={colors.success} />
-                  <Text style={[styles.featureText, {color: colors.textPrimary}]}>
+                  <Text style={[styles.featureText, { color: colors.textPrimary }]}>
                     No recurring subscription or auto-renew
                   </Text>
                 </View>
@@ -397,7 +397,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
             </TouchableOpacity>
 
             {/* Disclaimers */}
-            <Text style={[styles.legalText, {color: colors.textMuted}]}>
+            <Text style={[styles.legalText, { color: colors.textMuted }]}>
               {Platform.OS === 'ios'
                 ? 'Payment will be charged to your Apple ID account upon confirmation. Subscriptions renew automatically unless cancelled at least 24 hours prior to the end of the current billing period in your Apple Account Settings.'
                 : 'Payment will be charged to your Google Play account upon confirmation. Subscriptions renew automatically unless cancelled at least 24 hours prior to the end of the billing period in Google Play settings.'}
@@ -405,7 +405,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
           </ScrollView>
 
           {/* Sticky CTA & Restore Footer */}
-          <View style={[styles.stickyFooter, {borderTopColor: colors.border}]}>
+          <View style={[styles.stickyFooter, { borderTopColor: colors.border }]}>
             <TouchableOpacity
               activeOpacity={0.88}
               onPress={handlePurchase}
@@ -414,8 +414,8 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               <LinearGradient
                 colors={[colors.primaryStart, colors.primaryEnd]}
                 style={styles.ctaButton}
-                start={{x: 0, y: 0}}
-                end={{x: 1, y: 0}}>
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}>
                 {loading ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
@@ -428,8 +428,8 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                       {isPro
                         ? 'Pro Subscription Active'
                         : selectedPlan === 'monthly'
-                        ? `Get Unlimited Pro • ${monthlyPrice}/mo`
-                        : `Get 5 Scans • ${packPrice}`}
+                          ? `Get Unlimited Pro • ${monthlyPrice}/mo`
+                          : `Get 5 Scans • ${packPrice}`}
                     </Text>
                   </>
                 )}
@@ -439,7 +439,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
             <TouchableOpacity
               onPress={handleRestore}
               style={styles.restoreRow}>
-              <Text style={[styles.restoreText, {color: colors.textMuted}]}>
+              <Text style={[styles.restoreText, { color: colors.textMuted }]}>
                 Restore Existing Purchases
               </Text>
             </TouchableOpacity>
