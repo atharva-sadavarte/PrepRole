@@ -10,7 +10,8 @@ import {
   Alert,
   Platform,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../components/LinearGradient';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {COLORS, RADIUS, SPACING, ICON_SIZES, FONTS} from '../lib/theme';
 import {
@@ -31,6 +32,7 @@ export const ScoreHistoryScreen: React.FC<ScoreHistoryScreenProps> = ({
   session,
   navigation,
 }) => {
+  const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
   const [analyses, setAnalyses] = useState<ResumeAnalysisRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -177,7 +179,13 @@ export const ScoreHistoryScreen: React.FC<ScoreHistoryScreenProps> = ({
             {item.file_url ? (
               <TouchableOpacity
                 onPress={() => openResumeInViewer(item.file_url!)}
-                style={styles.historyPdfBtn}>
+                style={[
+                  styles.historyPdfBtn,
+                  {
+                    backgroundColor: colors.accentSoft,
+                    borderColor: colors.accent,
+                  },
+                ]}>
                 <Icon
                   name="eye-outline"
                   size={ICON_SIZES.sm}
@@ -207,7 +215,14 @@ export const ScoreHistoryScreen: React.FC<ScoreHistoryScreenProps> = ({
         colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
         style={styles.gradient}>
         {/* Modern Warm Minimalist Header */}
-        <View style={[styles.header, {borderBottomColor: colors.border}]}>
+        <View
+          style={[
+            styles.header,
+            {
+              paddingTop: Math.max(insets.top, StatusBar.currentHeight || 0) + SPACING.sm,
+              borderBottomColor: colors.border,
+            },
+          ]}>
           <View style={styles.headerTopRow}>
             <View
               style={[
@@ -300,7 +315,7 @@ export const ScoreHistoryScreen: React.FC<ScoreHistoryScreenProps> = ({
                           color: isActive
                             ? colors.accent
                             : colors.textSecondary,
-                          fontWeight: isActive ? '700' : '500',
+                          fontFamily: isActive ? FONTS.bold : FONTS.medium,
                         },
                       ]}>
                       {item.label}
@@ -378,7 +393,6 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.xxl + 8,
     paddingBottom: SPACING.md,
     borderBottomWidth: 1,
   },
@@ -568,11 +582,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   historyPdfBtn: {
-    backgroundColor: 'rgba(0, 210, 255, 0.12)',
     padding: 6,
     borderRadius: RADIUS.sm,
     borderWidth: 1,
-    borderColor: COLORS.accent,
   },
   deleteBtn: {
     padding: 4,
@@ -584,8 +596,13 @@ const styles = StyleSheet.create({
     padding: SPACING.xl,
   },
   emptyIconContainer: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: SPACING.md,
-    opacity: 0.5,
+    opacity: 0.75,
   },
   emptyTitle: {
     fontFamily: FONTS.bold,

@@ -1,3 +1,7 @@
+import {Platform} from 'react-native';
+
+const isIOS = Platform.OS === 'ios';
+
 export const LEGAL_CONFIG = {
   privacyPolicyUrl:
     'https://docs.google.com/document/d/1Oy63z8tcrhtVPLUujAV9V9qf8k9-Cx1oqr_CFcil7z0/edit?tab=t.0#heading=h.yzmuvtpp19qb',
@@ -29,7 +33,7 @@ export const PRIVACY_POLICY_DATA: {
     {
       title: '2. Information We Collect',
       content:
-        'We collect only the information necessary to provide, improve, and secure our services.\n\n• Account Information: When you sign in using Google Sign-In or email, we receive your name, email address, profile picture URL, and user identifier. We do not collect or store external passwords.\n• Resume & Career Content: Resumes, CVs, text excerpts, target job roles, job descriptions, and skill profiles that you voluntarily upload or input into the App for scoring, ATS analysis, and feedback.\n• Audio & Voice Data: When you practice with the AI Mock Interviewer or Pitch Trainer, you may grant microphone permission to record your responses. This audio is processed to evaluate speech clarity, pacing, and provide conversational feedback. Audio is used solely for the live session and is not used for biometric identification.\n• Camera Access (Optional): When using video-assisted interview simulations, the App may request camera permission to display a local preview to simulate a real video interview. Camera feeds are processed locally in real time on your device and are never recorded, streamed, or uploaded to our servers.\n• In-App Purchases: PrepRole utilizes Google Play Billing and RevenueCat to process subscriptions (PrepRole Pro) and one-time scan packages. We do not collect or store credit cards, bank credentials, or UPI details. All financial transactions are handled securely by Google Play.\n• Technical & Diagnostic Data: Device model, OS version, app version, network state, and diagnostic logs to diagnose crashes and maintain service quality.',
+        `We collect only the information necessary to provide, improve, and secure our services.\n\n• Account Information: When you sign in using ${isIOS ? 'your email' : 'Google Sign-In or email'}, we receive your name, email address, profile picture URL, and user identifier. We do not collect or store external passwords.\n• Resume & Career Content: Resumes, CVs, text excerpts, target job roles, job descriptions, and skill profiles that you voluntarily upload or input into the App for scoring, ATS analysis, and feedback.\n• Audio & Voice Data: When you practice with the AI Mock Interviewer or Pitch Trainer, you may grant microphone permission to record your responses. This audio is processed to evaluate speech clarity, pacing, and provide conversational feedback. Audio is used solely for the live session and is not used for biometric identification.\n• Camera Access (Optional): When using video-assisted interview simulations, the App may request camera permission to display a local preview to simulate a real video interview. Camera feeds are processed locally in real time on your device and are never recorded, streamed, or uploaded to our servers.\n• In-App Purchases: PrepRole utilizes ${isIOS ? 'Apple App Store In-App Purchases' : 'Google Play Billing'} and RevenueCat to process subscriptions (PrepRole Pro) and one-time scan packages. We do not collect or store credit cards, bank credentials, or payment details. All financial transactions are handled securely by ${isIOS ? 'Apple' : 'Google Play'}.\n• Technical & Diagnostic Data: Device model, OS version, app version, network state, and diagnostic logs to diagnose crashes and maintain service quality.`,
     },
     {
       title: '3. How We Use Your Information',
@@ -39,7 +43,7 @@ export const PRIVACY_POLICY_DATA: {
     {
       title: '4. Third-Party Services & AI Processing Disclosures',
       content:
-        'To deliver our features, we partner with trusted third-party cloud and AI providers:\n\n• Google Sign-In: User authentication (Name, email, User ID)\n• Supabase Inc.: Encrypted cloud database and storage (Row-Level Security enforced)\n• Google Gemini API: Generative AI analysis and feedback\n• RevenueCat & Google Play: In-app billing and subscription state management\n\nArtificial Intelligence (AI) Data Handling:\n• Text excerpts from your CV and interview prompts are securely transmitted to the Google Gemini API (gemini-3.6-flash) via encrypted Supabase serverless Edge Functions.\n• Your personal data and uploaded resumes are NOT used to train public machine learning or foundation AI models.\n• Data sent to the AI model is processed to return your personalized evaluation and is not retained by the AI model for external purposes.',
+        `To deliver our features, we partner with trusted third-party cloud and AI providers:\n\n• ${isIOS ? 'Authentication' : 'Google Sign-In'}: User authentication (Name, email, User ID)\n• Supabase Inc.: Encrypted cloud database and storage (Row-Level Security enforced)\n• Google Gemini API: Generative AI analysis and feedback\n• RevenueCat & ${isIOS ? 'Apple App Store' : 'Google Play'}: In-app billing and subscription state management\n\nArtificial Intelligence (AI) Data Handling:\n• Text excerpts from your CV and interview prompts are securely transmitted to the Google Gemini API (gemini-3.6-flash) via encrypted Supabase serverless Edge Functions.\n• Your personal data and uploaded resumes are NOT used to train public machine learning or foundation AI models.\n• Data sent to the AI model is processed to return your personalized evaluation and is not retained by the AI model for external purposes.`,
     },
     {
       title: '5. Data Storage, Security & Retention',
@@ -49,12 +53,14 @@ export const PRIVACY_POLICY_DATA: {
     {
       title: '6. Permissions Required by the App',
       content:
-        '• Internet Access (android.permission.INTERNET): Required to communicate with Supabase, Gemini AI, and RevenueCat.\n• Microphone (android.permission.RECORD_AUDIO): Required exclusively for speech-to-text analysis during mock interviews and pitch drills.\n• Camera (android.permission.CAMERA): Optional. Used only for live visual preview during video interview simulations; never recorded or uploaded.\n• Audio Settings (android.permission.MODIFY_AUDIO_SETTINGS): Required to play back AI coach speech feedback.',
+        isIOS
+          ? '• Network Access: Required to communicate with Supabase, Gemini AI, and RevenueCat.\n• Microphone Access: Required exclusively for speech-to-text analysis during mock interviews and pitch drills.\n• Camera Access: Optional. Used only for live visual preview during video interview simulations; never recorded or uploaded.'
+          : '• Internet Access (android.permission.INTERNET): Required to communicate with Supabase, Gemini AI, and RevenueCat.\n• Microphone (android.permission.RECORD_AUDIO): Required exclusively for speech-to-text analysis during mock interviews and pitch drills.\n• Camera (android.permission.CAMERA): Optional. Used only for live visual preview during video interview simulations; never recorded or uploaded.\n• Audio Settings (android.permission.MODIFY_AUDIO_SETTINGS): Required to play back AI coach speech feedback.',
     },
     {
       title: '7. Your Rights and Data Deletion',
       content:
-        'Under applicable privacy regulations (including GDPR and Google Play User Data policies), you have the right to access, rectify, or request permanent deletion of your data.\n\nTo request account deletion:\n1. Delete individual files from the History screen inside the App.\n2. Or send an email to atharvaplayconsole@gmail.com with the subject line "Account Deletion Request". We will permanently delete your profile, resumes, and score history within 30 days.',
+        `Under applicable privacy regulations (including GDPR and ${isIOS ? 'App Store' : 'Google Play'} User Data policies), you have the right to access, rectify, or request permanent deletion of your data.\n\nTo request account deletion:\n1. Delete individual files from the History screen inside the App.\n2. Or send an email to atharvaplayconsole@gmail.com with the subject line "Account Deletion Request". We will permanently delete your profile, resumes, and score history within 30 days.`,
     },
     {
       title: '8. Contact Information',
@@ -85,12 +91,14 @@ export const TERMS_OF_SERVICE_DATA: {
     {
       title: '3. User Accounts',
       content:
-        'You access the App via Google Sign-In or verified Email & Password authentication. You are responsible for maintaining the confidentiality of your account credentials and for all activities that occur under your account.',
+        `You access the App via ${isIOS ? 'verified Email & Password authentication or supported sign-in methods' : 'Google Sign-In or verified Email & Password authentication'}. You are responsible for maintaining the confidentiality of your account credentials and for all activities that occur under your account.`,
     },
     {
       title: '4. Subscriptions & Billing',
       content:
-        '• Google Play Billing: Subscriptions (PrepRole Pro) and consumable credit packages are processed securely through Google Play Billing. We never store credit or debit card numbers.\n• Auto-Renewal: Subscriptions automatically renew at the end of each billing period unless canceled at least 24 hours prior to renewal.\n• Cancellation: You can cancel your subscription at any time via: Google Play Store → Profile → Payments & subscriptions → Subscriptions.\n• Refunds: Handled directly through Google Play Support in accordance with Google Play refund policies.',
+        isIOS
+          ? '• App Store Billing: Subscriptions (PrepRole Pro) and consumable credit packages are processed securely through Apple In-App Purchase. We never store credit or debit card numbers.\n• Auto-Renewal: Subscriptions automatically renew at the end of each billing period unless canceled at least 24 hours prior to renewal.\n• Cancellation: You can cancel your subscription at any time via: iOS Settings → Apple ID → Subscriptions.\n• Refunds: Handled directly through Apple Support in accordance with Apple Media Services terms.'
+          : '• Google Play Billing: Subscriptions (PrepRole Pro) and consumable credit packages are processed securely through Google Play Billing. We never store credit or debit card numbers.\n• Auto-Renewal: Subscriptions automatically renew at the end of each billing period unless canceled at least 24 hours prior to renewal.\n• Cancellation: You can cancel your subscription at any time via: Google Play Store → Profile → Payments & subscriptions → Subscriptions.\n• Refunds: Handled directly through Google Play Support in accordance with Google Play refund policies.',
     },
     {
       title: '5. Intellectual Property & Your Content',

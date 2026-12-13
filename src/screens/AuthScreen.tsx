@@ -15,7 +15,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   GoogleSignin,
@@ -37,11 +37,17 @@ import {
 
 const {width, height} = Dimensions.get('window');
 
-GoogleSignin.configure({
-  webClientId:
-    '879098542160-7374vk24bv0i9llla0ie3lr0b2o6ge4s.apps.googleusercontent.com',
-  offlineAccess: true,
-});
+const GOOGLE_WEB_CLIENT_ID =
+  '879098542160-7374vk24bv0i9llla0ie3lr0b2o6ge4s.apps.googleusercontent.com';
+const GOOGLE_IOS_CLIENT_ID = ''; // Add iOS OAuth Client ID + reversed URL scheme in Info.plist for iOS Google Sign-In
+
+if (Platform.OS === 'android' || GOOGLE_IOS_CLIENT_ID) {
+  GoogleSignin.configure({
+    webClientId: GOOGLE_WEB_CLIENT_ID,
+    ...(GOOGLE_IOS_CLIENT_ID ? {iosClientId: GOOGLE_IOS_CLIENT_ID} : {}),
+    offlineAccess: true,
+  });
+}
 
 type AuthMode = 'signin' | 'signup';
 
@@ -202,6 +208,14 @@ const AuthScreen = () => {
 
   // Google Sign-In Handler
   const handleGoogleSignIn = async () => {
+    if (Platform.OS === 'ios' && !GOOGLE_IOS_CLIENT_ID) {
+      Alert.alert(
+        'Google Sign-In Unavailable on iOS',
+        'iOS OAuth Client ID is not configured yet. Please sign in with your email and password.',
+      );
+      return;
+    }
+
     try {
       setGoogleLoading(true);
       await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog: true});
@@ -619,7 +633,10 @@ const AuthScreen = () => {
 
               {/* Google Sign-In Button */}
               <TouchableOpacity
-                style={styles.googleButton}
+                style={[
+                  styles.googleButton,
+                  !isDark && {borderWidth: 1, borderColor: colors.border},
+                ]}
                 onPress={handleGoogleSignIn}
                 disabled={googleLoading || emailLoading}
                 activeOpacity={0.88}>
@@ -811,6 +828,7 @@ const styles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
+    height: '100%',
     fontFamily: FONTS.regular,
     fontSize: 14,
     paddingVertical: 0,

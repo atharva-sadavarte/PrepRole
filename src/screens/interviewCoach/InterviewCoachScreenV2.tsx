@@ -11,8 +11,9 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
@@ -330,6 +331,8 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
 
       <ScrollView
         style={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         contentContainerStyle={[
           styles.scrollContent,
           {paddingBottom: Math.max(insets.bottom, 20) + 40},
@@ -344,10 +347,10 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
               <Icon name="sparkles" size={14} color="#6EE7B7" />
               <Text style={styles.bannerBadgeText}>10 Progressive Rounds (R1 to R10)</Text>
             </View>
-            <Text style={[styles.bannerTitle, {color: colors.textPrimary}]}>
+            <Text style={[styles.bannerTitle, {color: '#FFFFFF'}]}>
               Simulate Real High-Stakes Tech Interviews
             </Text>
-            <Text style={[styles.bannerDesc, {color: colors.textSecondary}]}>
+            <Text style={[styles.bannerDesc, {color: 'rgba(255, 255, 255, 0.78)'}]}>
               Target any role. Progress from warm-ups to real executive interview trials with multi-attribute scoring and tailored model answers.
             </Text>
           </LinearGradient>

@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from './LinearGradient';
 import {useTheme} from '../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../lib/theme';
 import Icon from './Icon';

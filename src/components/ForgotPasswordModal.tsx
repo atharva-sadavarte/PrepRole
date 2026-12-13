@@ -12,7 +12,8 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from './LinearGradient';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {SPACING, RADIUS, ICON_SIZES, FONTS} from '../lib/theme';
 import Icon from './Icon';
@@ -42,6 +43,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   onSuccess,
 }) => {
   const {colors, isDark} = useTheme();
+  const insets = useSafeAreaInsets();
 
   const [step, setStep] = useState<Step>(
     isDirectRecovery ? 'VERIFY_OTP' : 'REQUEST',
@@ -218,7 +220,13 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.keyboardAvoid}>
           <ScrollView
-            contentContainerStyle={styles.scrollContainer}
+            contentContainerStyle={[
+              styles.scrollContainer,
+              {
+                paddingTop: Math.max(insets.top, SPACING.xl),
+                paddingBottom: Math.max(insets.bottom, SPACING.xl),
+              },
+            ]}
             bounces={false}
             keyboardShouldPersistTaps="handled">
             <View
@@ -659,6 +667,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    height: '100%',
     fontFamily: FONTS.regular,
     fontSize: 14,
     paddingVertical: 0,

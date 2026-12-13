@@ -10,7 +10,7 @@ import {
   Share,
   Platform,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {RADIUS, SPACING, ICON_SIZES, FONTS, SHADOWS} from '../lib/theme';
@@ -154,7 +154,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
           contentContainerStyle={[
             styles.scrollContent,
             {
-              paddingBottom: Math.max(insets.bottom, 48) + SPACING.xxl,
+              paddingBottom: Math.max(insets.bottom, 24) + SPACING.lg,
             },
           ]}>
           {/* Target Role Banner */}
@@ -485,7 +485,9 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     color: colors.accent,
                     fontFamily: FONTS.bold,
                   },
-                ]}>
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit>
                 Tips ({improvements.length})
               </Text>
             </TouchableOpacity>
@@ -520,7 +522,9 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     color: colors.accent,
                     fontFamily: FONTS.bold,
                   },
-                ]}>
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit>
                 Skills
               </Text>
             </TouchableOpacity>
@@ -555,7 +559,9 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     color: colors.accent,
                     fontFamily: FONTS.bold,
                   },
-                ]}>
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit>
                 Strengths
               </Text>
             </TouchableOpacity>
@@ -998,6 +1004,7 @@ const styles = StyleSheet.create({
   },
   sourceContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
@@ -1013,6 +1020,7 @@ const styles = StyleSheet.create({
   fileSub: {
     fontFamily: FONTS.medium,
     fontSize: 12,
+    flexShrink: 1,
     maxWidth: 160,
   },
   previewBadgeBtn: {
@@ -1104,6 +1112,7 @@ const styles = StyleSheet.create({
   tabButton: {
     flex: 1,
     paddingVertical: 9,
+    paddingHorizontal: 4,
     alignItems: 'center',
     borderRadius: RADIUS.sm,
     flexDirection: 'row',
@@ -1150,6 +1159,7 @@ const styles = StyleSheet.create({
   },
   filtersRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     marginBottom: SPACING.md,
   },

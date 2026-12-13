@@ -9,8 +9,10 @@ import {
   Dimensions,
   ActivityIndicator,
   Alert,
+  Platform,
+  useWindowDimensions,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from './LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {PurchasesPackage} from 'react-native-purchases';
 import Icon from './Icon';
@@ -48,6 +50,8 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
   reason = 'upgrade',
 }) => {
   const insets = useSafeAreaInsets();
+  const {height: screenHeight} = useWindowDimensions();
+  const isCompact = screenHeight < 700;
   const {colors, isDark} = useTheme();
   const {packages: contextPackages, monthlyPrice: contextMonthlyPrice, packPrice: contextPackPrice} = useQuota();
   const [selectedPlan, setSelectedPlan] = useState<PlanType>('monthly');
@@ -118,14 +122,15 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
         return;
       }
 
-      // Fallback in dev before Google Play products are approved by Google
+      // Fallback in dev before App Store / Google Play products are approved
       setTimeout(() => {
         setLoading(false);
+        const storeName = Platform.OS === 'ios' ? 'App Store' : 'Google Play';
         Alert.alert(
-          'Google Play Billing Ready',
+          `${storeName} Billing Ready`,
           selectedPlan === 'monthly'
-            ? 'RevenueCat initialized. In production, this package initiates your monthly Pro subscription via Google Play Billing.'
-            : 'RevenueCat initialized. In production, this triggers your one-time 5-scan purchase via Google Play Billing.',
+            ? `RevenueCat initialized. In production, this package initiates your monthly Pro subscription via ${storeName} Billing.`
+            : `RevenueCat initialized. In production, this triggers your one-time 5-scan purchase via ${storeName} Billing.`,
           [
             {
               text: 'Simulate Upgrade (Dev)',
@@ -161,7 +166,9 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
     } else {
       Alert.alert(
         'No Active Subscription',
-        'No active Pro subscription was found for this Google Play account.',
+        Platform.OS === 'ios'
+          ? 'No active Pro subscription was found for this Apple ID.'
+          : 'No active Pro subscription was found for this Google Play account.',
       );
     }
   };
@@ -207,21 +214,21 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
 
           <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
             {/* Crown / Diamond Badge */}
-            <View style={styles.badgeRow}>
+            <View style={[styles.badgeRow, isCompact && styles.badgeRowCompact]}>
               <LinearGradient
                 colors={[colors.primaryStart, colors.primaryEnd]}
-                style={styles.crownBadge}
+                style={[styles.crownBadge, isCompact && styles.crownBadgeCompact]}
                 start={{x: 0, y: 0}}
                 end={{x: 1, y: 1}}>
-                <Icon name="diamond" size={24} color="#FFFFFF" />
+                <Icon name="diamond" size={isCompact ? 20 : 24} color="#FFFFFF" />
               </LinearGradient>
             </View>
 
             {/* Title & Subtitle */}
-            <Text style={[styles.title, {color: colors.textPrimary}]}>
+            <Text style={[styles.title, isCompact && styles.titleCompact, {color: colors.textPrimary}]}>
               {modalTitle}
             </Text>
-            <Text style={[styles.subtitle, {color: colors.textSecondary}]}>
+            <Text style={[styles.subtitle, isCompact && styles.subtitleCompact, {color: colors.textSecondary}]}>
               {modalSubtitle}
             </Text>
 
@@ -310,7 +317,9 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                 <View style={styles.featureBullet}>
                   <Icon name="checkmark-circle" size={16} color={colors.success} />
                   <Text style={[styles.featureText, {color: colors.textPrimary}]}>
-                    Cancel anytime in Google Play Store settings
+                    {Platform.OS === 'ios'
+                      ? 'Cancel anytime in Apple App Store settings'
+                      : 'Cancel anytime in Google Play Store settings'}
                   </Text>
                 </View>
               </View>
@@ -387,7 +396,16 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               </View>
             </TouchableOpacity>
 
-            {/* CTA Button */}
+            {/* Disclaimers */}
+            <Text style={[styles.legalText, {color: colors.textMuted}]}>
+              {Platform.OS === 'ios'
+                ? 'Payment will be charged to your Apple ID account upon confirmation. Subscriptions renew automatically unless cancelled at least 24 hours prior to the end of the current billing period in your Apple Account Settings.'
+                : 'Payment will be charged to your Google Play account upon confirmation. Subscriptions renew automatically unless cancelled at least 24 hours prior to the end of the billing period in Google Play settings.'}
+            </Text>
+          </ScrollView>
+
+          {/* Sticky CTA & Restore Footer */}
+          <View style={[styles.stickyFooter, {borderTopColor: colors.border}]}>
             <TouchableOpacity
               activeOpacity={0.88}
               onPress={handlePurchase}
@@ -403,7 +421,10 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                 ) : (
                   <>
                     <Icon name="shield-checkmark" size={18} color="#FFFFFF" />
-                    <Text style={styles.ctaText}>
+                    <Text
+                      style={styles.ctaText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit>
                       {isPro
                         ? 'Pro Subscription Active'
                         : selectedPlan === 'monthly'
@@ -415,7 +436,6 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               </LinearGradient>
             </TouchableOpacity>
 
-            {/* Restore purchases link */}
             <TouchableOpacity
               onPress={handleRestore}
               style={styles.restoreRow}>
@@ -423,12 +443,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                 Restore Existing Purchases
               </Text>
             </TouchableOpacity>
-
-            {/* Disclaimers */}
-            <Text style={[styles.legalText, {color: colors.textMuted}]}>
-              Payment will be charged to your Google Play account upon confirmation. Subscriptions renew automatically unless cancelled at least 24 hours prior to the end of the billing period in Google Play settings.
-            </Text>
-          </ScrollView>
+          </View>
         </View>
       </View>
     </Modal>
@@ -476,6 +491,9 @@ const styles = StyleSheet.create({
     marginTop: SPACING.md,
     marginBottom: SPACING.xs,
   },
+  badgeRowCompact: {
+    marginTop: SPACING.xs,
+  },
   crownBadge: {
     width: 52,
     height: 52,
@@ -484,11 +502,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     elevation: 4,
   },
+  crownBadgeCompact: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+  },
   title: {
     fontFamily: FONTS.bold,
     fontSize: 22,
     textAlign: 'center',
     marginTop: SPACING.sm,
+  },
+  titleCompact: {
+    fontSize: 20,
+    marginTop: SPACING.xs,
   },
   subtitle: {
     fontFamily: FONTS.regular,
@@ -498,6 +525,11 @@ const styles = StyleSheet.create({
     marginTop: SPACING.xs,
     marginBottom: SPACING.lg,
     paddingHorizontal: SPACING.xs,
+  },
+  subtitleCompact: {
+    fontSize: 12.5,
+    lineHeight: 17.5,
+    marginBottom: SPACING.md,
   },
   planCard: {
     borderRadius: RADIUS.lg,
@@ -544,6 +576,7 @@ const styles = StyleSheet.create({
   },
   planTitleContainer: {
     flex: 1,
+    marginRight: SPACING.sm,
   },
   planName: {
     fontFamily: FONTS.bold,
@@ -577,12 +610,17 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   featureText: {
+    flex: 1,
     fontFamily: FONTS.medium,
     fontSize: 12.5,
     marginLeft: 8,
   },
+  stickyFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: SPACING.sm + 2,
+  },
   ctaWrapper: {
-    marginTop: SPACING.lg,
+    marginTop: 0,
   },
   ctaButton: {
     height: 52,
@@ -594,6 +632,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   ctaText: {
+    flexShrink: 1,
     color: '#FFFFFF',
     fontFamily: FONTS.bold,
     fontSize: 15.5,
@@ -601,7 +640,8 @@ const styles = StyleSheet.create({
   },
   restoreRow: {
     alignItems: 'center',
-    paddingVertical: SPACING.sm + 2,
+    paddingTop: SPACING.sm,
+    paddingBottom: 2,
   },
   restoreText: {
     fontFamily: FONTS.medium,
@@ -613,8 +653,8 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     lineHeight: 14.5,
     textAlign: 'center',
-    marginTop: SPACING.xs,
-    marginBottom: SPACING.md,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.sm,
   },
 });
 

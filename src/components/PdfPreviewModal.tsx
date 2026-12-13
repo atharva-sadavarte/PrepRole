@@ -98,6 +98,13 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
     }).start();
 
     const loadPdf = async () => {
+      if (Platform.OS === 'ios') {
+        if (isMounted) {
+          setError(null);
+          setLoading(false);
+        }
+        return;
+      }
       setLoading(true);
       setError(null);
       try {
@@ -239,6 +246,50 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                 <Text style={[styles.loadingSub, {color: colors.textSecondary}]}>
                   Generating high-resolution page render directly from device...
                 </Text>
+              </View>
+            </View>
+          ) : Platform.OS === 'ios' && pages.length === 0 ? (
+            <View style={styles.centeredState}>
+              <View
+                style={[
+                  styles.errorCard,
+                  {
+                    backgroundColor: colors.bgCard,
+                    borderColor: colors.border,
+                    ...SHADOWS.card,
+                  },
+                ]}>
+                <View
+                  style={[
+                    styles.errorIconCircle,
+                    {
+                      backgroundColor: colors.accentSoft,
+                    },
+                  ]}>
+                  <Icon name="document-text" size={32} color={colors.accent} />
+                </View>
+                <Text style={[styles.errorTitle, {color: colors.textPrimary}]}>
+                  Document Ready
+                </Text>
+                <Text style={[styles.errorSub, {color: colors.textSecondary}]}>
+                  {fileName}
+                  {fileSize ? ` (${formatFileSize(fileSize)})` : ''} is attached
+                  and ready for AI resume analysis.
+                </Text>
+                <TouchableOpacity
+                  style={[styles.systemViewerBtn, {backgroundColor: colors.accent}]}
+                  onPress={handleOpenExternal}
+                  activeOpacity={0.8}>
+                  <Icon
+                    name="open-outline"
+                    size={16}
+                    color="#FFFFFF"
+                    style={{marginRight: 6}}
+                  />
+                  <Text style={styles.systemViewerBtnText}>
+                    Open in Quick Look
+                  </Text>
+                </TouchableOpacity>
               </View>
             </View>
           ) : error ? (

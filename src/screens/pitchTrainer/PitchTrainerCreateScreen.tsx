@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
@@ -256,6 +257,8 @@ export const PitchTrainerCreateScreen: React.FC<PitchTrainerCreateScreenProps> =
 
       <ScrollView
         style={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
         contentContainerStyle={[
           styles.scrollContent,
           {paddingBottom: Math.max(insets.bottom, 20) + 90},

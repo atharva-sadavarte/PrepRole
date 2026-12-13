@@ -1,6 +1,6 @@
 import React, {useEffect, useRef} from 'react';
 import {View, Text, StyleSheet, Animated} from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from './LinearGradient';
 import {useTheme} from '../context/ThemeContext';
 import {COLORS, RADIUS, SPACING, FONTS} from '../lib/theme';
 import {ScoreTier} from '../types/resume';

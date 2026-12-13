@@ -44,6 +44,13 @@ export async function initPurchases(userId?: string): Promise<void> {
 
     Purchases.setLogLevel(__DEV__ ? LOG_LEVEL.DEBUG : LOG_LEVEL.INFO);
 
+    if (!REVENUECAT_PUBLIC_KEY) {
+      console.log(
+        'ℹ️ RevenueCat skipped (no API key configured for this platform in src/config/purchases.ts)',
+      );
+      return;
+    }
+
     if (Platform.OS === 'android' || !REVENUECAT_PUBLIC_KEY.startsWith('goog_')) {
       Purchases.configure({
         apiKey: REVENUECAT_PUBLIC_KEY,
@@ -155,6 +162,9 @@ export function findScanPackPackage(packages: PurchasesPackage[]): PurchasesPack
  * Fetches available offerings from RevenueCat
  */
 export async function getOfferings(): Promise<PurchasesPackage[]> {
+  if (!isConfigured) {
+    return [];
+  }
   try {
     const offerings = await Purchases.getOfferings();
     if (offerings.current && offerings.current.availablePackages.length !== 0) {
@@ -184,6 +194,9 @@ export async function getOfferings(): Promise<PurchasesPackage[]> {
 export async function purchasePackage(
   pkg: PurchasesPackage,
 ): Promise<{customerInfo: CustomerInfo; success: boolean}> {
+  if (!isConfigured) {
+    throw new Error('In-app purchases are not configured for this platform yet.');
+  }
   try {
     const {customerInfo} = await Purchases.purchasePackage(pkg);
     return {customerInfo, success: true};
@@ -200,6 +213,9 @@ export async function purchasePackage(
  * Restores previous purchases
  */
 export async function restorePurchases(): Promise<CustomerInfo | null> {
+  if (!isConfigured) {
+    return null;
+  }
   try {
     const customerInfo = await Purchases.restorePurchases();
     return customerInfo;

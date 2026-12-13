@@ -4,18 +4,17 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Dimensions,
   FlatList,
   Animated,
   StatusBar,
+  ScrollView,
+  useWindowDimensions,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {COLORS, FONTS, RADIUS, SPACING, ICON_SIZES} from '../lib/theme';
 import Icon from '../components/Icon';
-
-const {width: SCREEN_WIDTH} = Dimensions.get('window');
 
 interface OnboardingSlide {
   id: string;
@@ -63,15 +62,19 @@ const ONBOARDING_SLIDES: OnboardingSlide[] = [
 interface OnboardingScreenProps {
   onFinish: () => void;
   isModalMode?: boolean;
+  initialSlide?: number;
 }
 
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   onFinish,
   isModalMode = false,
+  initialSlide = 0,
 }) => {
   const {colors, isDark} = useTheme();
   const insets = useSafeAreaInsets();
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const {width: screenWidth, height: screenHeight} = useWindowDimensions();
+  const isCompact = screenHeight < 700;
+  const [currentIndex, setCurrentIndex] = useState(initialSlide);
   const flatListRef = useRef<FlatList>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
 
@@ -389,7 +392,14 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
   const renderSlide = ({item}: {item: OnboardingSlide}) => {
     return (
-      <View style={[styles.slideContainer, {width: SCREEN_WIDTH}]}>
+      <ScrollView
+        style={{width: screenWidth, flex: 1}}
+        contentContainerStyle={[
+          styles.slideContainer,
+          isCompact && styles.slideContainerCompact,
+        ]}
+        showsVerticalScrollIndicator={false}
+        bounces={false}>
         {/* Top Badge */}
         <View
           style={[
@@ -409,15 +419,25 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
         </View>
 
         {/* Title & Subtitle */}
-        <Text style={[styles.title, {color: colors.textPrimary}]}>
+        <Text
+          style={[
+            styles.title,
+            isCompact && styles.titleCompact,
+            {color: colors.textPrimary},
+          ]}>
           {item.title}
         </Text>
-        <Text style={[styles.subtitle, {color: colors.textSecondary}]}>
+        <Text
+          style={[
+            styles.subtitle,
+            isCompact && styles.subtitleCompact,
+            {color: colors.textSecondary},
+          ]}>
           {item.subtitle}
         </Text>
 
         {/* Feature Tags */}
-        <View style={styles.tagRow}>
+        <View style={[styles.tagRow, isCompact && styles.tagRowCompact]}>
           {item.tags.map((tag, idx) => (
             <View
               key={idx}
@@ -443,7 +463,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
         {/* Visual Showcase Card */}
         <View style={styles.visualWrapper}>{renderVisualCard(item.type)}</View>
-      </View>
+      </ScrollView>
     );
   };
 
@@ -512,6 +532,12 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           keyExtractor={item => item.id}
           horizontal
           pagingEnabled
+          initialScrollIndex={initialSlide}
+          getItemLayout={(_, index) => ({
+            length: screenWidth,
+            offset: screenWidth * index,
+            index,
+          })}
           showsHorizontalScrollIndicator={false}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
@@ -528,16 +554,16 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           style={[
             styles.bottomBar,
             {
-              paddingBottom: Math.max(insets.bottom, 24) + SPACING.md,
+              paddingBottom: Math.max(insets.bottom + SPACING.md, 24),
             },
           ]}>
           {/* Animated Dots */}
           <View style={styles.paginationDots}>
             {ONBOARDING_SLIDES.map((_, index) => {
               const inputRange = [
-                (index - 1) * SCREEN_WIDTH,
-                index * SCREEN_WIDTH,
-                (index + 1) * SCREEN_WIDTH,
+                (index - 1) * screenWidth,
+                index * screenWidth,
+                (index + 1) * screenWidth,
               ];
 
               const dotWidth = scrollX.interpolate({
@@ -643,10 +669,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   slideContainer: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: SPACING.lg,
     paddingTop: SPACING.md,
     alignItems: 'center',
+  },
+  slideContainerCompact: {
+    paddingTop: SPACING.xs,
   },
   badgePill: {
     flexDirection: 'row',
@@ -678,6 +707,10 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xs,
     paddingHorizontal: SPACING.xs,
   },
+  titleCompact: {
+    fontSize: 22,
+    lineHeight: 28,
+  },
   subtitle: {
     fontFamily: FONTS.regular,
     fontSize: 13,
@@ -686,12 +719,19 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.md,
     paddingHorizontal: SPACING.sm,
   },
+  subtitleCompact: {
+    lineHeight: 18,
+    marginBottom: SPACING.sm,
+  },
   tagRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
     gap: 6,
     marginBottom: SPACING.md,
+  },
+  tagRowCompact: {
+    marginBottom: SPACING.sm,
   },
   tagPill: {
     flexDirection: 'row',

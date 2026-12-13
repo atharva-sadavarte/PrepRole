@@ -11,7 +11,7 @@ import {
   Dimensions,
   Alert,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../lib/theme';
@@ -367,7 +367,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                 </Text>
                 <Text
                   style={[styles.pillarDesc, {color: colors.textSecondary}]}>
-                  Present $\rightarrow$ Past $\rightarrow$ Future flow
+                  Present → Past → Future flow
                 </Text>
               </View>
 

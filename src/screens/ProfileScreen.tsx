@@ -13,8 +13,10 @@ import {
   ActivityIndicator,
   Modal,
   Linking,
+  Platform,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../components/LinearGradient';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {GoogleSignin} from '@react-native-google-signin/google-signin';
 import {supabase} from '../lib/supabase';
 import {useTheme} from '../context/ThemeContext';
@@ -43,6 +45,7 @@ interface ProfileScreenProps {
 }
 
 const ProfileScreen = ({session}: ProfileScreenProps) => {
+  const insets = useSafeAreaInsets();
   const {colors, isDark, themeSetting, setThemeSetting} = useTheme();
   const {
     quota,
@@ -190,7 +193,9 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
       } else {
         Alert.alert(
           'No Active Subscription',
-          'No active Pro subscriptions were found for this Google Play account.',
+          Platform.OS === 'ios'
+            ? 'No active Pro subscriptions were found for this Apple App Store account.'
+            : 'No active Pro subscriptions were found for this Google Play account.',
         );
       }
     } catch (err: any) {
@@ -291,6 +296,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
           style={[
             styles.header,
             {
+              paddingTop: Math.max(insets.top, StatusBar.currentHeight || 0) + SPACING.sm,
               backgroundColor: colors.bgDark,
               borderBottomColor: colors.border,
             },
@@ -386,10 +392,14 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
               </LinearGradient>
             </View>
 
-            <Text style={[styles.userName, {color: colors.textPrimary}]}>
+            <Text
+              style={[styles.userName, {color: colors.textPrimary}]}
+              numberOfLines={1}>
               {userName}
             </Text>
-            <Text style={[styles.userEmail, {color: colors.textSecondary}]}>
+            <Text
+              style={[styles.userEmail, {color: colors.textSecondary}]}
+              numberOfLines={1}>
               {userEmail}
             </Text>
 
@@ -411,7 +421,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                 <Text
                   style={[
                     styles.memberText,
-                    {color: colors.primaryStart, fontWeight: '700'},
+                    {color: colors.primaryStart, fontFamily: FONTS.bold},
                   ]}>
                   PrepRole Pro Member
                 </Text>
@@ -503,7 +513,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                 },
               ]}>
               <View style={styles.planSectionHeader}>
-                <View style={{flexDirection: 'row', alignItems: 'center'}}>
+                <View style={{flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: SPACING.sm}}>
                   <LinearGradient
                     colors={[colors.primaryStart, colors.primaryEnd]}
                     style={styles.planCrownIcon}
@@ -511,7 +521,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                     end={{x: 1, y: 1}}>
                     <Icon name="diamond" size={16} color="#FFFFFF" />
                   </LinearGradient>
-                  <View style={{marginLeft: SPACING.sm}}>
+                  <View style={{marginLeft: SPACING.sm, flex: 1}}>
                     <Text
                       style={[
                         styles.planCardTitle,
@@ -589,7 +599,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                 },
               ]}>
               <View style={styles.planSectionHeader}>
-                <View style={{flexDirection: 'row', alignItems: 'center'}}>
+                <View style={{flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: SPACING.sm}}>
                   <LinearGradient
                     colors={[colors.primaryStart, colors.primaryEnd]}
                     style={styles.planCrownIcon}
@@ -597,7 +607,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                     end={{x: 1, y: 1}}>
                     <Icon name="diamond" size={16} color="#FFFFFF" />
                   </LinearGradient>
-                  <View style={{marginLeft: SPACING.sm}}>
+                  <View style={{marginLeft: SPACING.sm, flex: 1}}>
                     <Text
                       style={[
                         styles.planCardTitle,
@@ -625,7 +635,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                   <Text
                     style={[
                       styles.freeTierBadgeText,
-                      {color: colors.primaryStart, fontWeight: '700'},
+                      {color: colors.primaryStart, fontFamily: FONTS.bold},
                     ]}>
                     PRO ACTIVE
                   </Text>
@@ -747,7 +757,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                       style={[
                         styles.themeOptionText,
                         {color: active ? '#FFFFFF' : colors.textSecondary},
-                        active && {fontWeight: '700'},
+                        active && {fontFamily: FONTS.bold},
                       ]}>
                       {item.label}
                     </Text>
@@ -825,7 +835,12 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
       </LinearGradient>
 
       {/* Custom Warm Sign Out Confirmation Modal */}
-      {showSignOutModal && (
+      <Modal
+        visible={showSignOutModal}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={handleCancelSignOut}>
         <Animated.View
           style={[
             styles.modalBackdrop,
@@ -911,12 +926,13 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
             </View>
           </Animated.View>
         </Animated.View>
-      )}
+      </Modal>
 
       {/* App Tour / Onboarding Modal */}
       <Modal
         visible={showTourModal}
         animationType="slide"
+        presentationStyle="fullScreen"
         onRequestClose={() => setShowTourModal(false)}>
         <OnboardingScreen
           onFinish={() => setShowTourModal(false)}
@@ -969,11 +985,10 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingTop: SPACING.md,
-    paddingBottom: SPACING.xxl * 2,
+    paddingBottom: SPACING.xl,
   },
   header: {
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.xxl + 8,
     paddingBottom: SPACING.md,
     borderBottomWidth: 1,
     zIndex: 10,
@@ -1099,7 +1114,7 @@ const styles = StyleSheet.create({
   },
   statsGrid: {
     flexDirection: 'row',
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: SPACING.lg,
     gap: SPACING.sm,
     marginBottom: SPACING.lg,
   },
@@ -1219,11 +1234,14 @@ const styles = StyleSheet.create({
   menuLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
+    marginRight: SPACING.sm,
     gap: SPACING.md,
   },
   menuLabel: {
     fontFamily: FONTS.semiBold,
     fontSize: 15,
+    flexShrink: 1,
   },
   signOutButton: {
     flexDirection: 'row',

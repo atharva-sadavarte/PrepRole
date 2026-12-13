@@ -7,7 +7,7 @@ import {
   Dimensions,
   StatusBar,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../components/LinearGradient';
 import {useTheme} from '../context/ThemeContext';
 import {COLORS, SPACING, ICON_SIZES, FONTS} from '../lib/theme';
 import Icon from '../components/Icon';

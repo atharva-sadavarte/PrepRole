@@ -9,8 +9,9 @@ import {
   TextInput,
   Animated,
   Dimensions,
+  Platform,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {SPACING, RADIUS, ICON_SIZES, FONTS} from '../lib/theme';
@@ -110,6 +111,8 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
 
         <ScrollView
           style={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
           contentContainerStyle={[
             styles.scrollContent,
             {paddingBottom: Math.max(insets.bottom, 20) + 90},
@@ -122,10 +125,10 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
             }}>
             {/* Banner card */}
             <LinearGradient
-              colors={['#2A241E', '#1C1A18']}
+              colors={isDark ? ['#2A241E', '#1C1A18'] : ['#3B2E22', '#261D15']}
               style={[
                 styles.heroBanner,
-                {borderColor: colors.border, backgroundColor: colors.bgCard},
+                {borderColor: colors.border},
               ]}>
               <View style={styles.bannerBadge}>
                 <Icon name="sparkles" size={14} color={colors.primaryStart} />
@@ -133,10 +136,10 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                   AI-Powered Intro Scoring
                 </Text>
               </View>
-              <Text style={[styles.bannerTitle, {color: colors.textPrimary}]}>
+              <Text style={[styles.bannerTitle, {color: '#FFFFFF'}]}>
                 Master the "Tell Me About Yourself" Question
               </Text>
-              <Text style={[styles.bannerDesc, {color: colors.textSecondary}]}>
+              <Text style={[styles.bannerDesc, {color: 'rgba(255, 255, 255, 0.80)'}]}>
                 The first 90 seconds set 80% of an interviewer's impression. Practice your pitch, receive an AI score, and get actionable suggestions tailored to your experience.
               </Text>
             </LinearGradient>

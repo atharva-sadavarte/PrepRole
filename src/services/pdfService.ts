@@ -1,4 +1,4 @@
-import {NativeModules, Platform, Linking} from 'react-native';
+import {NativeModules, Platform, Linking, Share} from 'react-native';
 
 const {PdfPreviewModule} = NativeModules;
 
@@ -60,6 +60,10 @@ export async function openSystemPdfViewer(uriString: string): Promise<boolean> {
   try {
     if (Platform.OS === 'android' && PdfPreviewModule?.openSystemViewer) {
       await PdfPreviewModule.openSystemViewer(uriString);
+      return true;
+    }
+    if (Platform.OS === 'ios' && uriString.startsWith('file://')) {
+      await Share.share({url: uriString});
       return true;
     }
     if (await Linking.canOpenURL(uriString)) {

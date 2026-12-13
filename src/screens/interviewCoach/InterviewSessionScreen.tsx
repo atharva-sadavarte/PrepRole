@@ -11,8 +11,10 @@ import {
   Modal,
   TextInput,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
@@ -792,11 +794,17 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
 
       {/* Review & Edit Transcript Modal (Rule IC-27) */}
       <Modal visible={showTranscriptModal} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}>
           <View
             style={[
               styles.modalSheet,
-              {backgroundColor: colors.bgCard, borderColor: colors.border},
+              {
+                backgroundColor: colors.bgCard,
+                borderColor: colors.border,
+                paddingBottom: Math.max(insets.bottom, SPACING.lg),
+              },
             ]}>
             <View style={styles.modalHeader}>
               <View>
@@ -930,7 +938,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Audio Not Detected Modal (Exact Personal Pitch Trainer Rule PT-18) */}

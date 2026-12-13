@@ -13,8 +13,10 @@ import {
   Platform,
   TurboModuleRegistry,
   NativeModules,
+  KeyboardAvoidingView,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../components/LinearGradient';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {COLORS, RADIUS, SPACING, ICON_SIZES, FONTS} from '../lib/theme';
 import {analyzeCVWithAI} from '../services/aiService';
@@ -57,6 +59,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
   session,
   navigation,
 }) => {
+  const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
   const {
     quota,
@@ -318,7 +321,14 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
         colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
         style={styles.gradient}>
         {/* Header */}
-        <View style={[styles.header, {borderBottomColor: colors.border}]}>
+        <View
+          style={[
+            styles.header,
+            {
+              paddingTop: Math.max(insets.top, StatusBar.currentHeight || 0) + SPACING.sm,
+              borderBottomColor: colors.border,
+            },
+          ]}>
           <View style={styles.headerTopRow}>
             <View
               style={[
@@ -332,7 +342,9 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                 ]}>
                 <Icon name="sparkles" size={11} color={colors.accent} />
               </View>
-              <Text style={[styles.headerBadgeText, {color: colors.textPrimary}]}>
+              <Text
+                style={[styles.headerBadgeText, {color: colors.textPrimary}]}
+                numberOfLines={1}>
                 AI CV BENCHMARK
               </Text>
             </View>
@@ -379,9 +391,10 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                   {
                     color: colors.primaryStart,
                     marginLeft: 4,
-                    fontWeight: '700',
+                    fontFamily: FONTS.extraBold,
                   },
-                ]}>
+                ]}
+                numberOfLines={1}>
                 {isPro
                   ? 'PRO MEMBER'
                   : creditsRemaining === 0
@@ -460,9 +473,14 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
           </View>
         </View>
 
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}>
+        <KeyboardAvoidingView
+          style={{flex: 1}}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+            contentContainerStyle={styles.scrollContent}>
           <Animated.View style={{opacity: fadeAnim}}>
             {/* Step 1: Target Role */}
             <View
@@ -545,7 +563,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                         {color: colors.textSecondary},
                         targetRole === role && {
                           color: colors.accent,
-                          fontWeight: '700',
+                          fontFamily: FONTS.bold,
                         },
                       ]}>
                       {role}
@@ -707,7 +725,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                       {color: colors.textSecondary},
                       activeTab === 'upload' && {
                         color: colors.primaryStart,
-                        fontWeight: '700',
+                        fontFamily: FONTS.bold,
                       },
                     ]}>
                     Upload
@@ -741,7 +759,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                       {color: colors.textSecondary},
                       activeTab === 'paste' && {
                         color: colors.primaryStart,
-                        fontWeight: '700',
+                        fontFamily: FONTS.bold,
                       },
                     ]}>
                     Paste Text
@@ -920,7 +938,8 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
               </LinearGradient>
             </TouchableOpacity>
           </Animated.View>
-        </ScrollView>
+          </ScrollView>
+        </KeyboardAvoidingView>
 
         {/* Loading Overlay */}
         {loading && (
@@ -981,7 +1000,6 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.xxl + 8,
     paddingBottom: SPACING.md,
     borderBottomWidth: 1,
   },
@@ -989,11 +1007,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: SPACING.xs,
     marginBottom: SPACING.xs,
   },
   headerBadgePill: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
     paddingVertical: 4,
     paddingHorizontal: 8,
     borderRadius: RADIUS.full,
@@ -1197,6 +1217,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: COLORS.bgCardLight,
     borderRadius: RADIUS.md,
+    borderWidth: 1,
     padding: 4,
     marginBottom: SPACING.md,
   },
@@ -1207,9 +1228,12 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.sm,
     flexDirection: 'row',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   tabButtonActive: {
     backgroundColor: COLORS.bgCard,
+    borderWidth: 1,
   },
   tabText: {
     fontFamily: FONTS.semiBold,

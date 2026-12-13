@@ -11,7 +11,8 @@ import {
   Image,
   Alert,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../components/LinearGradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import { COLORS, SPACING, RADIUS, ICON_SIZES, FONTS } from '../lib/theme';
 import { getUserAnalyses } from '../services/resumeService';
@@ -29,6 +30,7 @@ interface DashboardScreenProps {
 }
 
 const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
+  const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const {
     quota,
@@ -153,6 +155,7 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
           style={[
             styles.fixedHeader,
             {
+              paddingTop: Math.max(insets.top, StatusBar.currentHeight || 0) + SPACING.sm,
               backgroundColor: colors.bgDark,
               borderBottomColor: colors.border,
             },
@@ -197,7 +200,7 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                   <Text
                     style={[
                       styles.activeBadgeText,
-                      { color: colors.primaryStart, fontWeight: '700' },
+                      { color: colors.primaryStart },
                     ]}>
                     PRO
                   </Text>
@@ -230,7 +233,6 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                           creditsRemaining === 0
                             ? colors.error
                             : colors.accent,
-                        fontWeight: '700',
                       },
                     ]}>
                     {creditsRemaining === 0 ? 'GET PRO' : 'FREE'}
@@ -321,10 +323,16 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                   ]}>
                   <Icon name="trophy-outline" size={16} color={colors.accent} />
                 </View>
-                <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
+                <Text
+                  style={[styles.metricValue, { color: colors.textPrimary }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   {bestScore > 0 ? `${bestScore}` : '—'}
                 </Text>
-                <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+                <Text
+                  style={[styles.metricLabel, { color: colors.textSecondary }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   Best Score
                 </Text>
               </View>
@@ -347,10 +355,16 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                 >
                   <Icon name="document-text-outline" size={16} color="#5B8266" />
                 </View>
-                <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
+                <Text
+                  style={[styles.metricValue, { color: colors.textPrimary }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   {recentScans.length}
                 </Text>
-                <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+                <Text
+                  style={[styles.metricLabel, { color: colors.textSecondary }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   Scans Done
                 </Text>
               </View>
@@ -406,7 +420,9 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                     {
                       color: isPro ? colors.primaryStart : colors.textPrimary,
                     },
-                  ]}>
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   {isPro
                     ? 'PRO'
                     : creditsRemaining === 0
@@ -414,7 +430,9 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                       : `${creditsRemaining} Left`}
                 </Text>
                 <Text
-                  style={[styles.metricLabel, { color: colors.textSecondary }]}>
+                  style={[styles.metricLabel, { color: colors.textSecondary }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
                   {isPro
                     ? 'Unlimited'
                     : creditsRemaining === 1
@@ -1011,7 +1029,6 @@ const styles = StyleSheet.create({
   },
   fixedHeader: {
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.xxl + 8,
     paddingBottom: SPACING.sm,
     borderBottomWidth: 1,
     zIndex: 10,
@@ -1089,8 +1106,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   avatarInitial: {
+    fontFamily: FONTS.extraBold,
     fontSize: 16,
-    fontWeight: '800',
     color: '#FFFFFF',
   },
   onlineDot: {
@@ -1143,7 +1160,8 @@ const styles = StyleSheet.create({
   metricCard: {
     flex: 1,
     borderRadius: RADIUS.lg,
-    padding: SPACING.md,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.sm + 4,
     borderWidth: 1,
     elevation: 2,
     shadowOffset: { width: 0, height: 2 },

@@ -10,7 +10,7 @@ import {
   Alert,
   Modal,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
@@ -223,10 +223,10 @@ export const PersonalPitchTrainerScreen: React.FC<PersonalPitchTrainerScreenProp
             <Icon name="videocam" size={14} color="#D8B4FE" />
             <Text style={styles.bannerBadgeText}>Executive Presence & Pitch Scoring</Text>
           </View>
-          <Text style={[styles.bannerTitle, {color: colors.textPrimary}]}>
+          <Text style={[styles.bannerTitle, {color: '#FFFFFF'}]}>
             Craft & Deliver Your Winning 90-Second Pitch
           </Text>
-          <Text style={[styles.bannerDesc, {color: colors.textSecondary}]}>
+          <Text style={[styles.bannerDesc, {color: 'rgba(255, 255, 255, 0.78)'}]}>
             Follow the proven 6-part pitch architecture (Intro, Goals, Work Experience, Skills, Achievements, Conclusion) with multi-attribute AI scoring.
           </Text>
         </LinearGradient>
