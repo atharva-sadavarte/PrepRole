@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useRef} from 'react';
+import React, {useState, useEffect, useRef, useCallback} from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,8 @@ import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
+import ScreenHeader from '../../components/ScreenHeader';
+import StepProgressBar from '../../components/StepProgressBar';
 import Icon from '../../components/Icon';
 import type {Session} from '@supabase/supabase-js';
 import {
@@ -43,35 +45,27 @@ interface PitchTrainerFeedbackScreenProps {
   session: Session;
 }
 
-export const PitchTrainerFeedbackScreen: React.FC<PitchTrainerFeedbackScreenProps> = ({
-  route,
-  navigation,
-  session,
-}) => {
+export const PitchTrainerFeedbackScreen: React.FC<
+  PitchTrainerFeedbackScreenProps
+> = ({route, navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
   const userId = session?.user?.id || 'guest_user';
-  const {pitchId, jobRole, isView, initialPitch} = route.params;
+  const {pitchId, isView, initialPitch} = route.params;
 
-  const [pitch, setPitch] = useState<PersonalPitch | null>(initialPitch || null);
-  const [isAnalyzing, setIsAnalyzing] = useState(!initialPitch || initialPitch.status === 'submitted');
+  const [pitch, setPitch] = useState<PersonalPitch | null>(
+    initialPitch || null,
+  );
+  const [isAnalyzing, setIsAnalyzing] = useState(
+    !initialPitch || initialPitch.status === 'submitted',
+  );
   const [showSavedModal, setShowSavedModal] = useState(false);
   const [showDiscardModal, setShowDiscardModal] = useState(false);
 
-  // Poll count
-  const pollCountRef = useRef(0);
   const reattemptsRef = useRef(0);
 
-  useEffect(() => {
-    if (!initialPitch || initialPitch.status === 'submitted') {
-      startAnalysisProcess();
-    }
-  }, [pitchId]);
-
-  const startAnalysisProcess = async () => {
+  const startAnalysisProcess = useCallback(async () => {
     setIsAnalyzing(true);
-    pollCountRef.current = 0;
-
     const all = await getPersonalPitches(userId);
     let target = all.find(p => p.id === pitchId);
 
@@ -84,7 +78,7 @@ export const PitchTrainerFeedbackScreen: React.FC<PitchTrainerFeedbackScreenProp
             analysis: analysisRes,
           });
         } catch (e) {
-          console.warn('AI analysis error, auto-retrying up to 3 times (Rule PT-22):', e);
+          console.warn('AI analysis error, retrying:', e);
           if (reattemptsRef.current < 3) {
             reattemptsRef.current += 1;
             setTimeout(startAnalysisProcess, 3000);
@@ -97,9 +91,14 @@ export const PitchTrainerFeedbackScreen: React.FC<PitchTrainerFeedbackScreenProp
     } else {
       setIsAnalyzing(false);
     }
-  };
+  }, [userId, pitchId]);
 
-  // Rule PT-25: Save pitch
+  useEffect(() => {
+    if (!initialPitch || initialPitch.status === 'submitted') {
+      startAnalysisProcess();
+    }
+  }, [initialPitch, startAnalysisProcess]);
+
   const handleSavePitch = async () => {
     if (!pitch) return;
     try {
@@ -111,7 +110,6 @@ export const PitchTrainerFeedbackScreen: React.FC<PitchTrainerFeedbackScreenProp
     }
   };
 
-  // Rule PT-25: Discard pitch (delete)
   const handleConfirmDiscard = async () => {
     setShowDiscardModal(false);
     if (!pitch) return;
@@ -119,7 +117,6 @@ export const PitchTrainerFeedbackScreen: React.FC<PitchTrainerFeedbackScreenProp
     navigation.navigate('PitchTrainerMain');
   };
 
-  // Share pitch web link
   const handleSharePitch = async () => {
     if (!pitch) return;
     const url = getPitchShareUrl(pitch.id, pitch.language);
@@ -135,18 +132,31 @@ export const PitchTrainerFeedbackScreen: React.FC<PitchTrainerFeedbackScreenProp
     return (
       <View style={[styles.loadingContainer, {backgroundColor: colors.bgDark}]}>
         <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-        <LinearGradient
-          colors={['#2E1E3B', '#1E1528', '#140D1C']}
-          style={[styles.intermittentCard, {borderColor: colors.border}]}>
-          <ActivityIndicator size="large" color="#D8B4FE" />
-          <Text style={styles.intermittentTitle}>Analyzing Your Response...</Text>
-          <Text style={styles.intermittentSub}>
-            Our AI Speech Coach is scoring your 6 pitch sections, delivery presence, and drafting personalized recommendations.
+        <View
+          style={[
+            styles.intermittentCard,
+            {
+              backgroundColor: colors.bgCard,
+              borderColor: colors.border,
+            },
+          ]}>
+          <ActivityIndicator size="large" color={colors.primaryStart} />
+          <Text style={[styles.intermittentTitle, {color: colors.textPrimary}]}>
+            Analyzing Your Response...
           </Text>
-          <View style={styles.pulseBar}>
-            <View style={styles.pulseBarFill} />
+          <Text
+            style={[styles.intermittentSub, {color: colors.textSecondary}]}>
+            Our AI Speech Coach is scoring all 6 pitch pillars, vocal presence, and drafting a custom rewrite.
+          </Text>
+          <View style={[styles.pulseBar, {backgroundColor: colors.bgInput}]}>
+            <View
+              style={[
+                styles.pulseBarFill,
+                {backgroundColor: colors.primaryStart},
+              ]}
+            />
           </View>
-        </LinearGradient>
+        </View>
       </View>
     );
   }
@@ -158,7 +168,7 @@ export const PitchTrainerFeedbackScreen: React.FC<PitchTrainerFeedbackScreenProp
           Pitch evaluation unavailable.
         </Text>
         <TouchableOpacity
-          style={[styles.retryBtn, {backgroundColor: colors.primaryStart, marginTop: 12}]}
+          style={[styles.retryBtn, {backgroundColor: colors.primaryStart}]}
           onPress={() => navigation.goBack()}>
           <Text style={styles.btnTextWhite}>Return</Text>
         </TouchableOpacity>
@@ -168,249 +178,344 @@ export const PitchTrainerFeedbackScreen: React.FC<PitchTrainerFeedbackScreenProp
 
   const analysis = pitch.analysis;
 
+  const shareButton = isView ? (
+    <TouchableOpacity
+      onPress={handleSharePitch}
+      style={[
+        styles.headerIconBtn,
+        {backgroundColor: colors.bgCard, borderColor: colors.border},
+      ]}>
+      <Icon
+        name="share-social-outline"
+        size={18}
+        color={colors.primaryStart}
+      />
+    </TouchableOpacity>
+  ) : undefined;
+
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <LinearGradient
+        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
+        style={styles.gradient}>
+        <ScreenHeader
+          title="Pitch Evaluation"
+          subtitle={pitch.jobRole}
+          onBack={() => navigation.navigate('PitchTrainerMain')}
+          rightSlot={shareButton}
+          bottomSlot={
+            !isView ? (
+              <StepProgressBar
+                steps={[
+                  {label: 'Target Job & Notes', status: 'done'},
+                  {label: 'Record Pitch', status: 'done'},
+                  {label: 'Feedback', status: 'active'},
+                ]}
+              />
+            ) : undefined
+          }
+        />
 
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            paddingTop: Math.max(insets.top, 16) + SPACING.xs,
-            backgroundColor: colors.bgDark,
-            borderBottomColor: colors.border,
-          },
-        ]}>
-        <TouchableOpacity
-          onPress={() => navigation.navigate('PitchTrainerMain')}
-          style={[styles.backBtn, {backgroundColor: colors.bgCard, borderColor: colors.border}]}
-          activeOpacity={0.7}>
-          <Icon name="arrow-back" size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleWrap}>
-          <Text style={[styles.headerTitle, {color: colors.textPrimary}]} numberOfLines={1}>
-            Pitch Evaluation
-          </Text>
-          <Text style={[styles.headerSubtitle, {color: colors.textSecondary}]}>
-            {pitch.jobRole}
-          </Text>
-        </View>
-
-        {isView && (
-          <TouchableOpacity
-            onPress={handleSharePitch}
-            style={[styles.shareBtn, {borderColor: colors.border}]}>
-            <Icon name="share-social-outline" size={18} color={colors.primaryStart} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {paddingBottom: Math.max(insets.bottom, 20) + (isView ? 40 : 100)},
-        ]}
-        showsVerticalScrollIndicator={false}>
-        {/* Overall Score Hero Card with 5 Emoji Bands (Rule PT-24) */}
-        <LinearGradient
-          colors={['#2E1E3B', '#1E1528', '#140D1C']}
-          style={[styles.scoreHeroCard, {borderColor: '#A855F7'}]}>
-          <View style={styles.scoreTopRow}>
-            <View>
-              <Text style={styles.scoreHeroLabel}>OVERALL PITCH RATING</Text>
-              <View style={{flexDirection: 'row', alignItems: 'baseline'}}>
-                <Text style={styles.scoreHeroNumber}>
-                  {analysis.overallRating.toFixed(1)}
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingBottom: isView
+                ? Math.max(insets.bottom, 20) + 24
+                : SPACING.xl,
+            },
+          ]}
+          showsVerticalScrollIndicator={false}>
+          {/* Overall Score Summary Card */}
+          <View
+            style={[
+              styles.scoreHeroCard,
+              {
+                backgroundColor: colors.accentTint,
+                borderColor: colors.accentBorder,
+              },
+            ]}>
+            <View style={styles.scoreTopRow}>
+              <View>
+                <Text
+                  style={[styles.scoreHeroLabel, {color: colors.primaryStart}]}>
+                  OVERALL PITCH RATING
                 </Text>
-                <Text style={styles.scoreHeroScale}> / 5.0</Text>
-              </View>
-            </View>
-            <View style={styles.emojiBadge}>
-              <Text style={styles.emojiText}>{analysis.scoreBandEmoji}</Text>
-            </View>
-          </View>
-          <Text style={styles.scoreBandLabel}>{analysis.scoreBandLabel}</Text>
-        </LinearGradient>
-
-        {/* 6 Pitch Sections Breakdown (Rule PT-23) */}
-        <View
-          style={[
-            styles.card,
-            {backgroundColor: colors.bgCard, borderColor: colors.border},
-          ]}>
-          <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
-            Section-by-Section Scoring
-          </Text>
-          <Text style={[styles.cardSub, {color: colors.textSecondary}]}>
-            Evaluation of the 6 core pillars of an executive elevator pitch
-          </Text>
-
-          <View style={styles.sectionsList}>
-            {PITCH_SECTIONS.map((sec, idx) => {
-              const secScore = analysis.sectionScores?.[sec.key as PitchSectionKey];
-              const isCovered = secScore?.covered ?? true;
-              return (
-                <View
-                  key={sec.key}
-                  style={[
-                    styles.sectionItemCard,
-                    {
-                      backgroundColor: isDark ? '#18181B' : '#F8FAFC',
-                      borderColor: colors.border,
-                    },
-                  ]}>
-                  <View style={styles.sectionItemTop}>
-                    <Text style={[styles.sectionName, {color: colors.textPrimary}]}>
-                      {idx + 1}. {sec.title}
-                    </Text>
-                    {isCovered ? (
-                      <View style={[styles.secScoreBadge, {backgroundColor: colors.accentSoft}]}>
-                        <Text style={[styles.secScoreText, {color: colors.primaryStart}]}>
-                          {secScore?.score?.toFixed(1) || '3.5'} / 5.0
-                        </Text>
-                      </View>
-                    ) : (
-                      <View style={styles.naBadge}>
-                        <Text style={styles.naText}>Not Applicable</Text>
-                      </View>
-                    )}
-                  </View>
-
-                  <Text style={[styles.secFeedbackText, {color: colors.textSecondary}]}>
-                    {secScore?.feedback || `Solid presentation of your ${sec.title}.`}
+                <View style={styles.scoreNumRow}>
+                  <Text
+                    style={[
+                      styles.scoreHeroNumber,
+                      {color: colors.textPrimary},
+                    ]}>
+                    {analysis.overallRating.toFixed(1)}
+                  </Text>
+                  <Text
+                    style={[styles.scoreHeroScale, {color: colors.textMuted}]}>
+                    {' '}
+                    / 5.0
                   </Text>
                 </View>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* Strengths & Improvements */}
-        <View
-          style={[
-            styles.card,
-            {backgroundColor: colors.bgCard, borderColor: colors.border},
-          ]}>
-          <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
-            Coaching Highlights
-          </Text>
-
-          {/* Strengths */}
-          <View style={styles.subPillSection}>
-            <Text style={[styles.subPillHeader, {color: '#10B981'}]}>STRENGTHS</Text>
-            {analysis.strengths.map((str, i) => (
-              <View key={i} style={styles.bulletRow}>
-                <Icon name="checkmark-circle" size={16} color="#10B981" />
-                <Text style={[styles.bulletText, {color: colors.textPrimary}]}>
-                  {str}
-                </Text>
               </View>
-            ))}
-          </View>
-
-          {/* Improvements */}
-          <View style={styles.subPillSection}>
-            <Text style={[styles.subPillHeader, {color: '#F59E0B'}]}>
-              KEY IMPROVEMENT AREAS
+              <View
+                style={[styles.emojiBadge, {backgroundColor: colors.bgCard}]}>
+                <Text style={styles.emojiText}>{analysis.scoreBandEmoji}</Text>
+              </View>
+            </View>
+            <Text style={[styles.scoreBandLabel, {color: colors.textPrimary}]}>
+              {analysis.scoreBandLabel}
             </Text>
-            {analysis.improvements.map((imp, i) => (
-              <View key={i} style={styles.bulletRow}>
-                <Icon name="arrow-forward" size={16} color="#F59E0B" />
-                <Text style={[styles.bulletText, {color: colors.textPrimary}]}>
-                  {imp}
-                </Text>
-              </View>
-            ))}
           </View>
-        </View>
 
-        {/* Gold Standard Script Rewrite */}
-        {analysis.idealPitchScript && (
+          {/* 6 Pitch Sections */}
           <View
             style={[
               styles.card,
-              {
-                backgroundColor: isDark ? '#1C1917' : '#FEF3C7',
-                borderColor: '#F59E0B',
-              },
+              {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <View style={styles.goldHeader}>
-              <Icon name="sparkles" size={18} color="#D97706" />
-              <Text style={[styles.goldTitle, {color: isDark ? '#FDE68A' : '#92400E'}]}>
-                Gold Standard Rewrite Script
+            <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
+              Section-by-Section Scoring
+            </Text>
+            <Text style={[styles.cardSub, {color: colors.textSecondary}]}>
+              Evaluation of the 6 core pillars of an executive pitch
+            </Text>
+
+            <View style={styles.sectionsList}>
+              {PITCH_SECTIONS.map((sec, idx) => {
+                const secScore =
+                  analysis.sectionScores?.[sec.key as PitchSectionKey];
+                const isCovered = secScore?.covered ?? true;
+                return (
+                  <View
+                    key={sec.key}
+                    style={[
+                      styles.sectionItemCard,
+                      {
+                        backgroundColor: colors.bgInput,
+                        borderColor: colors.border,
+                      },
+                    ]}>
+                    <View style={styles.sectionItemTop}>
+                      <Text
+                        style={[
+                          styles.sectionName,
+                          {color: colors.textPrimary},
+                        ]}>
+                        {idx + 1}. {sec.title}
+                      </Text>
+                      {isCovered ? (
+                        <View
+                          style={[
+                            styles.secScoreBadge,
+                            {backgroundColor: colors.accentTint},
+                          ]}>
+                          <Text
+                            style={[
+                              styles.secScoreText,
+                              {color: colors.primaryStart},
+                            ]}>
+                            {secScore?.score?.toFixed(1) || '3.5'} / 5.0
+                          </Text>
+                        </View>
+                      ) : (
+                        <View
+                          style={[
+                            styles.naBadge,
+                            {backgroundColor: colors.bgCardLight},
+                          ]}>
+                          <Text
+                            style={[styles.naText, {color: colors.textMuted}]}>
+                            Not Applicable
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.secFeedbackText,
+                        {color: colors.textSecondary},
+                      ]}>
+                      {secScore?.feedback ||
+                        `Solid presentation of your ${sec.title}.`}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Coaching Highlights */}
+          <View
+            style={[
+              styles.card,
+              {backgroundColor: colors.bgCard, borderColor: colors.border},
+            ]}>
+            <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
+              Coaching Highlights
+            </Text>
+
+            <View style={styles.subPillSection}>
+              <Text style={[styles.subPillHeader, {color: colors.success}]}>
+                STRENGTHS
+              </Text>
+              {analysis.strengths.map((str, i) => (
+                <View key={i} style={styles.bulletRow}>
+                  <Icon
+                    name="checkmark-circle"
+                    size={16}
+                    color={colors.success}
+                  />
+                  <Text
+                    style={[styles.bulletText, {color: colors.textPrimary}]}>
+                    {str}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.subPillSection}>
+              <Text style={[styles.subPillHeader, {color: colors.warning}]}>
+                KEY IMPROVEMENT AREAS
+              </Text>
+              {analysis.improvements.map((imp, i) => (
+                <View key={i} style={styles.bulletRow}>
+                  <Icon
+                    name="arrow-forward-circle"
+                    size={16}
+                    color={colors.warning}
+                  />
+                  <Text
+                    style={[styles.bulletText, {color: colors.textPrimary}]}>
+                    {imp}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+
+          {/* Gold Standard Script Rewrite */}
+          {analysis.idealPitchScript && (
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.accentTint,
+                  borderColor: colors.accentBorder,
+                },
+              ]}>
+              <View style={styles.goldHeader}>
+                <Icon name="sparkles" size={17} color={colors.accent} />
+                <Text style={[styles.goldTitle, {color: colors.textPrimary}]}>
+                  Gold Standard Rewrite Script
+                </Text>
+              </View>
+              <Text
+                style={[styles.goldScriptBody, {color: colors.textPrimary}]}>
+                "{analysis.idealPitchScript}"
               </Text>
             </View>
-            <Text style={[styles.goldScriptBody, {color: isDark ? '#F5F5F4' : '#78350F'}]}>
-              "{analysis.idealPitchScript}"
-            </Text>
+          )}
+        </ScrollView>
+
+        {/* Docked Bottom Action Bar */}
+        {!isView && (
+          <View
+            style={[
+              styles.bottomBar,
+              {
+                backgroundColor: colors.bgDark,
+                borderTopColor: colors.border,
+                paddingBottom: Math.max(insets.bottom, 14),
+              },
+            ]}>
+            <TouchableOpacity
+              style={[
+                styles.discardBtn,
+                {
+                  backgroundColor: colors.errorSoft,
+                  borderColor: colors.errorBorder,
+                },
+              ]}
+              onPress={() => setShowDiscardModal(true)}
+              activeOpacity={0.8}>
+              <Icon name="trash-outline" size={16} color={colors.error} />
+              <Text style={[styles.discardBtnText, {color: colors.error}]}>
+                Discard
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.saveBtn, {backgroundColor: colors.primaryStart}]}
+              onPress={handleSavePitch}
+              activeOpacity={0.88}>
+              <Icon name="bookmark" size={17} color="#FFFFFF" />
+              <Text style={styles.saveBtnText}>Save Pitch</Text>
+            </TouchableOpacity>
           </View>
         )}
-      </ScrollView>
+      </LinearGradient>
 
-      {/* Floating Bottom Bar: Save & Discard (Rule PT-25) */}
-      {!isView && (
-        <View
-          style={[
-            styles.floatingBar,
-            {
-              backgroundColor: colors.bgDark,
-              borderTopColor: colors.border,
-              paddingBottom: Math.max(insets.bottom, 14),
-            },
-          ]}>
-          <TouchableOpacity
-            style={[styles.discardBtn, {borderColor: colors.border}]}
-            onPress={() => setShowDiscardModal(true)}
-            activeOpacity={0.8}>
-            <Icon name="trash-outline" size={16} color="#EF4444" />
-            <Text style={styles.discardBtnText}>Discard</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.saveBtn, {backgroundColor: colors.primaryStart}]}
-            onPress={handleSavePitch}
-            activeOpacity={0.85}>
-            <Icon name="bookmark" size={18} color="#FFFFFF" />
-            <Text style={styles.saveBtnText}>Save Pitch</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* Saved Success Modal with Share Link */}
+      {/* Saved Success Modal */}
       <Modal visible={showSavedModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.savedModalBox,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Icon name="checkmark-circle" size={44} color="#10B981" />
+            <View
+              style={[
+                styles.promptIconCircle,
+                {
+                  backgroundColor: colors.successSoft,
+                  borderColor: colors.successBorder,
+                },
+              ]}>
+              <Icon
+                name="checkmark-circle"
+                size={32}
+                color={colors.success}
+              />
+            </View>
             <Text style={[styles.savedModalTitle, {color: colors.textPrimary}]}>
-              Pitch Saved Successfully!
+              Pitch Saved!
             </Text>
             <Text style={[styles.savedModalSub, {color: colors.textSecondary}]}>
-              Your pitch and AI scorecard are preserved in your library and shareable with hiring managers.
+              Your pitch and AI scorecard are stored in your library and ready to share.
             </Text>
 
             <TouchableOpacity
-              style={[styles.shareModalBtn, {borderColor: colors.border}]}
+              style={[
+                styles.shareModalBtn,
+                {
+                  backgroundColor: colors.accentTint,
+                  borderColor: colors.accentBorder,
+                },
+              ]}
               onPress={handleSharePitch}>
-              <Icon name="share-social-outline" size={16} color={colors.primaryStart} />
-              <Text style={[styles.shareModalText, {color: colors.primaryStart}]}>
+              <Icon
+                name="share-social-outline"
+                size={16}
+                color={colors.primaryStart}
+              />
+              <Text
+                style={[styles.shareModalText, {color: colors.primaryStart}]}>
                 Share Public Pitch Link
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.savedModalDoneBtn, {backgroundColor: colors.primaryStart}]}
+              style={[
+                styles.savedModalDoneBtn,
+                {backgroundColor: colors.primaryStart},
+              ]}
               onPress={() => {
                 setShowSavedModal(false);
                 navigation.navigate('PitchTrainerMain');
               }}>
-              <Text style={styles.savedModalDoneText}>Go to Dashboard</Text>
+              <Text style={styles.savedModalDoneText}>Back to Pitch Hub</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -418,29 +523,48 @@ export const PitchTrainerFeedbackScreen: React.FC<PitchTrainerFeedbackScreenProp
 
       {/* Discard Confirmation Modal */}
       <Modal visible={showDiscardModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.savedModalBox,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Icon name="alert-circle-outline" size={40} color="#EF4444" />
+            <View
+              style={[
+                styles.promptIconCircle,
+                {
+                  backgroundColor: colors.errorSoft,
+                  borderColor: colors.errorBorder,
+                },
+              ]}>
+              <Icon
+                name="alert-circle-outline"
+                size={30}
+                color={colors.error}
+              />
+            </View>
             <Text style={[styles.savedModalTitle, {color: colors.textPrimary}]}>
               Discard This Pitch?
             </Text>
             <Text style={[styles.savedModalSub, {color: colors.textSecondary}]}>
-              This will permanently delete this recording and analysis.
+              This permanently deletes this recording and evaluation.
             </Text>
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
-                style={[styles.modalSecBtn, {borderColor: colors.border}]}
+                style={[
+                  styles.modalSecBtn,
+                  {backgroundColor: colors.bgInput, borderColor: colors.border},
+                ]}
                 onPress={() => setShowDiscardModal(false)}>
-                <Text style={[styles.modalSecText, {color: colors.textSecondary}]}>Cancel</Text>
+                <Text
+                  style={[styles.modalSecText, {color: colors.textSecondary}]}>
+                  Cancel
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalPriBtn, {backgroundColor: '#EF4444'}]}
+                style={[styles.modalPriBtn, {backgroundColor: colors.error}]}
                 onPress={handleConfirmDiscard}>
-                <Text style={styles.modalPriText}>Discard & Delete</Text>
+                <Text style={styles.modalPriText}>Discard</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -451,74 +575,81 @@ export const PitchTrainerFeedbackScreen: React.FC<PitchTrainerFeedbackScreenProp
 };
 
 const styles = StyleSheet.create({
-  container: {flex: 1},
-  loadingContainer: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACING.xl},
+  container: {
+    flex: 1,
+  },
+  gradient: {
+    flex: 1,
+  },
+  headerIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.xl,
+  },
   intermittentCard: {
     width: '100%',
+    maxWidth: 340,
     padding: SPACING.xl,
-    borderRadius: RADIUS.xl,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     alignItems: 'center',
   },
   intermittentTitle: {
-    color: '#FFFFFF',
     fontSize: 18,
     fontFamily: FONTS.bold,
     marginTop: SPACING.md,
     marginBottom: SPACING.xs,
+    textAlign: 'center',
   },
   intermittentSub: {
-    color: '#D1D5DB',
     fontSize: 13,
     fontFamily: FONTS.regular,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
     marginBottom: SPACING.lg,
   },
   pulseBar: {
     width: '100%',
-    height: 4,
-    backgroundColor: '#374151',
-    borderRadius: 2,
+    height: 5,
+    borderRadius: 3,
     overflow: 'hidden',
   },
   pulseBarFill: {
     width: '70%',
     height: '100%',
-    backgroundColor: '#D8B4FE',
-    borderRadius: 2,
+    borderRadius: 3,
   },
-  errorText: {fontSize: 14, fontFamily: FONTS.medium},
-  retryBtn: {paddingHorizontal: 16, paddingVertical: 10, borderRadius: RADIUS.md},
-  btnTextWhite: {color: '#FFFFFF', fontSize: 13, fontFamily: FONTS.semiBold},
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
+  errorText: {
+    fontSize: 14,
+    fontFamily: FONTS.medium,
   },
-  backBtn: {
-    width: 38,
-    height: 38,
+  retryBtn: {
+    paddingHorizontal: 18,
+    paddingVertical: 11,
     borderRadius: RADIUS.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
+    marginTop: 12,
   },
-  headerTitleWrap: {flex: 1, marginLeft: SPACING.sm},
-  headerTitle: {fontSize: 17, fontFamily: FONTS.bold},
-  headerSubtitle: {fontSize: 12, fontFamily: FONTS.regular},
-  shareBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
+  btnTextWhite: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontFamily: FONTS.bold,
   },
-  scroll: {flex: 1},
-  scrollContent: {padding: SPACING.md},
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md + 2,
+  },
   scoreHeroCard: {
     padding: SPACING.lg,
     borderRadius: RADIUS.lg,
@@ -530,30 +661,61 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  scoreHeroLabel: {color: '#D8B4FE', fontSize: 11, fontFamily: FONTS.bold, letterSpacing: 0.5},
-  scoreHeroNumber: {color: '#FFFFFF', fontSize: 36, fontFamily: FONTS.bold},
-  scoreHeroScale: {color: '#E9D5FF', fontSize: 16, fontFamily: FONTS.regular},
+  scoreHeroLabel: {
+    fontSize: 10.5,
+    fontFamily: FONTS.bold,
+    letterSpacing: 0.7,
+    marginBottom: 4,
+  },
+  scoreNumRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  scoreHeroNumber: {
+    fontSize: 36,
+    fontFamily: FONTS.extraBold,
+    fontVariant: ['tabular-nums'],
+  },
+  scoreHeroScale: {
+    fontSize: 16,
+    fontFamily: FONTS.semiBold,
+  },
   emojiBadge: {
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: 'rgba(255,255,255,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emojiText: {fontSize: 28},
-  scoreBandLabel: {color: '#F3E8FF', fontSize: 15, fontFamily: FONTS.semiBold, marginTop: 4},
+  emojiText: {
+    fontSize: 26,
+  },
+  scoreBandLabel: {
+    fontSize: 15,
+    fontFamily: FONTS.semiBold,
+    marginTop: 6,
+  },
   card: {
-    padding: SPACING.md,
+    padding: SPACING.md + 2,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     marginBottom: SPACING.md,
   },
-  cardTitle: {fontSize: 15, fontFamily: FONTS.bold},
-  cardSub: {fontSize: 12, fontFamily: FONTS.regular, marginTop: 2, marginBottom: SPACING.sm},
-  sectionsList: {gap: 8, marginTop: 4},
+  cardTitle: {
+    fontSize: 15.5,
+    fontFamily: FONTS.bold,
+  },
+  cardSub: {
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    marginTop: 2,
+    marginBottom: SPACING.sm + 4,
+  },
+  sectionsList: {
+    gap: 8,
+  },
   sectionItemCard: {
-    padding: SPACING.sm,
+    padding: SPACING.sm + 4,
     borderRadius: RADIUS.md,
     borderWidth: 1,
   },
@@ -563,37 +725,75 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 4,
   },
-  sectionName: {fontSize: 13, fontFamily: FONTS.bold},
+  sectionName: {
+    fontSize: 13.5,
+    fontFamily: FONTS.bold,
+  },
   secScoreBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: RADIUS.sm,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
   },
-  secScoreText: {fontSize: 11, fontFamily: FONTS.bold},
+  secScoreText: {
+    fontSize: 11.5,
+    fontFamily: FONTS.bold,
+    fontVariant: ['tabular-nums'],
+  },
   naBadge: {
-    backgroundColor: '#374151',
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: RADIUS.sm,
+    borderRadius: RADIUS.full,
   },
-  naText: {color: '#9CA3AF', fontSize: 10, fontFamily: FONTS.medium},
-  secFeedbackText: {fontSize: 12, fontFamily: FONTS.regular, lineHeight: 17},
-  subPillSection: {marginTop: SPACING.sm},
-  subPillHeader: {fontSize: 10, fontFamily: FONTS.bold, letterSpacing: 0.5, marginBottom: 4},
-  bulletRow: {flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginVertical: 3},
-  bulletText: {flex: 1, fontSize: 12, fontFamily: FONTS.regular, lineHeight: 17},
-  goldHeader: {flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6},
-  goldTitle: {fontSize: 13, fontFamily: FONTS.bold},
-  goldScriptBody: {fontSize: 13, fontFamily: FONTS.regular, lineHeight: 19, fontStyle: 'italic'},
-  floatingBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+  naText: {
+    fontSize: 10.5,
+    fontFamily: FONTS.medium,
+  },
+  secFeedbackText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    lineHeight: 18,
+  },
+  subPillSection: {
+    marginTop: SPACING.sm + 2,
+  },
+  subPillHeader: {
+    fontSize: 10.5,
+    fontFamily: FONTS.bold,
+    letterSpacing: 0.6,
+    marginBottom: 6,
+  },
+  bulletRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    marginVertical: 3,
+  },
+  bulletText: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: FONTS.regular,
+    lineHeight: 18,
+  },
+  goldHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 8,
+  },
+  goldTitle: {
+    fontSize: 14.5,
+    fontFamily: FONTS.bold,
+  },
+  goldScriptBody: {
+    fontSize: 13.5,
+    fontFamily: FONTS.italic,
+    lineHeight: 20,
+  },
+  bottomBar: {
     flexDirection: 'row',
     paddingTop: 10,
-    paddingHorizontal: SPACING.md,
-    borderTopWidth: 1,
+    paddingHorizontal: SPACING.md + 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
     gap: 10,
   },
   discardBtn: {
@@ -601,56 +801,121 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: RADIUS.md,
+    height: 50,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     gap: 6,
   },
-  discardBtnText: {color: '#EF4444', fontSize: 13, fontFamily: FONTS.semiBold},
+  discardBtnText: {
+    fontSize: 13.5,
+    fontFamily: FONTS.semiBold,
+  },
   saveBtn: {
     flex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: RADIUS.md,
-    gap: 6,
+    height: 50,
+    borderRadius: RADIUS.lg,
+    gap: 7,
   },
-  saveBtnText: {color: '#FFFFFF', fontSize: 14, fontFamily: FONTS.bold},
+  saveBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontFamily: FONTS.bold,
+  },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACING.lg,
   },
   savedModalBox: {
     width: '100%',
+    maxWidth: 340,
     padding: SPACING.xl,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     alignItems: 'center',
   },
-  savedModalTitle: {fontSize: 17, fontFamily: FONTS.bold, marginTop: SPACING.sm, textAlign: 'center'},
-  savedModalSub: {fontSize: 12, fontFamily: FONTS.regular, textAlign: 'center', marginTop: 4, lineHeight: 17},
+  promptIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
+  savedModalTitle: {
+    fontSize: 18,
+    fontFamily: FONTS.bold,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  savedModalSub: {
+    fontSize: 13,
+    fontFamily: FONTS.regular,
+    textAlign: 'center',
+    marginTop: 5,
+    lineHeight: 18,
+  },
   shareModalBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 15,
     paddingVertical: 10,
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    gap: 6,
+    gap: 7,
     marginVertical: SPACING.md,
   },
-  shareModalText: {fontSize: 12, fontFamily: FONTS.semiBold},
-  savedModalDoneBtn: {width: '100%', paddingVertical: 12, borderRadius: RADIUS.md, alignItems: 'center'},
-  savedModalDoneText: {color: '#FFFFFF', fontSize: 13, fontFamily: FONTS.bold},
-  modalBtnRow: {flexDirection: 'row', gap: 10, width: '100%', marginTop: SPACING.md},
-  modalSecBtn: {flex: 1, paddingVertical: 10, borderRadius: RADIUS.md, borderWidth: 1, alignItems: 'center'},
-  modalSecText: {fontSize: 12, fontFamily: FONTS.medium},
-  modalPriBtn: {flex: 1, paddingVertical: 10, borderRadius: RADIUS.md, alignItems: 'center'},
-  modalPriText: {color: '#FFFFFF', fontSize: 12, fontFamily: FONTS.semiBold},
+  shareModalText: {
+    fontSize: 13,
+    fontFamily: FONTS.semiBold,
+  },
+  savedModalDoneBtn: {
+    width: '100%',
+    height: 46,
+    borderRadius: RADIUS.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  savedModalDoneText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontFamily: FONTS.bold,
+  },
+  modalBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: SPACING.md,
+  },
+  modalSecBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalSecText: {
+    fontSize: 13.5,
+    fontFamily: FONTS.semiBold,
+  },
+  modalPriBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalPriText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontFamily: FONTS.bold,
+  },
 });
 
 export default PitchTrainerFeedbackScreen;

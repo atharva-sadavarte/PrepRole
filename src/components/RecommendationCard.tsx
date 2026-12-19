@@ -29,7 +29,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
   item,
   onToggleComplete,
 }) => {
-  const {colors, isDark} = useTheme();
+  const {colors} = useTheme();
   const [expanded, setExpanded] = useState(false);
   const [completed, setCompleted] = useState(item.completed || false);
 
@@ -50,20 +50,20 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
     switch (priority) {
       case 'high':
         return {
-          bg: isDark ? 'rgba(194, 89, 83, 0.18)' : 'rgba(186, 74, 68, 0.12)',
+          bg: colors.errorSoft,
           color: colors.error,
           label: 'CRITICAL FIX',
         };
       case 'medium':
         return {
-          bg: isDark ? 'rgba(217, 130, 43, 0.18)' : 'rgba(194, 115, 34, 0.12)',
+          bg: colors.warningSoft,
           color: colors.warning,
           label: 'RECOMMENDED',
         };
       case 'low':
       default:
         return {
-          bg: isDark ? 'rgba(91, 130, 102, 0.18)' : 'rgba(74, 124, 89, 0.12)',
+          bg: colors.successSoft,
           color: colors.success,
           label: 'POLISH',
         };
@@ -78,9 +78,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
         styles.card,
         {
           backgroundColor: colors.bgCard,
-          borderColor: colors.border,
-          shadowColor: colors.cardShadow,
-          elevation: isDark ? 2 : 3,
+          borderColor: completed ? colors.successBorder : colors.border,
         },
         completed && styles.cardCompleted,
       ]}>
@@ -100,9 +98,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
             style={[
               styles.sectionBadge,
               {
-                backgroundColor: isDark
-                  ? colors.bgCardLight
-                  : 'rgba(36, 35, 33, 0.05)',
+                backgroundColor: colors.bgInput,
                 borderColor: colors.border,
               },
             ]}>
@@ -115,17 +111,18 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
         {/* Done Checkbox */}
         <TouchableOpacity
           onPress={handleToggleDone}
+          hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
           style={[
             styles.checkbox,
             {
-              borderColor: completed ? colors.success : colors.border,
+              borderColor: completed ? colors.success : colors.borderLight,
               backgroundColor: completed ? colors.success : 'transparent',
             },
           ]}
           activeOpacity={0.7}
           accessibilityLabel={completed ? 'Mark incomplete' : 'Mark complete'}>
           {completed && (
-            <Icon name="checkmark" size={13} color="#FFFFFF" />
+            <Icon name="checkmark" size={14} color="#FFFFFF" />
           )}
         </TouchableOpacity>
       </View>
@@ -157,12 +154,8 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
           style={[
             styles.exampleBox,
             {
-              backgroundColor: isDark
-                ? 'rgba(196, 154, 114, 0.08)'
-                : 'rgba(166, 124, 82, 0.06)',
-              borderColor: isDark
-                ? 'rgba(196, 154, 114, 0.22)'
-                : 'rgba(166, 124, 82, 0.2)',
+              backgroundColor: colors.accentTint,
+              borderColor: colors.accentBorder,
               borderLeftColor: colors.accent,
             },
           ]}>
@@ -170,11 +163,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
             <View
               style={[
                 styles.exampleIconBadge,
-                {
-                  backgroundColor: isDark
-                    ? 'rgba(196, 154, 114, 0.2)'
-                    : 'rgba(166, 124, 82, 0.15)',
-                },
+                {backgroundColor: colors.accentSoft},
               ]}>
               <Icon
                 name="bulb"
@@ -183,7 +172,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
               />
             </View>
             <Text style={[styles.exampleTitle, {color: colors.accent}]}>
-              Suggested Action / Rewrite
+              Suggested Rewrite
             </Text>
           </View>
           <Text style={[styles.exampleText, {color: colors.textPrimary}]}>
@@ -193,22 +182,21 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
       ) : null}
 
       {/* Expand / Collapse Footer */}
-      <TouchableOpacity
-        onPress={toggleExpand}
-        style={styles.footerToggle}
-        activeOpacity={0.6}>
-        <View style={styles.footerToggleRow}>
+      {item.example ? (
+        <TouchableOpacity
+          onPress={toggleExpand}
+          style={[styles.footerToggle, {borderTopColor: colors.border}]}
+          activeOpacity={0.6}>
           <Text style={[styles.footerToggleText, {color: colors.accent}]}>
-            {expanded ? 'Show Less' : 'Show Rewrite Example'}
+            {expanded ? 'Hide Rewrite Example' : 'View Rewrite Example'}
           </Text>
           <Icon
             name={expanded ? 'chevron-up' : 'chevron-down'}
             size={ICON_SIZES.sm}
             color={colors.accent}
-            style={{marginLeft: 4}}
           />
-        </View>
-      </TouchableOpacity>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 };
@@ -217,42 +205,44 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: RADIUS.lg,
     padding: SPACING.md,
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.sm + 4,
     borderWidth: 1,
   },
   cardCompleted: {
-    opacity: 0.65,
+    opacity: 0.72,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: SPACING.xs,
+    marginBottom: SPACING.xs + 2,
   },
   badgesRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.xs,
+    gap: SPACING.xs + 2,
+    flex: 1,
+    flexWrap: 'wrap',
   },
   priorityBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: RADIUS.sm,
+    borderRadius: RADIUS.full,
   },
   priorityText: {
     fontFamily: FONTS.bold,
     fontSize: 10,
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
   },
   sectionBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: RADIUS.sm,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
   },
   sectionText: {
     fontFamily: FONTS.semiBold,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   checkbox: {
     width: 24,
@@ -261,9 +251,10 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
+    marginLeft: SPACING.sm,
   },
   contentClickable: {
-    marginTop: SPACING.xs,
+    marginTop: 2,
   },
   title: {
     fontFamily: FONTS.bold,
@@ -281,10 +272,10 @@ const styles = StyleSheet.create({
   },
   exampleBox: {
     borderRadius: RADIUS.md,
-    padding: SPACING.md,
-    marginTop: SPACING.md,
+    padding: SPACING.sm + 4,
+    marginTop: SPACING.sm + 4,
     borderWidth: 1,
-    borderLeftWidth: 4,
+    borderLeftWidth: 3.5,
   },
   exampleHeader: {
     flexDirection: 'row',
@@ -301,27 +292,26 @@ const styles = StyleSheet.create({
   },
   exampleTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 11,
+    fontSize: 10.5,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   exampleText: {
     fontFamily: FONTS.mediumItalic,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 12.5,
+    lineHeight: 18.5,
   },
   footerToggle: {
-    alignSelf: 'flex-start',
-    marginTop: SPACING.sm,
-    paddingTop: 4,
-  },
-  footerToggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: SPACING.sm + 4,
+    paddingTop: SPACING.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   footerToggleText: {
     fontFamily: FONTS.semiBold,
-    fontSize: 11,
+    fontSize: 12,
   },
 });
 

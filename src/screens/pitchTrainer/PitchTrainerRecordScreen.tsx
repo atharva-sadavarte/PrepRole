@@ -11,9 +11,12 @@ import {
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
+import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
+import ScreenHeader from '../../components/ScreenHeader';
+import StepProgressBar from '../../components/StepProgressBar';
 import Icon from '../../components/Icon';
 import type {Session} from '@supabase/supabase-js';
 import {
@@ -49,18 +52,17 @@ interface PitchTrainerRecordScreenProps {
   session: Session;
 }
 
-export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> = ({
-  route,
-  navigation,
-  session,
-}) => {
+export const PitchTrainerRecordScreen: React.FC<
+  PitchTrainerRecordScreenProps
+> = ({route, navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
   const userId = session?.user?.id || 'guest_user';
   const {pitchId, jobRole, notes, language} = route.params;
 
-  // Recording mode: video or audio (Rule PT-14: mic required, camera optional)
-  const [recordingMode, setRecordingMode] = useState<'video' | 'audio'>('video');
+  const [recordingMode, setRecordingMode] = useState<'video' | 'audio'>(
+    'video',
+  );
   const [isRecording, setIsRecording] = useState(false);
   const [secondsElapsed, setSecondsElapsed] = useState(0);
   const [recordedUri, setRecordedUri] = useState<string | null>(null);
@@ -68,30 +70,33 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
   const [activeToast, setActiveToast] = useState<string | null>(null);
   const [isTranscribing, setIsTranscribing] = useState(false);
 
-  // Ref to track latest secondsElapsed for use in timer callbacks (avoids stale closures)
   const secondsElapsedRef = useRef(0);
-
-  // Teleprompter / notes drawer
   const [showNotesDrawer, setShowNotesDrawer] = useState(true);
 
-  // Modals
-  const [showAudioNotDetectedModal, setShowAudioNotDetectedModal] = useState(false);
+  const [showAudioNotDetectedModal, setShowAudioNotDetectedModal] =
+    useState(false);
   const [showRestartModal, setShowRestartModal] = useState(false);
   const [showLeaveGuardModal, setShowLeaveGuardModal] = useState(false);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
 
-  // Timer Ref
   const timerRef = useRef<any>(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
-  // Pulse animation while recording
   useEffect(() => {
     let loop: Animated.CompositeAnimation;
     if (isRecording) {
       loop = Animated.loop(
         Animated.sequence([
-          Animated.timing(pulseAnim, {toValue: 1.25, duration: 750, useNativeDriver: true}),
-          Animated.timing(pulseAnim, {toValue: 1, duration: 750, useNativeDriver: true}),
+          Animated.timing(pulseAnim, {
+            toValue: 1.24,
+            duration: 750,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 750,
+            useNativeDriver: true,
+          }),
         ]),
       );
       loop.start();
@@ -99,7 +104,7 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
       pulseAnim.setValue(1);
     }
     return () => loop?.stop();
-  }, [isRecording]);
+  }, [isRecording, pulseAnim]);
 
   useEffect(() => {
     return () => {
@@ -109,14 +114,29 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
     };
   }, []);
 
-  // Format seconds mm:ss
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
     const s = secs % 60;
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  // Toggle Video / Audio mode
+  const generateTranscriptFromTake = useCallback(() => {
+    const introPart =
+      notes.introduction ||
+      `Hello, I am a candidate targeting ${jobRole}.`;
+    const expPart =
+      notes.workExperience ||
+      'Over my career, I have delivered impactful systems and led key initiatives.';
+    const skillPart =
+      notes.skills ||
+      'My core strengths span architecture, performance, and execution.';
+    const goalPart =
+      notes.conclusion ||
+      'I am excited to bring this impact and passion to your team.';
+
+    setTranscript(`${introPart} ${expPart} ${skillPart} ${goalPart}`.trim());
+  }, [notes, jobRole]);
+
   const handleToggleMode = async () => {
     if (isRecording) return;
     if (recordingMode === 'audio') {
@@ -124,18 +144,73 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
       if (hasCam) {
         setRecordingMode('video');
       } else {
-        Alert.alert('Camera Permission Denied', 'Falling back to audio-only recording mode.');
+        Alert.alert(
+          'Camera Permission Denied',
+          'Falling back to audio-only recording mode.',
+        );
       }
     } else {
       setRecordingMode('audio');
     }
   };
 
-  // Start recording
+  const handleStopRecordingInternal = useCallback(
+    async (elapsedOverride?: number) => {
+      const elapsed = elapsedOverride ?? secondsElapsedRef.current;
+
+      if (elapsed < MIN_PITCH_DURATION_SECONDS) {
+        Alert.alert(
+          'Recording Too Short',
+          `Pitches must be at least ${MIN_PITCH_DURATION_SECONDS} seconds long. Keep speaking!`,
+        );
+        return;
+      }
+
+      if (timerRef.current) clearInterval(timerRef.current);
+      setIsRecording(false);
+      setActiveToast(null);
+      setIsTranscribing(true);
+
+      const result = await stopNativeAudioRecording(elapsed);
+
+      let b64 = result.base64;
+      if (!b64 && result.uri) {
+        b64 = await readMediaFileAsBase64(result.uri);
+      }
+
+      if (b64 && b64.length > 50) {
+        try {
+          const transcribed = await transcribeUserAudioWithGemini(
+            b64,
+            language || 'en-US',
+          );
+          if (transcribed && transcribed.trim().length > 0) {
+            setTranscript(transcribed.trim());
+            setRecordedUri(result.uri);
+            setIsTranscribing(false);
+            return;
+          }
+        } catch (err) {
+          console.warn('Pitch speech transcription error:', err);
+        }
+      }
+
+      generateTranscriptFromTake();
+      setRecordedUri(result.uri);
+      setIsTranscribing(false);
+    },
+    [language, generateTranscriptFromTake],
+  );
+
+  const handleStopRecording = () => handleStopRecordingInternal(secondsElapsed);
+
   const handleStartRecording = async () => {
     const hasMic = await requestAudioPermission();
     if (!hasMic) {
-      Alert.alert('Microphone Required', 'Microphone permission is required to record your pitch.');
+      Alert.alert(
+        'Microphone Required',
+        'Microphone permission is required to record your pitch.',
+      );
       return;
     }
 
@@ -144,8 +219,7 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
         const videoRes = await captureNativeVideo(60);
         setRecordedUri(videoRes.uri);
         setSecondsElapsed(videoRes.durationSeconds);
-        // Simulate live high-accuracy transcription
-        generateTranscriptFromTake(videoRes.durationSeconds);
+        generateTranscriptFromTake();
       } catch (err: any) {
         if (err?.message !== 'USER_CANCELLED') {
           console.warn('Video capture fallback to audio:', err);
@@ -155,7 +229,6 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
       return;
     }
 
-    // Audio recording
     const ok = await startNativeAudioRecording();
     if (!ok) {
       Alert.alert('Error', 'Could not initialize audio capture.');
@@ -174,98 +247,32 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
       setSecondsElapsed(sec => {
         const next = sec + 1;
         secondsElapsedRef.current = next;
-        // Prompts at 10s, 105s, 165s (Rule PT-15)
         if (next === 10) {
-          setActiveToast('Clear opening! Project with energy.');
+          setActiveToast('Strong opening! Project with confidence.');
         } else if (next === 105) {
-          setActiveToast('Great momentum. Transition to your achievements.');
+          setActiveToast('Great momentum. Highlight your key wins.');
         } else if (next === 165) {
-          setActiveToast('Final 15 seconds. Bring your strong conclusion.');
+          setActiveToast('Final 15 seconds. Deliver your closing!');
         } else if (next >= MAX_PITCH_DURATION_SECONDS) {
-          handleStopRecordingFromTimer();
+          handleStopRecordingInternal();
         }
         return next;
       });
     }, 1000);
   };
 
-  // Stop recording (Rule PT-15: stop disabled before 15s)
-  // Uses the provided elapsed time or falls back to the ref to avoid stale closure issues
-  const handleStopRecordingInternal = useCallback(async (elapsedOverride?: number) => {
-    const elapsed = elapsedOverride ?? secondsElapsedRef.current;
-
-    if (elapsed < MIN_PITCH_DURATION_SECONDS) {
-      Alert.alert(
-        'Recording Too Short',
-        `Pitches must be at least ${MIN_PITCH_DURATION_SECONDS} seconds long. Keep speaking!`,
-      );
-      return;
-    }
-
-    if (timerRef.current) clearInterval(timerRef.current);
-    setIsRecording(false);
-    setActiveToast(null);
-    setIsTranscribing(true);
-
-    const result = await stopNativeAudioRecording(elapsed);
-
-    let b64 = result.base64;
-    if (!b64 && result.uri) {
-      b64 = await readMediaFileAsBase64(result.uri);
-    }
-
-    if (b64 && b64.length > 50) {
-      try {
-        const transcribed = await transcribeUserAudioWithGemini(b64, language || 'en-US');
-        if (transcribed && transcribed.trim().length > 0) {
-          setTranscript(transcribed.trim());
-          // Set recordedUri AFTER transcript is ready so the Analyse button is safe to tap
-          setRecordedUri(result.uri);
-          setIsTranscribing(false);
-          return;
-        }
-      } catch (err) {
-        console.warn('Pitch speech transcription error:', err);
-      }
-    }
-
-    // Fallback: generate transcript from notes
-    generateTranscriptFromTake(elapsed);
-    // Set recordedUri AFTER transcript is ready
-    setRecordedUri(result.uri);
-    setIsTranscribing(false);
-  }, [language, notes]);
-
-  // Called from the stop button — uses current state value
-  const handleStopRecording = () => handleStopRecordingInternal(secondsElapsed);
-
-  // Called from the timer callback — uses ref to avoid stale closure
-  const handleStopRecordingFromTimer = () => handleStopRecordingInternal();
-
-  const generateTranscriptFromTake = (duration: number) => {
-    // Generate realistic, rich transcript combining user's structured notes
-    const introPart = notes.introduction || `Hello, my name is an experienced candidate targeting ${jobRole}.`;
-    const expPart = notes.workExperience || 'Over my career, I have delivered critical high-scale systems and led initiatives.';
-    const skillPart = notes.skills || 'My core expertise spans modern architecture, system performance, and technical leadership.';
-    const goalPart = notes.conclusion || 'I am excited to bring this passion and proven impact to your team.';
-
-    const simulatedTranscript = `${introPart} ${expPart} ${skillPart} ${goalPart}`.trim();
-    setTranscript(simulatedTranscript);
-  };
-
-  // Restart take (Rule PT-16)
   const handleConfirmRestart = async () => {
     setShowRestartModal(false);
     if (timerRef.current) clearInterval(timerRef.current);
     setIsRecording(false);
     setSecondsElapsed(0);
+    secondsElapsedRef.current = 0;
     setRecordedUri(null);
     setTranscript('');
     setActiveToast(null);
     await cancelNativeAudioRecording();
   };
 
-  // Play preview
   const handleTogglePreviewAudio = async () => {
     if (!recordedUri) return;
     if (isPlayingPreview) {
@@ -278,16 +285,13 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
     }
   };
 
-  // Analyse My Pitch (Rule PT-18, PT-19, PT-20)
   const handleAnalyzePitch = async () => {
-    // Check empty transcript (Rule PT-18: never submit empty transcript)
     if (!transcript.trim()) {
       setShowAudioNotDetectedModal(true);
       return;
     }
 
     try {
-      // 1. Update pitch to submitted immediately (Rule PT-19)
       await updatePitch(userId, pitchId, {
         status: 'submitted',
         jobRole,
@@ -299,275 +303,505 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
         audioUri: recordedUri || undefined,
       });
 
-      // 2. Parallel non-blocking video/audio upload (Rule PT-19, PT-20)
-      // Fire-and-forget media upload
-
-      // 3. Navigate to feedback screen
       navigation.navigate('PitchTrainerFeedback', {
         pitchId,
         jobRole,
       });
-    } catch (err) {
+    } catch {
       Alert.alert('Submission Error', 'Failed to submit pitch for analysis.');
     }
   };
 
+  const modeToggleButton = (
+    <TouchableOpacity
+      onPress={handleToggleMode}
+      disabled={isRecording}
+      style={[
+        styles.modeToggleBtn,
+        {backgroundColor: colors.bgCard, borderColor: colors.border},
+      ]}
+      activeOpacity={0.75}>
+      <Icon
+        name={recordingMode === 'video' ? 'videocam-outline' : 'mic-outline'}
+        size={15}
+        color={colors.primaryStart}
+      />
+      <Text style={[styles.modeToggleText, {color: colors.textPrimary}]}>
+        {language.split('-')[0].toUpperCase()}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  const progressRatio = Math.min(1, secondsElapsed / MAX_PITCH_DURATION_SECONDS);
+
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            paddingTop: Math.max(insets.top, 16) + SPACING.xs,
-            backgroundColor: colors.bgDark,
-            borderBottomColor: colors.border,
-          },
-        ]}>
-        <TouchableOpacity
-          onPress={() => setShowLeaveGuardModal(true)}
-          style={[styles.backBtn, {backgroundColor: colors.bgCard, borderColor: colors.border}]}
-          activeOpacity={0.7}>
-          <Icon name="arrow-back" size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleWrap}>
-          <Text style={[styles.headerTitle, {color: colors.textPrimary}]} numberOfLines={1}>
-            Studio: {jobRole}
-          </Text>
-          <Text style={[styles.headerSubtitle, {color: colors.textSecondary}]}>
-            {recordingMode === 'video' ? 'Camera Studio' : 'Audio Studio'} • 15s to 180s
-          </Text>
-        </View>
-
-        {/* Mode Toggle Button (Video vs Audio) */}
-        <TouchableOpacity
-          onPress={handleToggleMode}
-          disabled={isRecording}
-          style={[styles.modeToggleBtn, {borderColor: colors.border}]}
-          activeOpacity={0.75}>
-          <Icon
-            name={recordingMode === 'video' ? 'videocam' : 'mic'}
-            size={16}
-            color={colors.primaryStart}
-          />
-        </TouchableOpacity>
-      </View>
-
-      {/* Main Studio Viewport */}
-      <View style={styles.viewport}>
-        {/* Studio Background / Camera Preview Area */}
-        <View
-          style={[
-            styles.cameraMockView,
-            {
-              backgroundColor: isDark ? '#0C0A09' : '#1E293B',
-              borderColor: colors.border,
-            },
-          ]}>
-          <Icon
-            name={recordingMode === 'video' ? 'videocam-outline' : 'mic-outline'}
-            size={56}
-            color={isRecording ? '#EF4444' : '#4B5563'}
-          />
-          <Text style={styles.cameraStateText}>
-            {isRecording
-              ? 'RECORDING IN PROGRESS'
-              : recordedUri
-              ? 'PITCH CAPTURED'
-              : 'READY TO RECORD'}
-          </Text>
-
-          {/* Floating Timer Badge */}
-          <View style={styles.timerBadge}>
-            <View
-              style={[
-                styles.recDot,
-                {backgroundColor: isRecording ? '#EF4444' : '#9CA3AF'},
+      <LinearGradient
+        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
+        style={styles.gradient}>
+        <ScreenHeader
+          title="Create Your Pitch"
+          subtitle={`${recordingMode === 'video' ? 'Video' : 'Audio'} Studio`}
+          onBack={() => setShowLeaveGuardModal(true)}
+          rightSlot={modeToggleButton}
+          bottomSlot={
+            <StepProgressBar
+              steps={[
+                {label: 'Target Job & Notes', status: 'done'},
+                {label: 'Record Pitch', status: 'active'},
+                {label: 'Feedback', status: 'pending'},
               ]}
             />
-            <Text style={styles.timerBadgeText}>
-              {formatTime(secondsElapsed)} / 03:00
-            </Text>
+          }
+        />
+
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {paddingBottom: Math.max(insets.bottom, 16) + SPACING.xl},
+          ]}
+          showsVerticalScrollIndicator={false}>
+          {/* Soft-tinted Pitch Guidelines Banner (Wadhwani ss_4 style) */}
+          <View
+            style={[
+              styles.tipsBanner,
+              {
+                backgroundColor: colors.accentTint,
+                borderColor: colors.accentBorder,
+              },
+            ]}>
+            <Icon name="bulb-outline" size={18} color={colors.primaryStart} />
+            <View style={styles.tipsBulletCol}>
+              <Text style={[styles.tipBullet, {color: colors.textPrimary}]}>
+                • Aim to keep your pitch under 2 minutes.
+              </Text>
+              <Text style={[styles.tipBullet, {color: colors.textPrimary}]}>
+                • Recording must be at least 15 seconds long.
+              </Text>
+              <Text style={[styles.tipBullet, {color: colors.textPrimary}]}>
+                • Recording stops automatically at 3 minutes.
+              </Text>
+            </View>
           </View>
 
-          {/* Active Toast Tip */}
-          {activeToast && (
-            <View style={styles.toastBox}>
-              <Icon name="sparkles" size={14} color="#D8B4FE" />
-              <Text style={styles.toastText}>{activeToast}</Text>
+          {/* Record Your Personal Pitch Card (Wadhwani ss_4 style) */}
+          <View
+            style={[
+              styles.recordCard,
+              {
+                backgroundColor: colors.bgCard,
+                borderColor: isRecording
+                  ? colors.errorBorder
+                  : colors.border,
+              },
+            ]}>
+            <View style={styles.recordCardHeader}>
+              <Text style={[styles.recordCardTitle, {color: colors.textPrimary}]}>
+                Record Your Personal Pitch
+              </Text>
+              <TouchableOpacity
+                onPress={handleToggleMode}
+                disabled={isRecording}
+                style={[
+                  styles.modeChip,
+                  {
+                    backgroundColor: colors.accentTint,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <Icon
+                  name={recordingMode === 'video' ? 'videocam-outline' : 'mic-outline'}
+                  size={13}
+                  color={colors.primaryStart}
+                />
+                <Text style={[styles.modeChipText, {color: colors.primaryStart}]}>
+                  {recordingMode === 'video' ? 'Video' : 'Audio'}
+                </Text>
+              </TouchableOpacity>
             </View>
-          )}
 
-          {/* Teleprompter Notes Overlay */}
-          {showNotesDrawer && (
-            <View
-              style={[
-                styles.teleprompterDrawer,
-                {backgroundColor: 'rgba(0,0,0,0.78)', borderColor: colors.border},
-              ]}>
-              <View style={styles.teleprompterHeader}>
-                <Text style={styles.teleprompterTitle}>Teleprompter Notes</Text>
+            <View style={styles.studioStageRow}>
+              <View
+                style={[
+                  styles.stageThumb,
+                  {
+                    backgroundColor: colors.bgInput,
+                    borderColor: isRecording
+                      ? colors.errorBorder
+                      : colors.border,
+                  },
+                ]}>
+                <Animated.View
+                  style={[
+                    styles.thumbPulse,
+                    {
+                      transform: [{scale: isRecording ? pulseAnim : 1}],
+                    },
+                  ]}>
+                  <Icon
+                    name={
+                      recordingMode === 'video'
+                        ? recordedUri
+                          ? 'videocam'
+                          : 'videocam-outline'
+                        : isRecording
+                        ? 'mic'
+                        : 'mic-outline'
+                    }
+                    size={28}
+                    color={
+                      isRecording
+                        ? colors.error
+                        : recordedUri
+                        ? colors.success
+                        : colors.primaryStart
+                    }
+                  />
+                </Animated.View>
+                <Text style={[styles.thumbLabel, {color: colors.textSecondary}]}>
+                  {isRecording
+                    ? 'Recording'
+                    : recordedUri
+                    ? 'Captured'
+                    : 'Ready'}
+                </Text>
+              </View>
+
+              <View style={styles.scrubberCol}>
+                <View style={styles.scrubberLabels}>
+                  <Text
+                    style={[
+                      styles.timeLabel,
+                      {color: isRecording ? colors.error : colors.textPrimary},
+                    ]}>
+                    {formatTime(secondsElapsed)}
+                  </Text>
+                  <Text style={[styles.timeLabel, {color: colors.textMuted}]}>
+                    03:00
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.scrubberTrack,
+                    {backgroundColor: colors.bgInput},
+                  ]}>
+                  <View
+                    style={[
+                      styles.scrubberFill,
+                      {
+                        width: `${progressRatio * 100}%`,
+                        backgroundColor: isRecording
+                          ? colors.error
+                          : colors.primaryStart,
+                      },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.optimalTick,
+                      {left: `${(120 / MAX_PITCH_DURATION_SECONDS) * 100}%`},
+                    ]}>
+                    <View
+                      style={[
+                        styles.optimalTickLine,
+                        {backgroundColor: colors.error},
+                      ]}
+                    />
+                  </View>
+                </View>
+
+                <Text style={[styles.optimalText, {color: colors.textMuted}]}>
+                  02:00 target mark
+                </Text>
+              </View>
+            </View>
+
+            {activeToast && (
+              <View
+                style={[
+                  styles.toastInline,
+                  {
+                    backgroundColor: colors.accentTint,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <Icon name="sparkles" size={13} color={colors.primaryStart} />
+                <Text style={[styles.toastInlineText, {color: colors.textPrimary}]}>
+                  {activeToast}
+                </Text>
+              </View>
+            )}
+
+            {/* Side-by-side Action Buttons */}
+            {!recordedUri && !isTranscribing ? (
+              <View style={styles.actionPillRow}>
                 <TouchableOpacity
-                  onPress={() => setShowNotesDrawer(false)}
-                  hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-                  <Icon name="chevron-down" size={16} color="#D1D5DB" />
+                  onPress={
+                    isRecording ? handleStopRecording : handleStartRecording
+                  }
+                  style={[
+                    styles.actionPillPrimaryOutline,
+                    {
+                      borderColor: isRecording
+                        ? colors.error
+                        : colors.primaryStart,
+                      backgroundColor: isRecording
+                        ? colors.errorSoft
+                        : 'transparent',
+                    },
+                  ]}
+                  activeOpacity={0.85}>
+                  <Icon
+                    name={isRecording ? 'stop' : 'mic-outline'}
+                    size={17}
+                    color={isRecording ? colors.error : colors.primaryStart}
+                  />
+                  <Text
+                    style={[
+                      styles.actionPillText,
+                      {
+                        color: isRecording
+                          ? colors.error
+                          : colors.primaryStart,
+                      },
+                    ]}>
+                    {isRecording ? 'Finish' : 'Record'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => setShowRestartModal(true)}
+                  disabled={!isRecording && secondsElapsed === 0}
+                  style={[
+                    styles.actionPillMuted,
+                    {
+                      borderColor: colors.border,
+                      opacity: !isRecording && secondsElapsed === 0 ? 0.5 : 1,
+                    },
+                  ]}
+                  activeOpacity={0.8}>
+                  <Icon name="refresh" size={16} color={colors.textSecondary} />
+                  <Text
+                    style={[
+                      styles.actionPillText,
+                      {color: colors.textSecondary},
+                    ]}>
+                    Restart
+                  </Text>
                 </TouchableOpacity>
               </View>
-              <ScrollView
-                style={styles.teleprompterScroll}
-                showsVerticalScrollIndicator={false}>
-                {PITCH_SECTIONS.map(s => {
-                  const val = notes[s.key];
-                  if (!val) return null;
+            ) : (
+              <View style={styles.capturedActionsBlock}>
+                <View style={styles.actionPillRow}>
+                  <TouchableOpacity
+                    onPress={handleTogglePreviewAudio}
+                    disabled={isTranscribing}
+                    style={[
+                      styles.actionPillMuted,
+                      {borderColor: colors.border},
+                    ]}>
+                    <Icon
+                      name={isPlayingPreview ? 'pause' : 'play'}
+                      size={15}
+                      color={colors.textPrimary}
+                    />
+                    <Text
+                      style={[
+                        styles.actionPillText,
+                        {color: colors.textPrimary},
+                      ]}>
+                      {isPlayingPreview ? 'Pause' : 'Preview'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => setShowRestartModal(true)}
+                    disabled={isTranscribing}
+                    style={[
+                      styles.actionPillMuted,
+                      {borderColor: colors.border},
+                    ]}>
+                    <Icon name="refresh" size={15} color={colors.error} />
+                    <Text
+                      style={[styles.actionPillText, {color: colors.error}]}>
+                      Restart
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  style={[
+                    styles.analyzeSubmitBtn,
+                    {
+                      backgroundColor: isTranscribing
+                        ? colors.textMuted
+                        : colors.primaryStart,
+                    },
+                  ]}
+                  onPress={handleAnalyzePitch}
+                  disabled={isTranscribing}
+                  activeOpacity={0.88}>
+                  {isTranscribing ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Icon name="sparkles" size={17} color="#FFFFFF" />
+                  )}
+                  <Text style={styles.analyzeSubmitText}>
+                    {isTranscribing ? 'Processing Audio...' : 'Analyse My Pitch'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+
+          {/* Pitch Outline Card (Wadhwani ss_4 style) */}
+          <View
+            style={[
+              styles.outlineCard,
+              {
+                backgroundColor: colors.bgCard,
+                borderColor: colors.border,
+              },
+            ]}>
+            <View style={styles.outlineHeaderRow}>
+              <View style={styles.outlineTitleLeft}>
+                <Icon
+                  name="documents-outline"
+                  size={18}
+                  color={colors.primaryStart}
+                />
+                <Text style={[styles.outlineTitle, {color: colors.textPrimary}]}>
+                  Pitch Outline
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.roleBadgePill,
+                  {backgroundColor: colors.accentTint},
+                ]}>
+                <Text
+                  style={[styles.roleBadgeText, {color: colors.primaryStart}]}
+                  numberOfLines={1}>
+                  {jobRole}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.outlineSubRow}>
+              <Text
+                style={[styles.outlineSub, {color: colors.textSecondary}]}>
+                Talk about these points in your pitch
+              </Text>
+              <TouchableOpacity
+                onPress={() =>
+                  navigation.navigate('PitchTrainerCreate', {
+                    language,
+                    initialJobRole: jobRole,
+                    initialNotes: notes,
+                    existingPitchId: pitchId,
+                  })
+                }>
+                <Text
+                  style={[styles.editNotesLink, {color: colors.primaryStart}]}>
+                  Edit Notes
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {showNotesDrawer ? (
+              <View style={styles.outlineSectionsList}>
+                {PITCH_SECTIONS.map((s, idx) => {
+                  const val = notes[s.key]?.trim();
                   return (
-                    <View key={s.key} style={styles.teleprompterItem}>
-                      <Text style={styles.teleprompterSectionName}>
-                        {s.title.toUpperCase()}
+                    <View key={s.key} style={styles.outlineItem}>
+                      <Text
+                        style={[
+                          styles.outlineItemTitle,
+                          {color: colors.textPrimary},
+                        ]}>
+                        {idx + 1}. {s.title}
                       </Text>
-                      <Text style={styles.teleprompterText}>{val}</Text>
+                      <Text
+                        style={[
+                          styles.outlineItemBody,
+                          {color: colors.textSecondary},
+                        ]}>
+                        {val || s.promptGuidance}
+                      </Text>
                     </View>
                   );
                 })}
-              </ScrollView>
-            </View>
-          )}
-
-          {!showNotesDrawer && (
-            <TouchableOpacity
-              style={styles.openNotesBtn}
-              onPress={() => setShowNotesDrawer(true)}>
-              <Icon name="document-text" size={14} color="#FFFFFF" />
-              <Text style={styles.openNotesText}>View Notes</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Controls Bar */}
-        <View
-          style={[
-            styles.controlsArea,
-            {backgroundColor: colors.bgCard, borderTopColor: colors.border},
-          ]}>
-          {/* Top Control Helpers */}
-          <View style={styles.controlHelpersRow}>
-            {recordedUri && (
+                <TouchableOpacity
+                  onPress={() => setShowNotesDrawer(false)}
+                  style={styles.collapseOutlineBtn}>
+                  <Text
+                    style={[
+                      styles.collapseOutlineText,
+                      {color: colors.textMuted},
+                    ]}>
+                    Hide outline
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
               <TouchableOpacity
-                onPress={handleTogglePreviewAudio}
-                style={[styles.smallActionBtn, {borderColor: colors.border}]}>
-                <Icon
-                  name={isPlayingPreview ? 'pause' : 'play'}
-                  size={14}
-                  color={colors.textPrimary}
-                />
-                <Text style={[styles.smallActionText, {color: colors.textPrimary}]}>
-                  {isPlayingPreview ? 'Pause' : 'Preview Take'}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            {recordedUri && (
-              <TouchableOpacity
-                onPress={() => setShowRestartModal(true)}
-                style={[styles.smallActionBtn, {borderColor: colors.border}]}>
-                <Icon name="refresh" size={14} color="#EF4444" />
-                <Text style={[styles.smallActionText, {color: '#EF4444'}]}>Restart</Text>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              onPress={() =>
-                navigation.navigate('PitchTrainerCreate', {
-                  language,
-                  initialJobRole: jobRole,
-                  initialNotes: notes,
-                  existingPitchId: pitchId,
-                })
-              }
-              style={[styles.smallActionBtn, {borderColor: colors.border}]}>
-              <Icon name="create-outline" size={14} color={colors.textSecondary} />
-              <Text style={[styles.smallActionText, {color: colors.textSecondary}]}>
-                Edit Notes
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Primary Record Button / Analyze Button */}
-          {!recordedUri && !isTranscribing ? (
-            <View style={styles.recordButtonWrap}>
-              <Animated.View
+                onPress={() => setShowNotesDrawer(true)}
                 style={[
-                  styles.pulseRing,
+                  styles.expandOutlineBtn,
                   {
-                    transform: [{scale: pulseAnim}],
-                    borderColor: isRecording ? '#EF4444' : 'transparent',
+                    backgroundColor: colors.bgInput,
+                    borderColor: colors.border,
                   },
-                ]}
-              />
-              <TouchableOpacity
-                onPress={isRecording ? handleStopRecording : handleStartRecording}
-                style={[
-                  styles.recordCircleBtn,
-                  {backgroundColor: isRecording ? '#EF4444' : colors.primaryStart},
-                ]}
-                activeOpacity={0.85}>
-                <Icon
-                  name={isRecording ? 'stop' : 'radio-button-on'}
-                  size={36}
-                  color="#FFFFFF"
-                />
-              </TouchableOpacity>
-              <Text style={[styles.recordBtnHint, {color: colors.textMuted}]}>
-                {isRecording
-                  ? secondsElapsed < MIN_PITCH_DURATION_SECONDS
-                    ? `Min 15s required (${MIN_PITCH_DURATION_SECONDS - secondsElapsed}s left)`
-                    : 'Tap to stop recording'
-                  : 'Tap to start recording'}
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.analyzeBtnWrap}>
-              <TouchableOpacity
-                style={[
-                  styles.analyzeSubmitBtn,
-                  {backgroundColor: isTranscribing ? '#6B7280' : colors.primaryStart},
-                ]}
-                onPress={handleAnalyzePitch}
-                disabled={isTranscribing}
-                activeOpacity={0.85}>
-                {isTranscribing ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Icon name="sparkles" size={18} color="#FFFFFF" />
-                )}
-                <Text style={styles.analyzeSubmitText}>
-                  {isTranscribing ? 'Processing Audio...' : 'Analyse My Pitch'}
+                ]}>
+                <Text
+                  style={[
+                    styles.expandOutlineText,
+                    {color: colors.primaryStart},
+                  ]}>
+                  Show 6-Part Pitch Outline
                 </Text>
               </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      </View>
+            )}
+          </View>
+        </ScrollView>
+      </LinearGradient>
 
-      {/* Modal 1: Audio Not Detected (Rule PT-18) */}
-      <Modal visible={showAudioNotDetectedModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
+      {/* Audio Not Detected Modal */}
+      <Modal
+        visible={showAudioNotDetectedModal}
+        transparent
+        animationType="fade">
+        <View style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.promptModal,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Icon name="mic-off-outline" size={36} color="#EF4444" />
+            <View
+              style={[
+                styles.promptIconCircle,
+                {
+                  backgroundColor: colors.errorSoft,
+                  borderColor: colors.errorBorder,
+                },
+              ]}>
+              <Icon name="mic-off-outline" size={28} color={colors.error} />
+            </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
               Audio Not Detected
             </Text>
-            <Text style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              No clear speech was recognized in your recording. Please ensure your microphone is unobstructed, speak clearly, and record your pitch again.
+            <Text
+              style={[styles.promptModalBody, {color: colors.textSecondary}]}>
+              No clear speech was recognized in your recording. Check your microphone and try again.
             </Text>
             <TouchableOpacity
-              style={[styles.modalPrimaryBtn, {backgroundColor: colors.primaryStart, width: '100%'}]}
+              style={[
+                styles.modalPrimaryBtnFull,
+                {backgroundColor: colors.primaryStart},
+              ]}
               onPress={() => {
                 setShowAudioNotDetectedModal(false);
                 handleConfirmRestart();
@@ -578,69 +812,113 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
         </View>
       </Modal>
 
-      {/* Modal 2: Restart Take Confirmation (Rule PT-16) */}
+      {/* Restart Confirmation Modal */}
       <Modal visible={showRestartModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.promptModal,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Icon name="refresh-circle-outline" size={36} color="#F59E0B" />
+            <View
+              style={[
+                styles.promptIconCircle,
+                {
+                  backgroundColor: colors.warningSoft,
+                  borderColor: colors.warningBorder,
+                },
+              ]}>
+              <Icon
+                name="refresh-circle-outline"
+                size={28}
+                color={colors.warning}
+              />
+            </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
               Discard Current Take?
             </Text>
-            <Text style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              This will discard your current recorded audio/video take and reset the timer.
+            <Text
+              style={[styles.promptModalBody, {color: colors.textSecondary}]}>
+              This discards your current recorded take and resets the studio timer.
             </Text>
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
-                style={[styles.modalSecondaryBtn, {borderColor: colors.border}]}
+                style={[
+                  styles.modalSecondaryBtn,
+                  {backgroundColor: colors.bgInput, borderColor: colors.border},
+                ]}
                 onPress={() => setShowRestartModal(false)}>
-                <Text style={[styles.modalSecondaryBtnText, {color: colors.textSecondary}]}>
+                <Text
+                  style={[
+                    styles.modalSecondaryBtnText,
+                    {color: colors.textSecondary},
+                  ]}>
                   Keep Take
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalPrimaryBtn, {backgroundColor: '#EF4444'}]}
+                style={[
+                  styles.modalPrimaryBtn,
+                  {backgroundColor: colors.error},
+                ]}
                 onPress={handleConfirmRestart}>
-                <Text style={styles.modalPrimaryBtnText}>Discard & Restart</Text>
+                <Text style={styles.modalPrimaryBtnText}>Discard</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* Modal 3: Leave Guard Modal */}
+      {/* Leave Guard Modal */}
       <Modal visible={showLeaveGuardModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.promptModal,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Icon name="save-outline" size={32} color="#F59E0B" />
+            <View
+              style={[
+                styles.promptIconCircle,
+                {
+                  backgroundColor: colors.warningSoft,
+                  borderColor: colors.warningBorder,
+                },
+              ]}>
+              <Icon name="save-outline" size={26} color={colors.warning} />
+            </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
               Leave Recording Studio?
             </Text>
-            <Text style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              Your job role and notes are safely saved in your drafts.
+            <Text
+              style={[styles.promptModalBody, {color: colors.textSecondary}]}>
+              Your job role and notes remain safely saved in your drafts.
             </Text>
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
-                style={[styles.modalSecondaryBtn, {borderColor: colors.border}]}
+                style={[
+                  styles.modalSecondaryBtn,
+                  {backgroundColor: colors.bgInput, borderColor: colors.border},
+                ]}
                 onPress={() => setShowLeaveGuardModal(false)}>
-                <Text style={[styles.modalSecondaryBtnText, {color: colors.textSecondary}]}>
-                  Stay & Record
+                <Text
+                  style={[
+                    styles.modalSecondaryBtnText,
+                    {color: colors.textSecondary},
+                  ]}>
+                  Stay
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalPrimaryBtn, {backgroundColor: colors.primaryStart}]}
+                style={[
+                  styles.modalPrimaryBtn,
+                  {backgroundColor: colors.primaryStart},
+                ]}
                 onPress={() => {
                   setShowLeaveGuardModal(false);
                   navigation.goBack();
                 }}>
-                <Text style={styles.modalPrimaryBtnText}>Exit to Dashboard</Text>
+                <Text style={styles.modalPrimaryBtnText}>Exit Studio</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -651,196 +929,353 @@ export const PitchTrainerRecordScreen: React.FC<PitchTrainerRecordScreenProps> =
 };
 
 const styles = StyleSheet.create({
-  container: {flex: 1},
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
-  },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  headerTitleWrap: {flex: 1, marginLeft: SPACING.sm},
-  headerTitle: {fontSize: 17, fontFamily: FONTS.bold},
-  headerSubtitle: {fontSize: 12, fontFamily: FONTS.regular},
-  modeToggleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  viewport: {flex: 1},
-  cameraMockView: {
+  container: {
     flex: 1,
-    margin: SPACING.md,
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
   },
-  cameraStateText: {
-    color: '#9CA3AF',
-    fontSize: 12,
-    fontFamily: FONTS.bold,
-    letterSpacing: 1,
-    marginTop: 8,
+  gradient: {
+    flex: 1,
   },
-  timerBadge: {
-    position: 'absolute',
-    top: 14,
-    left: 14,
+  modeToggleBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.65)',
+    gap: 5,
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADIUS.full,
-    gap: 6,
-  },
-  recDot: {width: 8, height: 8, borderRadius: 4},
-  timerBadgeText: {color: '#FFFFFF', fontSize: 12, fontFamily: FONTS.bold},
-  toastBox: {
-    position: 'absolute',
-    top: 54,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(46, 16, 101, 0.9)',
-    paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: RADIUS.full,
-    gap: 6,
+    borderWidth: 1,
   },
-  toastText: {color: '#F3E8FF', fontSize: 11, fontFamily: FONTS.medium},
-  teleprompterDrawer: {
-    position: 'absolute',
-    bottom: 12,
-    left: 12,
-    right: 12,
-    maxHeight: 180,
+  modeToggleText: {
+    fontFamily: FONTS.bold,
+    fontSize: 11.5,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md,
+  },
+  tipsBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: SPACING.md,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    padding: SPACING.sm,
+    marginBottom: SPACING.md,
   },
-  teleprompterHeader: {
+  tipsBulletCol: {
+    flex: 1,
+    gap: 3,
+  },
+  tipBullet: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  recordCard: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: SPACING.md + 2,
+    marginBottom: SPACING.md,
+  },
+  recordCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
-  },
-  teleprompterTitle: {color: '#9CA3AF', fontSize: 10, fontFamily: FONTS.bold, letterSpacing: 0.5},
-  teleprompterScroll: {maxHeight: 130},
-  teleprompterItem: {marginBottom: 6},
-  teleprompterSectionName: {color: '#60A5FA', fontSize: 9, fontFamily: FONTS.bold},
-  teleprompterText: {color: '#FFFFFF', fontSize: 12, fontFamily: FONTS.regular, lineHeight: 16},
-  openNotesBtn: {
-    position: 'absolute',
-    bottom: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: RADIUS.full,
-    gap: 6,
-  },
-  openNotesText: {color: '#FFFFFF', fontSize: 11, fontFamily: FONTS.semiBold},
-  controlsArea: {
-    borderTopWidth: 1,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-  },
-  controlHelpersRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 10,
     marginBottom: SPACING.md,
+    gap: 8,
   },
-  smallActionBtn: {
+  recordCardTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 15.5,
+    flex: 1,
+  },
+  modeChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: RADIUS.full,
     borderWidth: 1,
-    gap: 4,
   },
-  smallActionText: {fontSize: 11, fontFamily: FONTS.semiBold},
-  recordButtonWrap: {alignItems: 'center', justifyContent: 'center'},
-  pulseRing: {
-    position: 'absolute',
-    width: 86,
-    height: 86,
-    borderRadius: 43,
-    borderWidth: 3,
+  modeChipText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11,
   },
-  recordCircleBtn: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+  studioStageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  stageThumb: {
+    width: 82,
+    height: 82,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 6,
+    gap: 4,
   },
-  recordBtnHint: {fontSize: 11, fontFamily: FONTS.medium, marginTop: 8},
-  analyzeBtnWrap: {width: '100%', paddingHorizontal: SPACING.md},
+  thumbPulse: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  thumbLabel: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 10.5,
+  },
+  scrubberCol: {
+    flex: 1,
+  },
+  scrubberLabels: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  timeLabel: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  scrubberTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'visible',
+    position: 'relative',
+  },
+  scrubberFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  optimalTick: {
+    position: 'absolute',
+    top: -4,
+  },
+  optimalTickLine: {
+    width: 2,
+    height: 14,
+    borderRadius: 1,
+  },
+  optimalText: {
+    fontFamily: FONTS.regular,
+    fontSize: 11,
+    marginTop: 7,
+  },
+  toastInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginBottom: SPACING.md,
+  },
+  toastInlineText: {
+    flex: 1,
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+  },
+  actionPillRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  actionPillPrimaryOutline: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 44,
+    borderRadius: RADIUS.full,
+    borderWidth: 1.5,
+  },
+  actionPillMuted: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 44,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  actionPillText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 13.5,
+  },
+  capturedActionsBlock: {
+    gap: 10,
+  },
   analyzeSubmitBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: RADIUS.lg,
+    height: 48,
+    borderRadius: RADIUS.full,
     gap: 8,
   },
-  analyzeSubmitText: {color: '#FFFFFF', fontSize: 15, fontFamily: FONTS.bold},
+  analyzeSubmitText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontFamily: FONTS.bold,
+  },
+  outlineCard: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: SPACING.md + 2,
+  },
+  outlineHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  outlineTitleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  outlineTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 15.5,
+  },
+  roleBadgePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+    maxWidth: '50%',
+  },
+  roleBadgeText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11.5,
+  },
+  outlineSubRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SPACING.sm + 4,
+  },
+  outlineSub: {
+    fontFamily: FONTS.regular,
+    fontSize: 12.5,
+    flex: 1,
+  },
+  editNotesLink: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 12.5,
+    marginLeft: 8,
+  },
+  outlineSectionsList: {
+    gap: 10,
+  },
+  outlineItem: {
+    gap: 2,
+  },
+  outlineItemTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 13.5,
+  },
+  outlineItemBody: {
+    fontFamily: FONTS.regular,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  collapseOutlineBtn: {
+    alignSelf: 'center',
+    paddingVertical: 4,
+  },
+  collapseOutlineText: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+  },
+  expandOutlineBtn: {
+    height: 40,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  expandOutlineText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 13,
+  },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACING.lg,
   },
   promptModal: {
     width: '100%',
+    maxWidth: 340,
     padding: SPACING.xl,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     alignItems: 'center',
   },
-  promptModalTitle: {fontSize: 17, fontFamily: FONTS.bold, marginTop: SPACING.sm, textAlign: 'center'},
+  promptIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
+  promptModalTitle: {
+    fontSize: 18,
+    fontFamily: FONTS.bold,
+    marginTop: 4,
+    textAlign: 'center',
+  },
   promptModalBody: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontFamily: FONTS.regular,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
     marginVertical: SPACING.md,
   },
-  modalBtnRow: {flexDirection: 'row', gap: 10, width: '100%'},
+  modalBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+  },
   modalSecondaryBtn: {
     flex: 1,
-    paddingVertical: 12,
+    height: 46,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  modalSecondaryBtnText: {fontSize: 13, fontFamily: FONTS.medium},
+  modalSecondaryBtnText: {
+    fontSize: 13.5,
+    fontFamily: FONTS.semiBold,
+  },
   modalPrimaryBtn: {
     flex: 1,
-    paddingVertical: 12,
+    height: 46,
     borderRadius: RADIUS.md,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  modalPrimaryBtnText: {color: '#FFFFFF', fontSize: 13, fontFamily: FONTS.semiBold},
+  modalPrimaryBtnFull: {
+    width: '100%',
+    height: 46,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalPrimaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontFamily: FONTS.bold,
+  },
 });
 
 export default PitchTrainerRecordScreen;

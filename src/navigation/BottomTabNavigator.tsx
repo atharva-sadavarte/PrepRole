@@ -1,12 +1,12 @@
 import React from 'react';
-import {View, StyleSheet} from 'react-native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
-import {createNativeStackNavigator} from '@react-navigation/native-stack';
+import { View, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Icon from '../components/Icon';
-import {useTheme} from '../context/ThemeContext';
-import {TAB_BAR, FONTS} from '../lib/theme';
-import type {Session} from '@supabase/supabase-js';
+import { useTheme } from '../context/ThemeContext';
+import { TAB_BAR, FONTS } from '../lib/theme';
+import type { Session } from '@supabase/supabase-js';
 
 import DashboardScreen from '../screens/DashboardScreen';
 import CVUploadScreen from '../screens/CVUploadScreen';
@@ -16,10 +16,10 @@ import ProfileScreen from '../screens/ProfileScreen';
 import InterviewSetupScreen from '../screens/InterviewSetupScreen';
 import InterviewRecordingScreen from '../screens/InterviewRecordingScreen';
 import InterviewResultScreen from '../screens/InterviewResultScreen';
-import {ResumeAnalysisRecord} from '../types/resume';
-import {ExperienceLevel, InterviewMode, InterviewSessionRecord} from '../types/interview';
-import {InterviewAttempt} from '../types/interviewCoach';
-import {PitchNotes, PersonalPitch} from '../types/pitchTrainer';
+import { ResumeAnalysisRecord } from '../types/resume';
+import { ExperienceLevel, InterviewMode, InterviewSessionRecord } from '../types/interview';
+import { InterviewAttempt } from '../types/interviewCoach';
+import { PitchNotes, PersonalPitch } from '../types/pitchTrainer';
 
 // New Interview Coach screens
 import InterviewCoachScreenV2 from '../screens/interviewCoach/InterviewCoachScreenV2';
@@ -36,19 +36,19 @@ import PitchTrainerFeedbackScreen from '../screens/pitchTrainer/PitchTrainerFeed
 // --- Stack Param Lists ---
 export type HomeStackParamList = {
   DashboardMain: undefined;
-  CVScoreResult: {analysis: ResumeAnalysisRecord};
+  CVScoreResult: { analysis: ResumeAnalysisRecord };
   InterviewSetup: undefined;
   InterviewRecording: {
     experienceLevel: ExperienceLevel;
     recordingMode: InterviewMode;
     targetRole: string;
   };
-  InterviewResult: {analysis: InterviewSessionRecord};
+  InterviewResult: { analysis: InterviewSessionRecord };
   // Interview Coach routes
-  InterviewCoach: {resumeOngoingFromMenu?: boolean} | undefined;
-  InterviewSession: {journeyId: string; jobRole: string; isFirstTimeJobRole?: boolean};
-  InterviewFeedback: {journeyId: string; roundNumber: number; attempt: InterviewAttempt; jobRole: string};
-  InterviewCoachResult: {journeyId: string; roundNumber?: number; jobRole: string};
+  InterviewCoach: { resumeOngoingFromMenu?: boolean } | undefined;
+  InterviewSession: { journeyId: string; jobRole: string; isFirstTimeJobRole?: boolean };
+  InterviewFeedback: { journeyId: string; roundNumber: number; attempt: InterviewAttempt; jobRole: string };
+  InterviewCoachResult: { journeyId: string; roundNumber?: number; jobRole: string };
   // Pitch Trainer routes
   PitchTrainerMain: undefined;
   PitchTrainerCreate: {
@@ -74,19 +74,19 @@ export type HomeStackParamList = {
 
 export type AnalyzeStackParamList = {
   CVUploadMain: undefined;
-  CVScoreResult: {analysis: ResumeAnalysisRecord};
+  CVScoreResult: { analysis: ResumeAnalysisRecord };
   InterviewSetup: undefined;
   InterviewRecording: {
     experienceLevel: ExperienceLevel;
     recordingMode: InterviewMode;
     targetRole: string;
   };
-  InterviewResult: {analysis: InterviewSessionRecord};
+  InterviewResult: { analysis: InterviewSessionRecord };
   // Interview Coach routes
-  InterviewCoach: {resumeOngoingFromMenu?: boolean} | undefined;
-  InterviewSession: {journeyId: string; jobRole: string; isFirstTimeJobRole?: boolean};
-  InterviewFeedback: {journeyId: string; roundNumber: number; attempt: InterviewAttempt; jobRole: string};
-  InterviewCoachResult: {journeyId: string; roundNumber?: number; jobRole: string};
+  InterviewCoach: { resumeOngoingFromMenu?: boolean } | undefined;
+  InterviewSession: { journeyId: string; jobRole: string; isFirstTimeJobRole?: boolean };
+  InterviewFeedback: { journeyId: string; roundNumber: number; attempt: InterviewAttempt; jobRole: string };
+  InterviewCoachResult: { journeyId: string; roundNumber?: number; jobRole: string };
   // Pitch Trainer routes
   PitchTrainerMain: undefined;
   PitchTrainerCreate: {
@@ -112,7 +112,7 @@ export type AnalyzeStackParamList = {
 
 export type HistoryStackParamList = {
   ScoreHistoryMain: undefined;
-  CVScoreResult: {analysis: ResumeAnalysisRecord};
+  CVScoreResult: { analysis: ResumeAnalysisRecord };
 };
 
 export type ProfileStackParamList = {
@@ -190,13 +190,13 @@ const PitchTrainerFeedbackScreenWrapper = (props: any) => {
 
 // --- Tab Stack Screens as stable component definitions ---
 const HomeTabScreen = () => {
-  const {colors} = useTheme();
+  const { colors } = useTheme();
   return (
     <HomeStack.Navigator
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
-        contentStyle: {backgroundColor: colors.bgDark},
+        contentStyle: { backgroundColor: colors.bgDark },
       }}>
       <HomeStack.Screen name="DashboardMain" component={DashboardScreenWrapper} />
       <HomeStack.Screen name="CVScoreResult" component={CVScoreResultScreen} />
@@ -218,13 +218,13 @@ const HomeTabScreen = () => {
 };
 
 const AnalyzeTabScreen = () => {
-  const {colors} = useTheme();
+  const { colors } = useTheme();
   return (
     <AnalyzeStack.Navigator
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
-        contentStyle: {backgroundColor: colors.bgDark},
+        contentStyle: { backgroundColor: colors.bgDark },
       }}>
       <AnalyzeStack.Screen name="CVUploadMain" component={CVUploadScreenWrapper} />
       <AnalyzeStack.Screen name="CVScoreResult" component={CVScoreResultScreen} />
@@ -246,13 +246,13 @@ const AnalyzeTabScreen = () => {
 };
 
 const HistoryTabScreen = () => {
-  const {colors} = useTheme();
+  const { colors } = useTheme();
   return (
     <HistoryStack.Navigator
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
-        contentStyle: {backgroundColor: colors.bgDark},
+        contentStyle: { backgroundColor: colors.bgDark },
       }}>
       <HistoryStack.Screen name="ScoreHistoryMain" component={ScoreHistoryScreenWrapper} />
       <HistoryStack.Screen name="CVScoreResult" component={CVScoreResultScreen} />
@@ -261,13 +261,13 @@ const HistoryTabScreen = () => {
 };
 
 const ProfileTabScreen = () => {
-  const {colors} = useTheme();
+  const { colors } = useTheme();
   return (
     <ProfileStack.Navigator
       screenOptions={{
         headerShown: false,
         animation: 'slide_from_right',
-        contentStyle: {backgroundColor: colors.bgDark},
+        contentStyle: { backgroundColor: colors.bgDark },
       }}>
       <ProfileStack.Screen name="ProfileMain" component={ProfileScreenWrapper} />
     </ProfileStack.Navigator>
@@ -278,9 +278,47 @@ interface BottomTabNavigatorProps {
   session: Session;
 }
 
-const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({session}) => {
+const TabIcon: React.FC<{
+  name: string;
+  focusedName: string;
+  focused: boolean;
+  color: string;
+}> = ({ name, focusedName, focused, color }) => {
+  return (
+    <View style={styles.tabIconWrap}>
+      <Icon
+        name={focused ? focusedName : name}
+        size={21}
+        color={color}
+      />
+    </View>
+  );
+};
+
+interface TabIconRenderProps {
+  focused: boolean;
+  color: string;
+}
+
+const renderHomeTabIcon = ({ focused, color }: TabIconRenderProps) => (
+  <TabIcon name="home-outline" focusedName="home-outline" focused={focused} color={color} />
+);
+
+const renderAnalyzeTabIcon = ({ focused, color }: TabIconRenderProps) => (
+  <TabIcon name="document-text-outline" focusedName="document-text-outline" focused={focused} color={color} />
+);
+
+const renderHistoryTabIcon = ({ focused, color }: TabIconRenderProps) => (
+  <TabIcon name="time-outline" focusedName="time-outline" focused={focused} color={color} />
+);
+
+const renderProfileTabIcon = ({ focused, color }: TabIconRenderProps) => (
+  <TabIcon name="person-outline" focusedName="person-outline" focused={focused} color={color} />
+);
+
+const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({ session }) => {
   const insets = useSafeAreaInsets();
-  const {colors, isDark} = useTheme();
+  const { colors } = useTheme();
   const bottomPadding = Math.max(insets.bottom, 8);
 
   return (
@@ -290,19 +328,18 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({session}) => {
           headerShown: false,
           tabBarStyle: {
             backgroundColor: colors.bgCard,
-            borderTopWidth: 1,
+            borderTopWidth: StyleSheet.hairlineWidth,
             borderTopColor: colors.border,
             paddingTop: 6,
-            elevation: isDark ? 0 : 8,
-            shadowColor: colors.cardShadow,
-            shadowOffset: {width: 0, height: -2},
-            shadowOpacity: isDark ? 0 : 0.08,
-            shadowRadius: 8,
-            height: TAB_BAR.height + bottomPadding,
+            elevation: 0,
+            shadowOpacity: 0,
+            height: TAB_BAR.height + bottomPadding + 6,
             paddingBottom: bottomPadding,
+            paddingHorizontal: 10,
           },
           tabBarActiveTintColor: colors.primaryStart,
           tabBarInactiveTintColor: colors.textMuted,
+          tabBarActiveBackgroundColor: colors.accentTint,
           tabBarLabelStyle: styles.tabLabel,
           tabBarItemStyle: styles.tabItem,
           tabBarHideOnKeyboard: true,
@@ -312,13 +349,7 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({session}) => {
           component={HomeTabScreen}
           options={{
             tabBarLabel: 'Home',
-            tabBarIcon: ({focused, color}) => (
-              <Icon
-                name={focused ? 'home' : 'home-outline'}
-                size={TAB_BAR.iconSize}
-                color={color}
-              />
-            ),
+            tabBarIcon: renderHomeTabIcon,
           }}
         />
 
@@ -327,13 +358,7 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({session}) => {
           component={AnalyzeTabScreen}
           options={{
             tabBarLabel: 'Analyze',
-            tabBarIcon: ({focused, color}) => (
-              <Icon
-                name={focused ? 'document-text' : 'document-text-outline'}
-                size={TAB_BAR.iconSize}
-                color={color}
-              />
-            ),
+            tabBarIcon: renderAnalyzeTabIcon,
           }}
         />
 
@@ -342,13 +367,7 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({session}) => {
           component={HistoryTabScreen}
           options={{
             tabBarLabel: 'History',
-            tabBarIcon: ({focused, color}) => (
-              <Icon
-                name={focused ? 'time' : 'time-outline'}
-                size={TAB_BAR.iconSize}
-                color={color}
-              />
-            ),
+            tabBarIcon: renderHistoryTabIcon,
           }}
         />
 
@@ -357,13 +376,7 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({session}) => {
           component={ProfileTabScreen}
           options={{
             tabBarLabel: 'Profile',
-            tabBarIcon: ({focused, color}) => (
-              <Icon
-                name={focused ? 'person' : 'person-outline'}
-                size={TAB_BAR.iconSize}
-                color={color}
-              />
-            ),
+            tabBarIcon: renderProfileTabIcon,
           }}
         />
       </Tab.Navigator>
@@ -374,11 +387,18 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({session}) => {
 const styles = StyleSheet.create({
   tabLabel: {
     fontFamily: FONTS.semiBold,
-    fontSize: TAB_BAR.labelSize,
+    fontSize: 11,
     marginTop: 2,
+    letterSpacing: 0.1,
   },
   tabItem: {
-    paddingTop: 4,
+    borderRadius: 12,
+    marginHorizontal: 4,
+    paddingVertical: 4,
+  },
+  tabIconWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 

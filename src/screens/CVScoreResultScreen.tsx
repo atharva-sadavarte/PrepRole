@@ -1,5 +1,4 @@
-/* eslint-disable react-native/no-inline-styles */
-import React, {useState} from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,18 +7,18 @@ import {
   ScrollView,
   StatusBar,
   Share,
-  Platform,
 } from 'react-native';
 import LinearGradient from '../components/LinearGradient';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useTheme} from '../context/ThemeContext';
-import {RADIUS, SPACING, ICON_SIZES, FONTS, SHADOWS} from '../lib/theme';
-import {ScoreGauge} from '../components/ScoreGauge';
-import {RecommendationCard} from '../components/RecommendationCard';
-import {openResumeInViewer} from '../services/resumeService';
-import {ResumeAnalysisRecord, PriorityLevel} from '../types/resume';
-import {useQuota} from '../context/QuotaContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../context/ThemeContext';
+import { RADIUS, SPACING, ICON_SIZES, FONTS } from '../lib/theme';
+import { ScoreGauge } from '../components/ScoreGauge';
+import { RecommendationCard } from '../components/RecommendationCard';
+import { openResumeInViewer } from '../services/resumeService';
+import { ResumeAnalysisRecord, PriorityLevel } from '../types/resume';
+import { useQuota } from '../context/QuotaContext';
 import PaywallModal from '../components/PaywallModal';
+import ScreenHeader from '../components/ScreenHeader';
 import Icon from '../components/Icon';
 
 interface CVScoreResultScreenProps {
@@ -36,21 +35,23 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
   navigation,
 }) => {
   const insets = useSafeAreaInsets();
-  const {colors, isDark} = useTheme();
+  const { colors, isDark } = useTheme();
   const {
     isPro,
     creditsRemaining,
     refreshQuota,
     showPaywall,
     paywallReason,
-    openPaywall,
     closePaywall,
   } = useQuota();
-  const {analysis} = route.params;
-  const [activeTab, setActiveTab] = useState<'recommendations' | 'skills' | 'strengths'>(
-    'recommendations',
+
+  const { analysis } = route.params;
+  const [activeTab, setActiveTab] = useState<
+    'recommendations' | 'skills' | 'strengths'
+  >('recommendations');
+  const [priorityFilter, setPriorityFilter] = useState<'all' | PriorityLevel>(
+    'all',
   );
-  const [priorityFilter, setPriorityFilter] = useState<'all' | PriorityLevel>('all');
   const [completedMap, setCompletedMap] = useState<Record<string, boolean>>({});
 
   const toggleComplete = (id: string) => {
@@ -63,10 +64,24 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
   const handleShare = async () => {
     try {
       await Share.share({
-        message: `My resume scored ${analysis.overall_score}/100 for the role of "${analysis.target_role}" on PrepRole! Benchmark your CV against ATS standards.`,
+        message: `My resume scored ${analysis.overall_score}/100 for "${analysis.target_role}" on PrepRole! Benchmark your CV against ATS standards.`,
       });
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const handlePracticeInterview = () => {
+    const routeNames = navigation.getState?.()?.routeNames || [];
+    if (routeNames.includes('InterviewCoach')) {
+      navigation.navigate('InterviewCoach', { resumeOngoingFromMenu: false });
+    } else {
+      navigation
+        .getParent()
+        ?.navigate('HomeTab', {
+          screen: 'InterviewCoach',
+          params: { resumeOngoingFromMenu: false },
+        });
     }
   };
 
@@ -79,138 +94,116 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
   const completedCount = Object.values(completedMap).filter(Boolean).length;
   const totalCount = improvements.length;
 
-  const getPriorityIcon = (p: string) => {
+  const getPriorityMeta = (p: string) => {
     switch (p) {
       case 'high':
-        return {color: '#C25953', label: 'Critical Fixes'};
+        return { color: colors.error, label: 'Critical' };
       case 'medium':
-        return {color: '#D9822B', label: 'Recommended'};
+        return { color: colors.warning, label: 'Recommended' };
       case 'low':
-        return {color: '#5B8266', label: 'Polish'};
+        return { color: colors.success, label: 'Polish' };
       default:
-        return {color: colors.textSecondary, label: 'All'};
+        return { color: colors.textSecondary, label: 'All' };
     }
   };
 
+  const pillars = [
+    {
+      label: 'Role Fit',
+      val: analysis.breakdown?.relevance || 0,
+      icon: 'compass-outline',
+      color: colors.accent,
+    },
+    {
+      label: 'Skills',
+      val: analysis.breakdown?.skills || 0,
+      icon: 'hardware-chip-outline',
+      color: colors.primaryStart,
+    },
+    {
+      label: 'Impact',
+      val: analysis.breakdown?.impact || 0,
+      icon: 'trending-up-outline',
+      color: colors.success,
+    },
+    {
+      label: 'ATS',
+      val: analysis.breakdown?.ats || 0,
+      icon: 'document-text-outline',
+      color: colors.warning,
+    },
+  ];
+
+  const shareButton = (
+    <TouchableOpacity
+      onPress={handleShare}
+      style={[
+        styles.headerIconBtn,
+        {
+          backgroundColor: colors.bgCard,
+          borderColor: colors.border,
+        },
+      ]}
+      activeOpacity={0.75}
+      accessibilityLabel="Share score report">
+      <Icon name="share-outline" size={18} color={colors.textPrimary} />
+    </TouchableOpacity>
+  );
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bgDark }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <LinearGradient
         colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
         style={styles.gradient}>
-        {/* Header with Safe Area Insets */}
-        <View
-          style={[
-            styles.header,
-            {
-              paddingTop: Math.max(insets.top, StatusBar.currentHeight || 0) + SPACING.xs,
-              backgroundColor: colors.bgDark,
-              borderBottomColor: colors.border,
-            },
-          ]}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={[
-              styles.headerBtn,
-              {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
-              },
-            ]}
-            activeOpacity={0.7}
-            accessibilityLabel="Go back">
-            <Icon
-              name="chevron-back"
-              size={20}
-              color={colors.textPrimary}
-            />
-          </TouchableOpacity>
-
-          <Text style={[styles.headerTitle, {color: colors.textPrimary}]}>
-            CV Analysis Report
-          </Text>
-
-          <TouchableOpacity
-            onPress={handleShare}
-            style={[
-              styles.headerBtn,
-              {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
-              },
-            ]}
-            activeOpacity={0.7}
-            accessibilityLabel="Share score report">
-            <Icon
-              name="share-outline"
-              size={18}
-              color={colors.textPrimary}
-            />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader
+          title="Analysis Report"
+          onBack={() => navigation.goBack()}
+          rightSlot={shareButton}
+        />
 
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
             styles.scrollContent,
-            {
-              paddingBottom: Math.max(insets.bottom, 24) + SPACING.lg,
-            },
+            { paddingBottom: Math.max(insets.bottom, 24) + SPACING.lg },
           ]}>
-          {/* Target Role Banner */}
+          {/* Minimalist Hero Scorecard */}
           <View
             style={[
-              styles.roleBanner,
+              styles.heroCard,
               {
                 backgroundColor: colors.bgCard,
                 borderColor: colors.border,
-                shadowColor: colors.cardShadow,
-                elevation: isDark ? 2 : 4,
               },
             ]}>
-            <View style={styles.roleBannerTopRow}>
-              <View
-                style={[
-                  styles.roleBadgePill,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(196, 154, 114, 0.15)'
-                      : 'rgba(166, 124, 82, 0.12)',
-                    borderColor: isDark
-                      ? 'rgba(196, 154, 114, 0.3)'
-                      : 'rgba(166, 124, 82, 0.25)',
-                  },
-                ]}>
-                <Icon name="briefcase-outline" size={11} color={colors.accent} />
-                <Text style={[styles.roleLabel, {color: colors.accent}]}>
-                  TARGET ROLE ANALYSIS
-                </Text>
-              </View>
+            <View
+              style={[
+                styles.roleBadgePill,
+                {
+                  backgroundColor: colors.accentTint,
+                  borderColor: colors.accentBorder,
+                },
+              ]}>
+              <Icon name="briefcase-outline" size={11} color={colors.accent} />
+              <Text style={[styles.roleLabel, { color: colors.accent }]}>
+                TARGET ROLE BENCHMARK
+              </Text>
             </View>
 
-            <Text style={[styles.roleTitle, {color: colors.textPrimary}]}>
+            <Text style={[styles.roleTitle, { color: colors.textPrimary }]}>
               {analysis.target_role}
             </Text>
 
-            {analysis.file_name && (
+            {analysis.file_name ? (
               <View style={styles.sourceContainer}>
-                <View
-                  style={[
-                    styles.fileIconPill,
-                    {
-                      backgroundColor: isDark
-                        ? 'rgba(255, 255, 255, 0.06)'
-                        : 'rgba(36, 35, 33, 0.05)',
-                    },
-                  ]}>
-                  <Icon
-                    name="document-text-outline"
-                    size={13}
-                    color={colors.accent}
-                  />
-                </View>
+                <Icon
+                  name="document-text-outline"
+                  size={14}
+                  color={colors.textSecondary}
+                />
                 <Text
-                  style={[styles.fileSub, {color: colors.textSecondary}]}
+                  style={[styles.fileSub, { color: colors.textSecondary }]}
                   numberOfLines={1}
                   ellipsizeMode="middle">
                   {analysis.file_name}
@@ -221,373 +214,175 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     style={[
                       styles.previewBadgeBtn,
                       {
-                        backgroundColor: isDark
-                          ? 'rgba(196, 154, 114, 0.15)'
-                          : 'rgba(166, 124, 82, 0.12)',
-                        borderColor: isDark
-                          ? 'rgba(196, 154, 114, 0.35)'
-                          : 'rgba(166, 124, 82, 0.3)',
+                        backgroundColor: colors.accentTint,
+                        borderColor: colors.accentBorder,
                       },
                     ]}
-                    activeOpacity={0.7}>
-                    <Icon
-                      name="eye-outline"
-                      size={13}
-                      color={colors.accent}
-                      style={{marginRight: 4}}
-                    />
+                    activeOpacity={0.75}>
+                    <Icon name="eye-outline" size={12} color={colors.accent} />
                     <Text
-                      style={[
-                        styles.previewBadgeText,
-                        {color: colors.accent},
-                      ]}>
+                      style={[styles.previewBadgeText, { color: colors.accent }]}>
                       View PDF
                     </Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
-            )}
-          </View>
+            ) : null}
 
-          {/* Score Hero Card */}
-          <View
-            style={[
-              styles.heroCard,
-              {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
-                shadowColor: colors.cardShadow,
-                elevation: isDark ? 2 : 4,
-              },
-            ]}>
             <ScoreGauge
               score={analysis.overall_score}
               tier={analysis.score_tier}
+              size={168}
             />
 
-            {/* AI Executive Summary Box */}
+            {/* 4 Score Pillars with visual progress bar */}
+            <View style={styles.breakdownGrid}>
+              {pillars.map(p => (
+                <View
+                  key={p.label}
+                  style={[
+                    styles.breakdownItem,
+                    {
+                      backgroundColor: colors.bgInput,
+                      borderColor: colors.border,
+                    },
+                  ]}>
+                  <Icon name={p.icon} size={17} color={p.color} />
+                  <Text
+                    style={[styles.breakdownScore, { color: colors.textPrimary }]}>
+                    {p.val}%
+                  </Text>
+                  <Text
+                    style={[
+                      styles.breakdownLabel,
+                      { color: colors.textSecondary },
+                    ]}
+                    numberOfLines={1}>
+                    {p.label}
+                  </Text>
+                  <View
+                    style={[
+                      styles.miniTrack,
+                      { backgroundColor: colors.border },
+                    ]}>
+                    <View
+                      style={[
+                        styles.miniFill,
+                        {
+                          width: `${Math.min(100, Math.max(0, p.val))}%`,
+                          backgroundColor: p.color,
+                        },
+                      ]}
+                    />
+                  </View>
+                </View>
+              ))}
+            </View>
+
+            {/* AI Executive Summary */}
             <View
               style={[
                 styles.summaryBox,
                 {
-                  backgroundColor: isDark
-                    ? 'rgba(196, 154, 114, 0.07)'
-                    : 'rgba(166, 124, 82, 0.06)',
-                  borderColor: isDark
-                    ? 'rgba(196, 154, 114, 0.22)'
-                    : 'rgba(166, 124, 82, 0.2)',
-                  borderLeftColor: colors.accent,
+                  backgroundColor: colors.bgInput,
+                  borderColor: colors.border,
                 },
               ]}>
               <View style={styles.summaryHeader}>
-                <View
-                  style={[
-                    styles.summaryIconBadge,
-                    {
-                      backgroundColor: isDark
-                        ? 'rgba(196, 154, 114, 0.2)'
-                        : 'rgba(166, 124, 82, 0.15)',
-                    },
-                  ]}>
-                  <Icon
-                    name="sparkles"
-                    size={12}
-                    color={colors.accent}
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.summaryTitle,
-                    {color: colors.accent},
-                  ]}>
-                  AI Executive Summary
+                <Icon name="sparkles" size={13} color={colors.primaryStart} />
+                <Text style={[styles.summaryTitle, { color: colors.primaryStart }]}>
+                  AI EXECUTIVE SUMMARY
                 </Text>
               </View>
-              <Text
-                style={[
-                  styles.summaryText,
-                  {color: colors.textPrimary},
-                ]}>
+              <Text style={[styles.summaryText, { color: colors.textPrimary }]}>
                 {analysis.summary}
               </Text>
             </View>
-
-            {/* 4 Score Breakdown Pillars */}
-            <View style={styles.breakdownGrid}>
-              <View
-                style={[
-                  styles.breakdownItem,
-                  {
-                    backgroundColor: isDark
-                      ? colors.bgCardLight
-                      : 'rgba(36, 35, 33, 0.04)',
-                    borderColor: colors.border,
-                  },
-                ]}>
-                <Icon
-                  name="compass-outline"
-                  size={ICON_SIZES.md}
-                  color={colors.accent}
-                />
-                <Text
-                  style={[
-                    styles.breakdownScore,
-                    {color: colors.textPrimary},
-                  ]}>
-                  {analysis.breakdown?.relevance || 0}%
-                </Text>
-                <Text
-                  style={[
-                    styles.breakdownLabel,
-                    {color: colors.textSecondary},
-                  ]}
-                  numberOfLines={1}>
-                  Role
-                </Text>
-              </View>
-
-              <View
-                style={[
-                  styles.breakdownItem,
-                  {
-                    backgroundColor: isDark
-                      ? colors.bgCardLight
-                      : 'rgba(36, 35, 33, 0.04)',
-                    borderColor: colors.border,
-                  },
-                ]}>
-                <Icon
-                  name="hardware-chip-outline"
-                  size={ICON_SIZES.md}
-                  color={colors.primaryStart}
-                />
-                <Text
-                  style={[
-                    styles.breakdownScore,
-                    {color: colors.textPrimary},
-                  ]}>
-                  {analysis.breakdown?.skills || 0}%
-                </Text>
-                <Text
-                  style={[
-                    styles.breakdownLabel,
-                    {color: colors.textSecondary},
-                  ]}
-                  numberOfLines={1}>
-                  Skills
-                </Text>
-              </View>
-
-              <View
-                style={[
-                  styles.breakdownItem,
-                  {
-                    backgroundColor: isDark
-                      ? colors.bgCardLight
-                      : 'rgba(36, 35, 33, 0.04)',
-                    borderColor: colors.border,
-                  },
-                ]}>
-                <Icon
-                  name="trending-up-outline"
-                  size={ICON_SIZES.md}
-                  color={colors.success}
-                />
-                <Text
-                  style={[
-                    styles.breakdownScore,
-                    {color: colors.textPrimary},
-                  ]}>
-                  {analysis.breakdown?.impact || 0}%
-                </Text>
-                <Text
-                  style={[
-                    styles.breakdownLabel,
-                    {color: colors.textSecondary},
-                  ]}
-                  numberOfLines={1}>
-                  Impact
-                </Text>
-              </View>
-
-              <View
-                style={[
-                  styles.breakdownItem,
-                  {
-                    backgroundColor: isDark
-                      ? colors.bgCardLight
-                      : 'rgba(36, 35, 33, 0.04)',
-                    borderColor: colors.border,
-                  },
-                ]}>
-                <Icon
-                  name="document-text-outline"
-                  size={ICON_SIZES.md}
-                  color={colors.warning}
-                />
-                <Text
-                  style={[
-                    styles.breakdownScore,
-                    {color: colors.textPrimary},
-                  ]}>
-                  {analysis.breakdown?.ats || 0}%
-                </Text>
-                <Text
-                  style={[
-                    styles.breakdownLabel,
-                    {color: colors.textSecondary},
-                  ]}
-                  numberOfLines={1}>
-                  ATS
-                </Text>
-              </View>
-            </View>
           </View>
 
-          {/* Navigation Tabs */}
+          {/* Minimalist Underlined Tabs */}
           <View
             style={[
               styles.tabsContainer,
-              {
-                backgroundColor: isDark
-                  ? colors.bgCardLight
-                  : 'rgba(36, 35, 33, 0.05)',
-                borderColor: colors.border,
-              },
+              { borderBottomColor: colors.border },
             ]}>
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeTab === 'recommendations' && [
-                  styles.tabButtonActive,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                  },
-                ],
-              ]}
-              onPress={() => setActiveTab('recommendations')}>
-              <Icon
-                name={activeTab === 'recommendations' ? 'bulb' : 'bulb-outline'}
-                size={ICON_SIZES.sm}
-                color={
-                  activeTab === 'recommendations'
-                    ? colors.accent
-                    : colors.textSecondary
-                }
-                style={{marginRight: 4}}
-              />
-              <Text
-                style={[
-                  styles.tabText,
-                  {color: colors.textSecondary},
-                  activeTab === 'recommendations' && {
-                    color: colors.accent,
-                    fontFamily: FONTS.bold,
-                  },
-                ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit>
-                Tips ({improvements.length})
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeTab === 'skills' && [
-                  styles.tabButtonActive,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                  },
-                ],
-              ]}
-              onPress={() => setActiveTab('skills')}>
-              <Icon
-                name={activeTab === 'skills' ? 'flash' : 'flash-outline'}
-                size={ICON_SIZES.sm}
-                color={
-                  activeTab === 'skills'
-                    ? colors.accent
-                    : colors.textSecondary
-                }
-                style={{marginRight: 4}}
-              />
-              <Text
-                style={[
-                  styles.tabText,
-                  {color: colors.textSecondary},
-                  activeTab === 'skills' && {
-                    color: colors.accent,
-                    fontFamily: FONTS.bold,
-                  },
-                ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit>
-                Skills
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.tabButton,
-                activeTab === 'strengths' && [
-                  styles.tabButtonActive,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                  },
-                ],
-              ]}
-              onPress={() => setActiveTab('strengths')}>
-              <Icon
-                name={activeTab === 'strengths' ? 'star' : 'star-outline'}
-                size={ICON_SIZES.sm}
-                color={
-                  activeTab === 'strengths'
-                    ? colors.accent
-                    : colors.textSecondary
-                }
-                style={{marginRight: 4}}
-              />
-              <Text
-                style={[
-                  styles.tabText,
-                  {color: colors.textSecondary},
-                  activeTab === 'strengths' && {
-                    color: colors.accent,
-                    fontFamily: FONTS.bold,
-                  },
-                ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit>
-                Strengths
-              </Text>
-            </TouchableOpacity>
+            {(
+              [
+                {
+                  key: 'recommendations',
+                  label: `Tips (${improvements.length})`,
+                  icon: 'bulb-outline',
+                  activeIcon: 'bulb-outline',
+                },
+                {
+                  key: 'skills',
+                  label: 'Skills',
+                  icon: 'flash-outline',
+                  activeIcon: 'flash-outline',
+                },
+                {
+                  key: 'strengths',
+                  label: 'Strengths',
+                  icon: 'star-outline',
+                  activeIcon: 'star-outline',
+                },
+              ] as const
+            ).map(tab => {
+              const active = activeTab === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  style={[
+                    styles.tabButton,
+                    active && { borderBottomColor: colors.primaryStart },
+                  ]}
+                  onPress={() => setActiveTab(tab.key)}>
+                  <Icon
+                    name={active ? tab.activeIcon : tab.icon}
+                    size={15}
+                    color={active ? colors.primaryStart : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.tabText,
+                      {
+                        color: active ? colors.textPrimary : colors.textSecondary,
+                        fontFamily: active ? FONTS.bold : FONTS.medium,
+                      },
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           {/* TAB 1: RECOMMENDATIONS */}
           {activeTab === 'recommendations' && (
             <View style={styles.sectionContainer}>
-              {/* Progress counter */}
-              <View style={styles.progressRow}>
+              <View
+                style={[
+                  styles.actionPlanBarCard,
+                  {
+                    backgroundColor: colors.bgCard,
+                    borderColor: colors.border,
+                  },
+                ]}>
                 <View style={styles.progressLabelRow}>
-                  <Text style={[styles.progressText, {color: colors.textPrimary}]}>
-                    Action Plan
+                  <Text
+                    style={[styles.progressText, { color: colors.textPrimary }]}>
+                    Action Plan Progress
                   </Text>
-                  <Text style={[styles.progressCount, {color: colors.accent}]}>
-                    {completedCount} of {totalCount} completed
+                  <Text style={[styles.progressCount, { color: colors.accent }]}>
+                    {completedCount} / {totalCount} done
                   </Text>
                 </View>
                 <View
                   style={[
                     styles.progressBarBg,
-                    {
-                      backgroundColor: isDark
-                        ? colors.bgCardLight
-                        : 'rgba(36, 35, 33, 0.08)',
-                    },
+                    { backgroundColor: colors.bgInput },
                   ]}>
                   <View
                     style={[
@@ -604,10 +399,12 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                 </View>
               </View>
 
-              {/* Priority Filters */}
-              <View style={styles.filtersRow}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.filtersRow}>
                 {(['all', 'high', 'medium', 'low'] as const).map(p => {
-                  const meta = getPriorityIcon(p);
+                  const meta = getPriorityMeta(p);
                   const isSelected = priorityFilter === p;
                   return (
                     <TouchableOpacity
@@ -624,7 +421,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                         },
                       ]}
                       onPress={() => setPriorityFilter(p)}
-                      activeOpacity={0.7}>
+                      activeOpacity={0.75}>
                       {p !== 'all' && (
                         <View
                           style={[
@@ -654,14 +451,14 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     </TouchableOpacity>
                   );
                 })}
-              </View>
+              </ScrollView>
 
               {filteredImprovements.map(imp => (
                 <RecommendationCard
                   key={imp.id}
                   item={{
                     ...imp,
-                    completed: !!completedMap[imp.id],
+                    completed: Boolean(completedMap[imp.id]),
                   }}
                   onToggleComplete={toggleComplete}
                 />
@@ -672,15 +469,12 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
           {/* TAB 2: SKILLS MATRIX */}
           {activeTab === 'skills' && (
             <View style={styles.sectionContainer}>
-              {/* Matched Skills */}
               <View
                 style={[
                   styles.skillsCard,
                   {
                     backgroundColor: colors.bgCard,
                     borderColor: colors.border,
-                    shadowColor: colors.cardShadow,
-                    elevation: isDark ? 2 : 4,
                   },
                 ]}>
                 <View style={styles.skillsHeader}>
@@ -689,11 +483,15 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     size={ICON_SIZES.md}
                     color={colors.success}
                   />
-                  <Text style={[styles.skillsTitle, {color: colors.success}]}>
+                  <Text style={[styles.skillsTitle, { color: colors.success }]}>
                     Matched Skills ({analysis.skills_matched?.length || 0})
                   </Text>
                 </View>
-                <Text style={[styles.skillsSubtitle, {color: colors.textSecondary}]}>
+                <Text
+                  style={[
+                    styles.skillsSubtitle,
+                    { color: colors.textSecondary },
+                  ]}>
                   Identified in your CV matching requirements for this role:
                 </Text>
                 <View style={styles.skillsChips}>
@@ -702,48 +500,37 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                       <View
                         key={idx}
                         style={[
-                          styles.skillMatchedBadge,
+                          styles.skillBadge,
                           {
-                            backgroundColor: isDark
-                              ? 'rgba(91, 130, 102, 0.18)'
-                              : 'rgba(74, 124, 89, 0.12)',
-                            borderColor: isDark
-                              ? 'rgba(91, 130, 102, 0.4)'
-                              : 'rgba(74, 124, 89, 0.3)',
+                            backgroundColor: colors.successSoft,
+                            borderColor: colors.successBorder,
                           },
                         ]}>
                         <Icon
                           name="checkmark"
                           size={ICON_SIZES.xs}
                           color={colors.success}
-                          style={{marginRight: 4}}
                         />
                         <Text
-                          style={[
-                            styles.skillMatchedText,
-                            {color: colors.success},
-                          ]}>
+                          style={[styles.skillText, { color: colors.success }]}>
                           {skill}
                         </Text>
                       </View>
                     ))
                   ) : (
-                    <Text style={[styles.emptyText, {color: colors.textMuted}]}>
+                    <Text style={[styles.emptyText, { color: colors.textMuted }]}>
                       No matched skills detected.
                     </Text>
                   )}
                 </View>
               </View>
 
-              {/* Missing / Recommended Skills */}
               <View
                 style={[
                   styles.skillsCard,
                   {
                     backgroundColor: colors.bgCard,
                     borderColor: colors.border,
-                    shadowColor: colors.cardShadow,
-                    elevation: isDark ? 2 : 4,
                   },
                 ]}>
                 <View style={styles.skillsHeader}>
@@ -752,11 +539,15 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     size={ICON_SIZES.md}
                     color={colors.warning}
                   />
-                  <Text style={[styles.skillsTitle, {color: colors.warning}]}>
-                    Recommended Skills to Add ({analysis.skills_missing?.length || 0})
+                  <Text style={[styles.skillsTitle, { color: colors.warning }]}>
+                    Recommended to Add ({analysis.skills_missing?.length || 0})
                   </Text>
                 </View>
-                <Text style={[styles.skillsSubtitle, {color: colors.textSecondary}]}>
+                <Text
+                  style={[
+                    styles.skillsSubtitle,
+                    { color: colors.textSecondary },
+                  ]}>
                   Frequently requested for {analysis.target_role} but missing from your CV:
                 </Text>
                 <View style={styles.skillsChips}>
@@ -765,33 +556,25 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                       <View
                         key={idx}
                         style={[
-                          styles.skillMissingBadge,
+                          styles.skillBadge,
                           {
-                            backgroundColor: isDark
-                              ? 'rgba(217, 130, 43, 0.18)'
-                              : 'rgba(194, 115, 34, 0.12)',
-                            borderColor: isDark
-                              ? 'rgba(217, 130, 43, 0.4)'
-                              : 'rgba(194, 115, 34, 0.3)',
+                            backgroundColor: colors.warningSoft,
+                            borderColor: colors.warningBorder,
                           },
                         ]}>
                         <Icon
                           name="add"
                           size={ICON_SIZES.xs}
                           color={colors.warning}
-                          style={{marginRight: 4}}
                         />
                         <Text
-                          style={[
-                            styles.skillMissingText,
-                            {color: colors.warning},
-                          ]}>
+                          style={[styles.skillText, { color: colors.warning }]}>
                           {skill}
                         </Text>
                       </View>
                     ))
                   ) : (
-                    <Text style={[styles.emptyText, {color: colors.textMuted}]}>
+                    <Text style={[styles.emptyText, { color: colors.textMuted }]}>
                       No missing skills detected. Great job!
                     </Text>
                   )}
@@ -809,39 +592,53 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                   {
                     backgroundColor: colors.bgCard,
                     borderColor: colors.border,
-                    shadowColor: colors.cardShadow,
-                    elevation: isDark ? 2 : 4,
                   },
                 ]}>
                 <View style={styles.strengthsHeader}>
                   <View
                     style={[
                       styles.strengthsIconBadge,
-                      {backgroundColor: colors.accentSoft},
+                      { backgroundColor: colors.accentTint },
                     ]}>
                     <Icon name="star" size={14} color={colors.accent} />
                   </View>
-                  <Text style={[styles.strengthsTitle, {color: colors.textPrimary}]}>
-                    What Stood Out in Your CV
+                  <Text
+                    style={[
+                      styles.strengthsTitle,
+                      { color: colors.textPrimary },
+                    ]}>
+                    What Stood Out
                   </Text>
                 </View>
-                <Text style={[styles.strengthsSubtitle, {color: colors.textSecondary}]}>
-                  Keep these strong elements intact when updating your resume:
+                <Text
+                  style={[
+                    styles.strengthsSubtitle,
+                    { color: colors.textSecondary },
+                  ]}>
+                  Keep these strong elements intact when revising your resume:
                 </Text>
                 {analysis.strengths?.map((str, idx) => (
-                  <View key={idx} style={styles.strengthItem}>
+                  <View
+                    key={idx}
+                    style={[
+                      styles.strengthItem,
+                      {
+                        backgroundColor: colors.bgInput,
+                        borderColor: colors.border,
+                      },
+                    ]}>
                     <View
                       style={[
                         styles.strengthBulletPill,
-                        {backgroundColor: colors.accentSoft},
+                        { backgroundColor: colors.accentSoft },
                       ]}>
-                      <Icon
-                        name="star"
-                        size={11}
-                        color={colors.accent}
-                      />
+                      <Icon name="checkmark" size={12} color={colors.accent} />
                     </View>
-                    <Text style={[styles.strengthText, {color: colors.textPrimary}]}>
+                    <Text
+                      style={[
+                        styles.strengthText,
+                        { color: colors.textPrimary },
+                      ]}>
                       {str}
                     </Text>
                   </View>
@@ -852,83 +649,70 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
 
           {/* Bottom Actions */}
           <View style={styles.bottomActions}>
-            {analysis.file_url ? (
-              <TouchableOpacity
-                onPress={() => openResumeInViewer(analysis.file_url!)}
-                style={[
-                  styles.viewDocBtn,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(196, 154, 114, 0.12)'
-                      : 'rgba(166, 124, 82, 0.08)',
-                    borderColor: colors.accent,
-                  },
-                ]}
-                activeOpacity={0.8}>
-                <Icon
-                  name="eye-outline"
-                  size={ICON_SIZES.md}
-                  color={colors.accent}
-                  style={{marginRight: 8}}
-                />
-                <Text style={[styles.viewDocBtnText, {color: colors.accent}]}>
-                  View Uploaded Resume (PDF)
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-
             <TouchableOpacity
-              onPress={() => navigation.goBack()}
-              style={[
-                styles.rescanButton,
-                {
-                  backgroundColor: colors.bgCard,
-                  borderColor: colors.border,
-                },
-              ]}
-              activeOpacity={0.8}>
-              <Icon
-                name="refresh"
-                size={ICON_SIZES.md}
-                color={colors.textPrimary}
-                style={{marginRight: 8}}
-              />
-              <Text style={[styles.rescanButtonText, {color: colors.textPrimary}]}>
-                Re-Analyze Updated CV
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => navigation.goBack()}
-              activeOpacity={0.85}
+              onPress={handlePracticeInterview}
+              activeOpacity={0.88}
               style={styles.interviewButtonWrapper}>
               <LinearGradient
                 colors={[colors.primaryStart, colors.primaryEnd]}
                 style={styles.interviewButton}
-                start={{x: 0, y: 0}}
-                end={{x: 1, y: 1}}>
-                <Icon
-                  name="navigate"
-                  size={ICON_SIZES.md}
-                  color="#FFFFFF"
-                  style={{marginRight: 8}}
-                />
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}>
+                <Icon name="chatbubbles" size={18} color="#FFFFFF" />
                 <Text style={styles.interviewButtonText}>
-                  Ready for Interview Practice
+                  Practice Interview for This Role
                 </Text>
-                <Icon
-                  name="arrow-forward"
-                  size={ICON_SIZES.md}
-                  color="#FFFFFF"
-                  style={{marginLeft: 4}}
-                />
+                <Icon name="arrow-forward" size={17} color="#FFFFFF" />
               </LinearGradient>
             </TouchableOpacity>
+
+            <View style={styles.secondaryActionRow}>
+              <TouchableOpacity
+                onPress={() => navigation.goBack()}
+                style={[
+                  styles.secondaryActionBtn,
+                  {
+                    backgroundColor: colors.bgCard,
+                    borderColor: colors.border,
+                  },
+                ]}
+                activeOpacity={0.8}>
+                <Icon name="refresh" size={16} color={colors.textPrimary} />
+                <Text
+                  style={[
+                    styles.secondaryActionText,
+                    { color: colors.textPrimary },
+                  ]}>
+                  Scan Updated CV
+                </Text>
+              </TouchableOpacity>
+
+              {analysis.file_url ? (
+                <TouchableOpacity
+                  onPress={() => openResumeInViewer(analysis.file_url!)}
+                  style={[
+                    styles.secondaryActionBtn,
+                    {
+                      backgroundColor: colors.accentTint,
+                      borderColor: colors.accentBorder,
+                    },
+                  ]}
+                  activeOpacity={0.8}>
+                  <Icon name="eye-outline" size={16} color={colors.accent} />
+                  <Text
+                    style={[
+                      styles.secondaryActionText,
+                      { color: colors.accent },
+                    ]}>
+                    View PDF
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
           </View>
         </ScrollView>
       </LinearGradient>
 
-      {/* Paywall & Subscription Modal */}
       <PaywallModal
         visible={showPaywall}
         currentCredits={creditsRemaining}
@@ -948,39 +732,24 @@ const styles = StyleSheet.create({
   gradient: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg,
-    paddingBottom: SPACING.md,
-    borderBottomWidth: 1,
-  },
-  headerBtn: {
+  headerIconBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  headerTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 17,
-    letterSpacing: -0.3,
-  },
   scrollContent: {
-    padding: SPACING.lg,
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md + 2,
   },
-  roleBanner: {
-    borderRadius: RADIUS.xl,
-    padding: SPACING.lg,
+  heroCard: {
+    borderRadius: RADIUS.lg,
+    padding: SPACING.lg - 2,
     alignItems: 'center',
-    marginBottom: SPACING.md,
     borderWidth: 1,
-  },
-  roleBannerTopRow: {
-    marginBottom: SPACING.xs,
+    marginBottom: SPACING.md + 2,
   },
   roleBadgePill: {
     flexDirection: 'row',
@@ -990,6 +759,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
     borderWidth: 1,
     gap: 5,
+    marginBottom: 8,
   },
   roleLabel: {
     fontFamily: FONTS.bold,
@@ -998,36 +768,31 @@ const styles = StyleSheet.create({
   },
   roleTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 22,
+    fontSize: 21,
     textAlign: 'center',
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
   },
   sourceContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    marginTop: SPACING.sm,
-  },
-  fileIconPill: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
+    marginBottom: 4,
   },
   fileSub: {
     fontFamily: FONTS.medium,
     fontSize: 12,
     flexShrink: 1,
-    maxWidth: 160,
+    maxWidth: 170,
   },
   previewBadgeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: RADIUS.full,
     borderWidth: 1,
   },
@@ -1035,117 +800,108 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bold,
     fontSize: 11,
   },
-  heroCard: {
-    borderRadius: RADIUS.xl,
-    padding: SPACING.lg,
-    alignItems: 'center',
-    borderWidth: 1,
-    marginBottom: SPACING.lg,
-  },
-  summaryBox: {
-    borderRadius: RADIUS.md,
-    padding: SPACING.md,
-    width: '100%',
-    marginTop: SPACING.sm,
-    marginBottom: SPACING.lg,
-    borderWidth: 1,
-    borderLeftWidth: 4,
-  },
-  summaryHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  summaryIconBadge: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 6,
-  },
-  summaryTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 11,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  summaryText: {
-    fontFamily: FONTS.regular,
-    fontSize: 13,
-    lineHeight: 20,
-  },
   breakdownGrid: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     width: '100%',
-    gap: 6,
+    gap: 8,
+    marginTop: SPACING.sm,
   },
   breakdownItem: {
     flex: 1,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     paddingVertical: 10,
-    paddingHorizontal: 2,
+    paddingHorizontal: 6,
     alignItems: 'center',
-    justifyContent: 'center',
   },
   breakdownScore: {
     fontFamily: FONTS.bold,
     fontSize: 15,
-    marginTop: 4,
-    marginBottom: 2,
+    marginTop: 5,
+    marginBottom: 1,
+    fontVariant: ['tabular-nums'],
   },
   breakdownLabel: {
     fontFamily: FONTS.semiBold,
     fontSize: 10.5,
     textAlign: 'center',
-    lineHeight: 14,
+    marginBottom: 6,
+  },
+  miniTrack: {
+    width: '100%',
+    height: 3,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  miniFill: {
+    height: '100%',
+    borderRadius: 2,
+  },
+  summaryBox: {
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    width: '100%',
+    marginTop: SPACING.md,
+    borderWidth: 1,
+  },
+  summaryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 5,
+  },
+  summaryTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 10.5,
+    letterSpacing: 0.7,
+  },
+  summaryText: {
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    lineHeight: 20,
   },
   tabsContainer: {
     flexDirection: 'row',
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    padding: 4,
-    marginBottom: SPACING.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: SPACING.md + 2,
   },
   tabButton: {
     flex: 1,
-    paddingVertical: 9,
+    paddingVertical: 11,
     paddingHorizontal: 4,
     alignItems: 'center',
-    borderRadius: RADIUS.sm,
     flexDirection: 'row',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  tabButtonActive: {
-    borderWidth: 1,
+    gap: 5,
+    borderBottomWidth: 2.5,
+    borderBottomColor: 'transparent',
   },
   tabText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12,
+    fontSize: 13,
     textAlign: 'center',
   },
   sectionContainer: {
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
   },
-  progressRow: {
+  actionPlanBarCard: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: SPACING.md,
     marginBottom: SPACING.md,
   },
   progressLabelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   progressText: {
     fontFamily: FONTS.bold,
     fontSize: 13,
   },
   progressCount: {
-    fontFamily: FONTS.semiBold,
+    fontFamily: FONTS.bold,
     fontSize: 12,
   },
   progressBarBg: {
@@ -1159,18 +915,17 @@ const styles = StyleSheet.create({
   },
   filtersRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
     marginBottom: SPACING.md,
   },
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: RADIUS.full,
     borderWidth: 1,
-    gap: 5,
+    gap: 6,
   },
   filterDot: {
     width: 7,
@@ -1178,11 +933,11 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   filterChipText: {
-    fontSize: 11,
+    fontSize: 12,
   },
   skillsCard: {
     borderRadius: RADIUS.lg,
-    padding: SPACING.lg,
+    padding: SPACING.md + 2,
     marginBottom: SPACING.md,
     borderWidth: 1,
   },
@@ -1190,7 +945,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 4,
-    gap: 6,
+    gap: 7,
   },
   skillsTitle: {
     fontFamily: FONTS.bold,
@@ -1198,46 +953,35 @@ const styles = StyleSheet.create({
   },
   skillsSubtitle: {
     fontFamily: FONTS.regular,
-    fontSize: 12,
+    fontSize: 12.5,
     marginBottom: SPACING.md,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   skillsChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-  skillMatchedBadge: {
+  skillBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: RADIUS.full,
     borderWidth: 1,
   },
-  skillMatchedText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12,
-  },
-  skillMissingBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-  },
-  skillMissingText: {
+  skillText: {
     fontFamily: FONTS.semiBold,
     fontSize: 12,
   },
   emptyText: {
     fontFamily: FONTS.italic,
-    fontSize: 12,
+    fontSize: 12.5,
   },
   strengthsCard: {
     borderRadius: RADIUS.lg,
-    padding: SPACING.lg,
+    padding: SPACING.md + 2,
     borderWidth: 1,
   },
   strengthsHeader: {
@@ -1246,9 +990,9 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   strengthsIconBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
@@ -1259,13 +1003,16 @@ const styles = StyleSheet.create({
   },
   strengthsSubtitle: {
     fontFamily: FONTS.regular,
-    fontSize: 12,
+    fontSize: 12.5,
     marginBottom: SPACING.md,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   strengthItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    padding: SPACING.sm + 4,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
     marginBottom: SPACING.sm,
   },
   strengthBulletPill: {
@@ -1274,7 +1021,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 8,
+    marginRight: 10,
     marginTop: 1,
   },
   strengthText: {
@@ -1284,32 +1031,8 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   bottomActions: {
-    marginTop: SPACING.md,
-    gap: SPACING.sm,
-  },
-  viewDocBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-  },
-  viewDocBtnText: {
-    fontFamily: FONTS.bold,
-    fontSize: 14,
-  },
-  rescanButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-  },
-  rescanButtonText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 14,
+    marginTop: SPACING.sm,
+    gap: SPACING.sm + 2,
   },
   interviewButtonWrapper: {
     borderRadius: RADIUS.lg,
@@ -1317,14 +1040,33 @@ const styles = StyleSheet.create({
   },
   interviewButton: {
     flexDirection: 'row',
-    paddingVertical: 15,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
   interviewButtonText: {
     fontFamily: FONTS.bold,
     color: '#FFFFFF',
     fontSize: 15,
+  },
+  secondaryActionRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm + 2,
+  },
+  secondaryActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 48,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+  },
+  secondaryActionText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 13.5,
   },
 });
 

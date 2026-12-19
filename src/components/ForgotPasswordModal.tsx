@@ -15,7 +15,7 @@ import {
 import LinearGradient from './LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
-import {SPACING, RADIUS, ICON_SIZES, FONTS} from '../lib/theme';
+import {SPACING, RADIUS, FONTS} from '../lib/theme';
 import Icon from './Icon';
 import {
   sendPasswordResetEmail,
@@ -42,7 +42,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   isDirectRecovery = false,
   onSuccess,
 }) => {
-  const {colors, isDark} = useTheme();
+  const {colors} = useTheme();
   const insets = useSafeAreaInsets();
 
   const [step, setStep] = useState<Step>(
@@ -234,9 +234,8 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                 styles.modalCard,
                 {
                   backgroundColor: colors.bgCard,
-                  borderColor: isDark
-                    ? 'rgba(255, 255, 255, 0.08)'
-                    : colors.border,
+                  borderColor: colors.border,
+                  shadowColor: colors.cardShadow,
                 },
               ]}>
               {/* Header with Close Icon */}
@@ -245,12 +244,10 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                   style={[
                     styles.iconCircle,
                     {
-                      backgroundColor: isDark
-                        ? 'rgba(196, 154, 114, 0.14)'
-                        : 'rgba(166, 124, 82, 0.12)',
-                      borderColor: isDark
-                        ? 'rgba(196, 154, 114, 0.28)'
-                        : 'rgba(166, 124, 82, 0.22)',
+                      backgroundColor:
+                        step === 'SUCCESS' ? colors.successSoft : colors.accentTint,
+                      borderColor:
+                        step === 'SUCCESS' ? colors.successBorder : colors.accentBorder,
                     },
                   ]}>
                   <Icon
@@ -269,9 +266,12 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                 </View>
                 <TouchableOpacity
                   onPress={handleClose}
-                  style={styles.closeBtn}
+                  style={[
+                    styles.closeBtn,
+                    {backgroundColor: colors.bgInput, borderColor: colors.border},
+                  ]}
                   hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
-                  <Icon name="close" size={20} color={colors.textMuted} />
+                  <Icon name="close" size={18} color={colors.textMuted} />
                 </TouchableOpacity>
               </View>
 
@@ -631,7 +631,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   closeBtn: {
-    padding: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   title: {
     fontFamily: FONTS.bold,

@@ -8,18 +8,15 @@ import {
   StatusBar,
   Share,
   Animated,
-  Dimensions,
-  Alert,
 } from 'react-native';
 import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../lib/theme';
 import {ScoreGauge} from '../components/ScoreGauge';
+import ScreenHeader from '../components/ScreenHeader';
 import Icon from '../components/Icon';
-import {InterviewSessionRecord, InterviewImprovement} from '../types/interview';
-
-const {width} = Dimensions.get('window');
+import {InterviewSessionRecord} from '../types/interview';
 
 interface InterviewResultScreenProps {
   route: {
@@ -42,14 +39,16 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
   const [activeTab, setActiveTab] = useState<
     'recommendations' | 'rewrite' | 'strengths' | 'metrics'
   >('recommendations');
-  const [priorityFilter, setPriorityFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
+  const [priorityFilter, setPriorityFilter] = useState<
+    'all' | 'high' | 'medium' | 'low'
+  >('all');
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.timing(fadeAnim, {
       toValue: 1,
-      duration: 400,
+      duration: 380,
       useNativeDriver: true,
     }).start();
   }, [fadeAnim]);
@@ -81,16 +80,16 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
       ? improvements
       : improvements.filter(imp => imp.priority === priorityFilter);
 
-  const getPriorityColor = (priority: string) => {
+  const getPriorityMeta = (priority: string) => {
     switch (priority) {
       case 'high':
-        return '#C25953';
+        return {color: colors.error, soft: colors.errorSoft};
       case 'medium':
-        return '#D9822B';
+        return {color: colors.warning, soft: colors.warningSoft};
       case 'low':
-        return '#5B8266';
+        return {color: colors.success, soft: colors.successSoft};
       default:
-        return colors.primaryStart;
+        return {color: colors.primaryStart, soft: colors.accentTint};
     }
   };
 
@@ -100,161 +99,157 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
     return `${m > 0 ? `${m}m ` : ''}${s}s`;
   };
 
+  const isSweetSpot =
+    analysis.duration_seconds >= 60 && analysis.duration_seconds <= 90;
+
+  const shareButton = (
+    <TouchableOpacity
+      onPress={handleShare}
+      style={[
+        styles.headerIconBtn,
+        {backgroundColor: colors.bgCard, borderColor: colors.border},
+      ]}
+      activeOpacity={0.75}>
+      <Icon name="share-outline" size={18} color={colors.textPrimary} />
+    </TouchableOpacity>
+  );
+
+  const pillars = [
+    {
+      icon: 'layers-outline',
+      color: colors.primaryStart,
+      score: analysis.breakdown.structure,
+      title: 'Structure',
+      desc: 'Present → Past → Future',
+    },
+    {
+      icon: 'checkmark-circle-outline',
+      color: colors.success,
+      score: analysis.breakdown.relevance,
+      title: 'Relevance',
+      desc:
+        analysis.experience_level === 'fresher'
+          ? 'Project depth & energy'
+          : 'Impact metrics & scope',
+    },
+    {
+      icon: 'volume-high-outline',
+      color: colors.warning,
+      score: analysis.breakdown.delivery,
+      title: 'Delivery',
+      desc: 'Cadence & confidence',
+    },
+    {
+      icon: 'timer-outline',
+      color: colors.accent,
+      score: analysis.breakdown.timing,
+      title: 'Timing',
+      desc: '60s–90s sweet spot',
+    },
+  ];
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <LinearGradient
         colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
         style={styles.gradient}>
-        {/* Header */}
-        <View
-          style={[
-            styles.header,
-            {
-              paddingTop: Math.max(insets.top, 14) + SPACING.xs,
-              backgroundColor: colors.bgDark,
-              borderBottomColor: colors.border,
-            },
-          ]}>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('DashboardMain')}
-            style={[
-              styles.headerBtn,
-              {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
-              },
-            ]}
-            activeOpacity={0.7}>
-            <Icon name="close" size={20} color={colors.textPrimary} />
-          </TouchableOpacity>
-
-          <View style={styles.headerTitleWrap}>
-            <Text style={[styles.headerTitle, {color: colors.textPrimary}]}>
-              Pitch Assessment
-            </Text>
-            <Text style={[styles.headerSubtitle, {color: colors.textSecondary}]}>
-              {analysis.target_role}
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            onPress={handleShare}
-            style={[
-              styles.headerBtn,
-              {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
-              },
-            ]}
-            activeOpacity={0.7}>
-            <Icon name="share-outline" size={19} color={colors.textPrimary} />
-          </TouchableOpacity>
-        </View>
+        <ScreenHeader
+          title="Pitch Assessment"
+          subtitle={analysis.target_role}
+          onBack={() => navigation.navigate('DashboardMain')}
+          backIcon="close"
+          rightSlot={shareButton}
+        />
 
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={[
-            styles.scrollContent,
-            {paddingBottom: Math.max(insets.bottom, 20) + 80},
-          ]}
+          contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}>
           <Animated.View style={{opacity: fadeAnim}}>
-            {/* Target Role & Profile Pill Bar */}
-            <View style={styles.roleBar}>
-              <View style={styles.roleBadgeRow}>
-                <View
+            {/* Metadata Pills */}
+            <View style={styles.roleBadgeRow}>
+              <View
+                style={[
+                  styles.profilePill,
+                  {
+                    backgroundColor: colors.accentTint,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <Icon
+                  name={
+                    analysis.experience_level === 'fresher'
+                      ? 'school-outline'
+                      : 'briefcase-outline'
+                  }
+                  size={13}
+                  color={colors.primaryStart}
+                />
+                <Text
                   style={[
-                    styles.profilePill,
-                    {backgroundColor: colors.accentSoft},
+                    styles.profilePillText,
+                    {color: colors.primaryStart},
                   ]}>
-                  <Icon
-                    name={
-                      analysis.experience_level === 'fresher'
-                        ? 'school-outline'
-                        : 'briefcase-outline'
-                    }
-                    size={13}
-                    color={colors.primaryStart}
-                    style={{marginRight: 4}}
-                  />
-                  <Text
-                    style={[
-                      styles.profilePillText,
-                      {color: colors.primaryStart},
-                    ]}>
-                    {analysis.experience_level === 'fresher'
-                      ? 'Fresher Pitch'
-                      : 'Experienced Pitch'}
-                  </Text>
-                </View>
+                  {analysis.experience_level === 'fresher'
+                    ? 'Fresher Pitch'
+                    : 'Experienced Pitch'}
+                </Text>
+              </View>
 
-                <View
+              <View
+                style={[
+                  styles.profilePill,
+                  {
+                    backgroundColor: colors.bgCard,
+                    borderColor: colors.border,
+                  },
+                ]}>
+                <Icon
+                  name={
+                    analysis.recording_mode === 'video'
+                      ? 'videocam-outline'
+                      : 'mic-outline'
+                  }
+                  size={13}
+                  color={colors.textSecondary}
+                />
+                <Text
                   style={[
-                    styles.profilePill,
-                    {backgroundColor: colors.bgCardLight},
+                    styles.profilePillText,
+                    {color: colors.textSecondary},
                   ]}>
-                  <Icon
-                    name={
-                      analysis.recording_mode === 'video'
-                        ? 'videocam-outline'
-                        : 'mic-outline'
-                    }
-                    size={13}
-                    color={colors.textSecondary}
-                    style={{marginRight: 4}}
-                  />
-                  <Text
-                    style={[
-                      styles.profilePillText,
-                      {color: colors.textSecondary},
-                    ]}>
-                    {analysis.recording_mode === 'video'
-                      ? 'Video & Audio'
-                      : 'Audio Only'}
-                  </Text>
-                </View>
+                  {analysis.recording_mode === 'video'
+                    ? 'Video & Audio'
+                    : 'Audio Only'}
+                </Text>
+              </View>
 
-                <View
+              <View
+                style={[
+                  styles.profilePill,
+                  {
+                    backgroundColor: isSweetSpot
+                      ? colors.successSoft
+                      : colors.warningSoft,
+                    borderColor: isSweetSpot
+                      ? colors.successBorder
+                      : colors.warningBorder,
+                  },
+                ]}>
+                <Icon
+                  name="time-outline"
+                  size={13}
+                  color={isSweetSpot ? colors.success : colors.warning}
+                />
+                <Text
                   style={[
-                    styles.profilePill,
-                    {
-                      backgroundColor:
-                        analysis.duration_seconds >= 60 &&
-                        analysis.duration_seconds <= 90
-                          ? 'rgba(91, 130, 102, 0.15)'
-                          : 'rgba(217, 130, 43, 0.15)',
-                    },
+                    styles.profilePillText,
+                    {color: isSweetSpot ? colors.success : colors.warning},
                   ]}>
-                  <Icon
-                    name="time-outline"
-                    size={13}
-                    color={
-                      analysis.duration_seconds >= 60 &&
-                      analysis.duration_seconds <= 90
-                        ? '#5B8266'
-                        : '#D9822B'
-                    }
-                    style={{marginRight: 4}}
-                  />
-                  <Text
-                    style={[
-                      styles.profilePillText,
-                      {
-                        color:
-                          analysis.duration_seconds >= 60 &&
-                          analysis.duration_seconds <= 90
-                            ? '#5B8266'
-                            : '#D9822B',
-                      },
-                    ]}>
-                    {formatDuration(analysis.duration_seconds)}
-                    {analysis.duration_seconds >= 60 &&
-                    analysis.duration_seconds <= 90
-                      ? ' (Sweet Spot)'
-                      : ''}
-                  </Text>
-                </View>
+                  {formatDuration(analysis.duration_seconds)}
+                  {isSweetSpot ? ' • Sweet Spot' : ''}
+                </Text>
               </View>
             </View>
 
@@ -278,57 +273,19 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                     ? 'Developing'
                     : 'Needs Work'
                 }
+                size={168}
               />
 
-              {/* Tier badge subtitle */}
-              <View
-                style={[
-                  styles.tierTag,
-                  {
-                    backgroundColor:
-                      analysis.overall_score >= 85
-                        ? 'rgba(91, 130, 102, 0.18)'
-                        : analysis.overall_score >= 70
-                        ? colors.accentSoft
-                        : 'rgba(194, 89, 83, 0.15)',
-                  },
-                ]}>
-                <Text
-                  style={[
-                    styles.tierTagText,
-                    {
-                      color:
-                        analysis.overall_score >= 85
-                          ? '#5B8266'
-                          : analysis.overall_score >= 70
-                          ? colors.primaryStart
-                          : '#C25953',
-                    },
-                  ]}>
-                  {analysis.score_tier}
-                </Text>
-              </View>
-
-              {/* AI Executive Summary Box */}
               <View
                 style={[
                   styles.summaryBox,
                   {
-                    backgroundColor: isDark
-                      ? 'rgba(196, 154, 114, 0.07)'
-                      : 'rgba(166, 124, 82, 0.06)',
-                    borderColor: isDark
-                      ? 'rgba(196, 154, 114, 0.22)'
-                      : 'rgba(166, 124, 82, 0.2)',
+                    backgroundColor: colors.bgInput,
+                    borderColor: colors.border,
                   },
                 ]}>
                 <View style={styles.summaryHeader}>
-                  <Icon
-                    name="sparkles"
-                    size={14}
-                    color={colors.primaryStart}
-                    style={{marginRight: 6}}
-                  />
+                  <Icon name="sparkles" size={13} color={colors.primaryStart} />
                   <Text
                     style={[
                       styles.summaryLabel,
@@ -337,267 +294,128 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                     COACH EVALUATION
                   </Text>
                 </View>
-                <Text
-                  style={[styles.summaryText, {color: colors.textPrimary}]}>
+                <Text style={[styles.summaryText, {color: colors.textPrimary}]}>
                   {analysis.summary}
                 </Text>
               </View>
             </View>
 
-            {/* 4 Pillars Breakdown Grid */}
+            {/* 4 Pillars Grid */}
             <View style={styles.pillarsGrid}>
-              <View
-                style={[
-                  styles.pillarCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                  },
-                ]}>
-                <View style={styles.pillarTop}>
-                  <Icon name="layers-outline" size={16} color={colors.primaryStart} />
+              {pillars.map(p => (
+                <View
+                  key={p.title}
+                  style={[
+                    styles.pillarCard,
+                    {
+                      backgroundColor: colors.bgCard,
+                      borderColor: colors.border,
+                    },
+                  ]}>
+                  <View style={styles.pillarTop}>
+                    <Icon name={p.icon} size={17} color={p.color} />
+                    <Text
+                      style={[styles.pillarScore, {color: colors.textPrimary}]}>
+                      {p.score}
+                    </Text>
+                  </View>
                   <Text
-                    style={[styles.pillarScore, {color: colors.textPrimary}]}>
-                    {analysis.breakdown.structure}
+                    style={[styles.pillarTitle, {color: colors.textPrimary}]}>
+                    {p.title}
+                  </Text>
+                  <Text
+                    style={[styles.pillarDesc, {color: colors.textSecondary}]}>
+                    {p.desc}
                   </Text>
                 </View>
-                <Text
-                  style={[styles.pillarTitle, {color: colors.textPrimary}]}>
-                  Structure
-                </Text>
-                <Text
-                  style={[styles.pillarDesc, {color: colors.textSecondary}]}>
-                  Present → Past → Future flow
-                </Text>
-              </View>
-
-              <View
-                style={[
-                  styles.pillarCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                  },
-                ]}>
-                <View style={styles.pillarTop}>
-                  <Icon
-                    name="checkmark-circle-outline"
-                    size={16}
-                    color="#5B8266"
-                  />
-                  <Text
-                    style={[styles.pillarScore, {color: colors.textPrimary}]}>
-                    {analysis.breakdown.relevance}
-                  </Text>
-                </View>
-                <Text
-                  style={[styles.pillarTitle, {color: colors.textPrimary}]}>
-                  Relevance
-                </Text>
-                <Text
-                  style={[styles.pillarDesc, {color: colors.textSecondary}]}>
-                  {analysis.experience_level === 'fresher'
-                    ? 'Project depth & passion'
-                    : 'Impact metrics & scope'}
-                </Text>
-              </View>
-
-              <View
-                style={[
-                  styles.pillarCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                  },
-                ]}>
-                <View style={styles.pillarTop}>
-                  <Icon
-                    name="volume-high-outline"
-                    size={16}
-                    color="#D9822B"
-                  />
-                  <Text
-                    style={[styles.pillarScore, {color: colors.textPrimary}]}>
-                    {analysis.breakdown.delivery}
-                  </Text>
-                </View>
-                <Text
-                  style={[styles.pillarTitle, {color: colors.textPrimary}]}>
-                  Delivery
-                </Text>
-                <Text
-                  style={[styles.pillarDesc, {color: colors.textSecondary}]}>
-                  Cadence, tone & confidence
-                </Text>
-              </View>
-
-              <View
-                style={[
-                  styles.pillarCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                  },
-                ]}>
-                <View style={styles.pillarTop}>
-                  <Icon name="timer-outline" size={16} color={colors.accent} />
-                  <Text
-                    style={[styles.pillarScore, {color: colors.textPrimary}]}>
-                    {analysis.breakdown.timing}
-                  </Text>
-                </View>
-                <Text
-                  style={[styles.pillarTitle, {color: colors.textPrimary}]}>
-                  Timing
-                </Text>
-                <Text
-                  style={[styles.pillarDesc, {color: colors.textSecondary}]}>
-                  60s–90s sweet spot
-                </Text>
-              </View>
+              ))}
             </View>
 
-            {/* Interactive Tabs Header */}
+            {/* Minimalist Underlined Tab Switcher */}
             <View
               style={[
                 styles.tabsContainer,
                 {borderBottomColor: colors.border},
               ]}>
-              <TouchableOpacity
-                style={[
-                  styles.tabButton,
-                  activeTab === 'recommendations' && {
-                    borderBottomColor: colors.primaryStart,
-                  },
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setActiveTab('recommendations')}>
-                <Text
-                  style={[
-                    styles.tabButtonText,
-                    {
-                      color:
-                        activeTab === 'recommendations'
-                          ? colors.primaryStart
-                          : colors.textSecondary,
-                    },
-                  ]}>
-                  Coaching ({improvements.length})
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.tabButton,
-                  activeTab === 'rewrite' && {
-                    borderBottomColor: colors.primaryStart,
-                  },
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setActiveTab('rewrite')}>
-                <Text
-                  style={[
-                    styles.tabButtonText,
-                    {
-                      color:
-                        activeTab === 'rewrite'
-                          ? colors.primaryStart
-                          : colors.textSecondary,
-                    },
-                  ]}>
-                  Gold Script
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.tabButton,
-                  activeTab === 'strengths' && {
-                    borderBottomColor: colors.primaryStart,
-                  },
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setActiveTab('strengths')}>
-                <Text
-                  style={[
-                    styles.tabButtonText,
-                    {
-                      color:
-                        activeTab === 'strengths'
-                          ? colors.primaryStart
-                          : colors.textSecondary,
-                    },
-                  ]}>
-                  Strengths
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.tabButton,
-                  activeTab === 'metrics' && {
-                    borderBottomColor: colors.primaryStart,
-                  },
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setActiveTab('metrics')}>
-                <Text
-                  style={[
-                    styles.tabButtonText,
-                    {
-                      color:
-                        activeTab === 'metrics'
-                          ? colors.primaryStart
-                          : colors.textSecondary,
-                    },
-                  ]}>
-                  Speech
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* TAB 1: RECOMMENDATIONS */}
-            {activeTab === 'recommendations' && (
-              <View style={styles.tabContentSection}>
-                {/* Priority filters */}
-                <View style={styles.filterPillsRow}>
-                  {(['all', 'high', 'medium', 'low'] as const).map(p => (
-                    <TouchableOpacity
-                      key={p}
+              {(
+                [
+                  {key: 'recommendations', label: `Coaching (${improvements.length})`},
+                  {key: 'rewrite', label: 'Gold Script'},
+                  {key: 'strengths', label: 'Strengths'},
+                  {key: 'metrics', label: 'Speech'},
+                ] as const
+              ).map(tab => {
+                const active = activeTab === tab.key;
+                return (
+                  <TouchableOpacity
+                    key={tab.key}
+                    style={[
+                      styles.tabButton,
+                      active && {borderBottomColor: colors.primaryStart},
+                    ]}
+                    activeOpacity={0.8}
+                    onPress={() => setActiveTab(tab.key)}>
+                    <Text
                       style={[
-                        styles.filterPill,
+                        styles.tabButtonText,
                         {
-                          backgroundColor:
-                            priorityFilter === p
-                              ? colors.primaryStart
-                              : colors.bgCard,
-                          borderColor:
-                            priorityFilter === p
-                              ? colors.primaryStart
-                              : colors.border,
+                          color: active
+                            ? colors.textPrimary
+                            : colors.textSecondary,
+                          fontFamily: active ? FONTS.bold : FONTS.medium,
                         },
                       ]}
-                      activeOpacity={0.7}
-                      onPress={() => setPriorityFilter(p)}>
-                      <Text
-                        style={[
-                          styles.filterPillText,
-                          {
-                            color:
-                              priorityFilter === p
-                                ? '#FFFFFF'
-                                : colors.textSecondary,
-                          },
-                        ]}>
-                        {p === 'all'
-                          ? 'All Priorities'
-                          : `${p.toUpperCase()} Priority`}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                      numberOfLines={1}
+                      adjustsFontSizeToFit>
+                      {tab.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
-                {/* Recommendations list */}
+            {/* TAB 1: COACHING */}
+            {activeTab === 'recommendations' && (
+              <View style={styles.tabContentSection}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filterPillsRow}>
+                  {(['all', 'high', 'medium', 'low'] as const).map(p => {
+                    const active = priorityFilter === p;
+                    return (
+                      <TouchableOpacity
+                        key={p}
+                        style={[
+                          styles.filterPill,
+                          {
+                            backgroundColor: active
+                              ? colors.primaryStart
+                              : colors.bgCard,
+                            borderColor: active
+                              ? colors.primaryStart
+                              : colors.border,
+                          },
+                        ]}
+                        activeOpacity={0.75}
+                        onPress={() => setPriorityFilter(p)}>
+                        <Text
+                          style={[
+                            styles.filterPillText,
+                            {
+                              color: active ? '#FFFFFF' : colors.textSecondary,
+                              fontFamily: active ? FONTS.bold : FONTS.medium,
+                            },
+                          ]}>
+                          {p === 'all'
+                            ? 'All Priorities'
+                            : `${p.toUpperCase()} Priority`}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
                 {filteredImprovements.length === 0 ? (
                   <View style={styles.emptyCard}>
                     <Text
@@ -606,22 +424,23 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                     </Text>
                   </View>
                 ) : (
-                  filteredImprovements.map((imp, idx) => (
-                    <View
-                      key={imp.id || idx}
-                      style={[
-                        styles.recCard,
-                        {
-                          backgroundColor: colors.bgCard,
-                          borderColor: colors.border,
-                        },
-                      ]}>
-                      <View style={styles.recHeader}>
+                  filteredImprovements.map((imp, idx) => {
+                    const pMeta = getPriorityMeta(imp.priority);
+                    return (
+                      <View
+                        key={imp.id || idx}
+                        style={[
+                          styles.recCard,
+                          {
+                            backgroundColor: colors.bgCard,
+                            borderColor: colors.border,
+                          },
+                        ]}>
                         <View style={styles.recBadges}>
                           <View
                             style={[
                               styles.categoryBadge,
-                              {backgroundColor: colors.bgCardLight},
+                              {backgroundColor: colors.bgInput},
                             ]}>
                             <Text
                               style={[
@@ -635,100 +454,98 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                           <View
                             style={[
                               styles.priorityBadge,
-                              {
-                                backgroundColor: `${getPriorityColor(
-                                  imp.priority,
-                                )}20`,
-                              },
+                              {backgroundColor: pMeta.soft},
                             ]}>
                             <Text
                               style={[
                                 styles.priorityBadgeText,
-                                {color: getPriorityColor(imp.priority)},
+                                {color: pMeta.color},
                               ]}>
                               {imp.priority.toUpperCase()}
                             </Text>
                           </View>
                         </View>
-                      </View>
 
-                      <Text
-                        style={[styles.recTitle, {color: colors.textPrimary}]}>
-                        {imp.title}
-                      </Text>
-
-                      <Text
-                        style={[
-                          styles.recCritique,
-                          {color: colors.textSecondary},
-                        ]}>
-                        {imp.critique}
-                      </Text>
-
-                      <View
-                        style={[
-                          styles.recAdviceBox,
-                          {
-                            backgroundColor: colors.bgDark,
-                            borderColor: colors.border,
-                          },
-                        ]}>
-                        <View style={styles.adviceHeader}>
-                          <Icon
-                            name="bulb"
-                            size={14}
-                            color={colors.primaryStart}
-                            style={{marginRight: 6}}
-                          />
-                          <Text
-                            style={[
-                              styles.adviceHeaderText,
-                              {color: colors.primaryStart},
-                            ]}>
-                            ACTIONABLE TIP
-                          </Text>
-                        </View>
                         <Text
                           style={[
-                            styles.adviceBodyText,
+                            styles.recTitle,
                             {color: colors.textPrimary},
                           ]}>
-                          {imp.recommendation}
+                          {imp.title}
                         </Text>
-                      </View>
 
-                      {imp.exampleScript && (
+                        <Text
+                          style={[
+                            styles.recCritique,
+                            {color: colors.textSecondary},
+                          ]}>
+                          {imp.critique}
+                        </Text>
+
                         <View
                           style={[
-                            styles.exampleScriptBox,
+                            styles.recAdviceBox,
                             {
-                              backgroundColor: 'rgba(91, 130, 102, 0.1)',
-                              borderColor: 'rgba(91, 130, 102, 0.3)',
+                              backgroundColor: colors.bgInput,
+                              borderColor: colors.border,
                             },
                           ]}>
+                          <View style={styles.adviceHeader}>
+                            <Icon
+                              name="bulb"
+                              size={13}
+                              color={colors.primaryStart}
+                            />
+                            <Text
+                              style={[
+                                styles.adviceHeaderText,
+                                {color: colors.primaryStart},
+                              ]}>
+                              ACTIONABLE TIP
+                            </Text>
+                          </View>
                           <Text
                             style={[
-                              styles.exampleScriptLabel,
-                              {color: '#5B8266'},
-                            ]}>
-                            TRY SAYING THIS:
-                          </Text>
-                          <Text
-                            style={[
-                              styles.exampleScriptText,
+                              styles.adviceBodyText,
                               {color: colors.textPrimary},
                             ]}>
-                            "{imp.exampleScript}"
+                            {imp.recommendation}
                           </Text>
                         </View>
-                      )}
-                    </View>
-                  ))
+
+                        {imp.exampleScript && (
+                          <View
+                            style={[
+                              styles.exampleScriptBox,
+                              {
+                                backgroundColor: colors.successSoft,
+                                borderColor: colors.successBorder,
+                              },
+                            ]}>
+                            <Text
+                              style={[
+                                styles.exampleScriptLabel,
+                                {color: colors.success},
+                              ]}>
+                              TRY SAYING THIS:
+                            </Text>
+                            <Text
+                              style={[
+                                styles.exampleScriptText,
+                                {color: colors.textPrimary},
+                              ]}>
+                              "{imp.exampleScript}"
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })
                 )}
               </View>
             )}
 
-            {/* TAB 2: GOLD STANDARD REWRITE */}
+            {/* TAB 2: GOLD SCRIPT */}
             {activeTab === 'rewrite' && (
               <View style={styles.tabContentSection}>
                 <View
@@ -751,7 +568,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                           styles.scriptBadgeText,
                           {color: colors.primaryStart},
                         ]}>
-                        AI GOLD STANDARD INTRO
+                        GOLD STANDARD INTRO
                       </Text>
                     </View>
 
@@ -760,16 +577,15 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                       style={[
                         styles.copyBtn,
                         {
-                          backgroundColor: colors.bgCardLight,
+                          backgroundColor: colors.bgInput,
                           borderColor: colors.border,
                         },
                       ]}
-                      activeOpacity={0.7}>
+                      activeOpacity={0.75}>
                       <Icon
                         name="share-social-outline"
                         size={14}
                         color={colors.textPrimary}
-                        style={{marginRight: 4}}
                       />
                       <Text
                         style={[
@@ -793,56 +609,55 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                     ]}>
                     <Icon
                       name="mic-outline"
-                      size={16}
+                      size={15}
                       color={colors.primaryStart}
-                      style={{marginRight: 6}}
                     />
                     <Text
                       style={[
                         styles.scriptFooterText,
                         {color: colors.textSecondary},
                       ]}>
-                      Read this script aloud at ~130 WPM. It is designed to take roughly 70–80 seconds.
+                      Read aloud at ~130 WPM (~70–80 seconds total).
                     </Text>
                   </View>
                 </View>
 
-                {/* Key Takeaways */}
-                {analysis.key_takeaways && analysis.key_takeaways.length > 0 && (
-                  <View
-                    style={[
-                      styles.takeawaysCard,
-                      {
-                        backgroundColor: colors.bgCard,
-                        borderColor: colors.border,
-                      },
-                    ]}>
-                    <Text
+                {analysis.key_takeaways &&
+                  analysis.key_takeaways.length > 0 && (
+                    <View
                       style={[
-                        styles.takeawaysTitle,
-                        {color: colors.textPrimary},
+                        styles.takeawaysCard,
+                        {
+                          backgroundColor: colors.bgCard,
+                          borderColor: colors.border,
+                        },
                       ]}>
-                      Key Takeaways for Your Next Drill
-                    </Text>
-                    {analysis.key_takeaways.map((takeaway, idx) => (
-                      <View key={idx} style={styles.takeawayItem}>
-                        <View
-                          style={[
-                            styles.takeawayDot,
-                            {backgroundColor: colors.primaryStart},
-                          ]}
-                        />
-                        <Text
-                          style={[
-                            styles.takeawayText,
-                            {color: colors.textSecondary},
-                          ]}>
-                          {takeaway}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
+                      <Text
+                        style={[
+                          styles.takeawaysTitle,
+                          {color: colors.textPrimary},
+                        ]}>
+                        Key Takeaways for Next Drill
+                      </Text>
+                      {analysis.key_takeaways.map((takeaway, idx) => (
+                        <View key={idx} style={styles.takeawayItem}>
+                          <View
+                            style={[
+                              styles.takeawayDot,
+                              {backgroundColor: colors.primaryStart},
+                            ]}
+                          />
+                          <Text
+                            style={[
+                              styles.takeawayText,
+                              {color: colors.textSecondary},
+                            ]}>
+                            {takeaway}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
               </View>
             )}
 
@@ -863,9 +678,13 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                       <View
                         style={[
                           styles.strengthIconWrap,
-                          {backgroundColor: 'rgba(91, 130, 102, 0.15)'},
+                          {backgroundColor: colors.successSoft},
                         ]}>
-                        <Icon name="checkmark" size={16} color="#5B8266" />
+                        <Icon
+                          name="checkmark"
+                          size={15}
+                          color={colors.success}
+                        />
                       </View>
                       <Text
                         style={[
@@ -890,7 +709,6 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
             {/* TAB 4: SPEECH METRICS */}
             {activeTab === 'metrics' && (
               <View style={styles.tabContentSection}>
-                {/* Cadence card */}
                 <View
                   style={[
                     styles.metricCard,
@@ -902,7 +720,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                   <View style={styles.metricCardHeader}>
                     <Icon
                       name="speedometer-outline"
-                      size={20}
+                      size={19}
                       color={colors.primaryStart}
                     />
                     <Text
@@ -925,11 +743,10 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                       styles.metricDesc,
                       {color: colors.textSecondary},
                     ]}>
-                    Ideal interview speaking speed is between 120 and 150 words per minute. Pacing yourself prevents verbal rush and conveys composure.
+                    Ideal speaking speed is 120–150 words per minute to maintain clarity and executive composure.
                   </Text>
                 </View>
 
-                {/* Filler Words */}
                 <View
                   style={[
                     styles.metricCard,
@@ -941,8 +758,8 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                   <View style={styles.metricCardHeader}>
                     <Icon
                       name="chatbubble-ellipses-outline"
-                      size={20}
-                      color="#D9822B"
+                      size={19}
+                      color={colors.warning}
                     />
                     <Text
                       style={[
@@ -961,7 +778,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                           style={[
                             styles.fillerChip,
                             {
-                              backgroundColor: colors.bgDark,
+                              backgroundColor: colors.bgInput,
                               borderColor: colors.border,
                             },
                           ]}>
@@ -975,12 +792,12 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                           <View
                             style={[
                               styles.fillerCountBadge,
-                              {backgroundColor: 'rgba(217, 130, 43, 0.2)'},
+                              {backgroundColor: colors.warningSoft},
                             ]}>
                             <Text
                               style={[
                                 styles.fillerCountText,
-                                {color: '#D9822B'},
+                                {color: colors.warning},
                               ]}>
                               {fw.count}x
                             </Text>
@@ -992,7 +809,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                     <Text
                       style={[
                         styles.noFillerText,
-                        {color: colors.textSecondary},
+                        {color: colors.success},
                       ]}>
                       No noticeable filler words detected! Outstanding clarity.
                     </Text>
@@ -1003,7 +820,6 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
           </Animated.View>
         </ScrollView>
 
-        {/* Footer Fixed Action */}
         <View
           style={[
             styles.footer,
@@ -1015,19 +831,14 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
           ]}>
           <TouchableOpacity
             style={styles.practiceBtn}
-            activeOpacity={0.85}
+            activeOpacity={0.88}
             onPress={handlePracticeAgain}>
             <LinearGradient
               colors={[colors.primaryStart, colors.primaryEnd]}
               style={styles.practiceBtnGradient}
               start={{x: 0, y: 0}}
               end={{x: 1, y: 0}}>
-              <Icon
-                name="refresh-circle"
-                size={22}
-                color="#FFFFFF"
-                style={{marginRight: 8}}
-              />
+              <Icon name="refresh-circle" size={21} color="#FFFFFF" />
               <Text style={styles.practiceBtnText}>
                 Practice Another Intro
               </Text>
@@ -1046,111 +857,82 @@ const styles = StyleSheet.create({
   gradient: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
-  },
-  headerBtn: {
+  headerIconBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-  },
-  headerTitleWrap: {
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 17,
-  },
-  headerSubtitle: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-    marginTop: 2,
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    padding: SPACING.md,
-  },
-  roleBar: {
-    marginBottom: SPACING.sm,
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md + 2,
+    paddingBottom: SPACING.xl,
   },
   roleBadgeRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  profilePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
-  },
-  profilePillText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 11,
-  },
-  heroCard: {
-    padding: SPACING.md,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    alignItems: 'center',
-    marginBottom: SPACING.md,
-  },
-  tierTag: {
-    paddingHorizontal: 14,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
-    marginTop: 6,
-    marginBottom: 12,
-  },
-  tierTagText: {
-    fontFamily: FONTS.bold,
-    fontSize: 12,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  summaryBox: {
-    width: '100%',
-    padding: SPACING.sm + 4,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-  },
-  summaryHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  summaryLabel: {
-    fontFamily: FONTS.bold,
-    fontSize: 11,
-    letterSpacing: 0.5,
-  },
-  summaryText: {
-    fontFamily: FONTS.medium,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  pillarsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     marginBottom: SPACING.md,
   },
+  profilePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  profilePillText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11.5,
+  },
+  heroCard: {
+    padding: SPACING.md + 2,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    alignItems: 'center',
+    marginBottom: SPACING.md,
+  },
+  summaryBox: {
+    width: '100%',
+    padding: SPACING.md,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginTop: SPACING.sm,
+  },
+  summaryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  summaryLabel: {
+    fontFamily: FONTS.bold,
+    fontSize: 10.5,
+    letterSpacing: 0.7,
+  },
+  summaryText: {
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  pillarsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 9,
+    marginBottom: SPACING.md + 2,
+  },
   pillarCard: {
     flex: 1,
     minWidth: '47%',
-    padding: SPACING.sm + 2,
-    borderRadius: RADIUS.md,
+    padding: SPACING.md - 2,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
   },
   pillarTop: {
@@ -1162,76 +944,75 @@ const styles = StyleSheet.create({
   pillarScore: {
     fontFamily: FONTS.bold,
     fontSize: 16,
+    fontVariant: ['tabular-nums'],
   },
   pillarTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 13,
+    fontSize: 13.5,
     marginBottom: 2,
   },
   pillarDesc: {
     fontFamily: FONTS.regular,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 11.5,
+    lineHeight: 15,
   },
   tabsContainer: {
     flexDirection: 'row',
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     marginBottom: SPACING.md,
   },
   tabButton: {
     flex: 1,
     paddingVertical: 10,
+    paddingHorizontal: 4,
     alignItems: 'center',
-    borderBottomWidth: 2,
+    justifyContent: 'center',
+    borderBottomWidth: 2.5,
     borderBottomColor: 'transparent',
   },
   tabButtonText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 13,
+    fontSize: 12,
   },
   tabContentSection: {
-    gap: SPACING.sm,
+    gap: SPACING.sm + 2,
   },
   filterPillsRow: {
     flexDirection: 'row',
-    gap: 6,
-    marginBottom: SPACING.xs,
+    gap: 8,
+    marginBottom: 4,
   },
   filterPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: RADIUS.full,
     borderWidth: 1,
   },
   filterPillText: {
-    fontFamily: FONTS.medium,
-    fontSize: 11,
+    fontSize: 11.5,
   },
   recCard: {
     padding: SPACING.md,
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-  },
-  recHeader: {
-    marginBottom: 6,
   },
   recBadges: {
     flexDirection: 'row',
     gap: 6,
+    marginBottom: 8,
   },
   categoryBadge: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: RADIUS.sm,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
   },
   categoryBadgeText: {
     fontFamily: FONTS.semiBold,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   priorityBadge: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: RADIUS.sm,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
   },
   priorityBadgeText: {
     fontFamily: FONTS.bold,
@@ -1239,39 +1020,40 @@ const styles = StyleSheet.create({
   },
   recTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 14,
+    fontSize: 14.5,
     marginBottom: 4,
   },
   recCritique: {
     fontFamily: FONTS.regular,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 12.5,
+    lineHeight: 18,
     marginBottom: 10,
   },
   recAdviceBox: {
-    padding: SPACING.sm,
-    borderRadius: RADIUS.sm,
+    padding: SPACING.sm + 2,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     marginBottom: 8,
   },
   adviceHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 5,
     marginBottom: 4,
   },
   adviceHeaderText: {
     fontFamily: FONTS.bold,
     fontSize: 10,
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   adviceBodyText: {
     fontFamily: FONTS.medium,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 12.5,
+    lineHeight: 17,
   },
   exampleScriptBox: {
-    padding: SPACING.sm,
-    borderRadius: RADIUS.sm,
+    padding: SPACING.sm + 2,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
   },
   exampleScriptLabel: {
@@ -1282,12 +1064,12 @@ const styles = StyleSheet.create({
   },
   exampleScriptText: {
     fontFamily: FONTS.italic,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 12.5,
+    lineHeight: 17,
   },
   scriptCard: {
-    padding: SPACING.md,
-    borderRadius: RADIUS.lg,
+    padding: SPACING.md + 2,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
   },
   scriptHeader: {
@@ -1303,20 +1085,21 @@ const styles = StyleSheet.create({
   },
   scriptBadgeText: {
     fontFamily: FONTS.bold,
-    fontSize: 12,
-    letterSpacing: 0.5,
+    fontSize: 11.5,
+    letterSpacing: 0.6,
   },
   copyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: RADIUS.full,
     borderWidth: 1,
   },
   copyBtnText: {
     fontFamily: FONTS.semiBold,
-    fontSize: 11,
+    fontSize: 11.5,
   },
   scriptText: {
     fontFamily: FONTS.medium,
@@ -1327,24 +1110,24 @@ const styles = StyleSheet.create({
   scriptFooterTip: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderTopWidth: 1,
+    gap: 7,
+    borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 10,
   },
   scriptFooterText: {
     flex: 1,
     fontFamily: FONTS.regular,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 12,
+    lineHeight: 16,
   },
   takeawaysCard: {
-    padding: SPACING.md,
-    borderRadius: RADIUS.md,
+    padding: SPACING.md + 2,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    marginTop: SPACING.sm,
   },
   takeawaysTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 14,
+    fontSize: 14.5,
     marginBottom: 10,
   },
   takeawayItem: {
@@ -1357,38 +1140,38 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     marginTop: 6,
-    marginRight: 8,
+    marginRight: 9,
   },
   takeawayText: {
     flex: 1,
     fontFamily: FONTS.regular,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   strengthCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: SPACING.sm + 4,
-    borderRadius: RADIUS.md,
+    padding: SPACING.md - 2,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
   },
   strengthIconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
+    marginRight: 11,
   },
   strengthText: {
     flex: 1,
     fontFamily: FONTS.medium,
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 13.5,
+    lineHeight: 18,
   },
   metricCard: {
-    padding: SPACING.md,
-    borderRadius: RADIUS.md,
+    padding: SPACING.md + 2,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
   },
   metricCardHeader: {
@@ -1399,17 +1182,18 @@ const styles = StyleSheet.create({
   },
   metricCardTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 14,
+    fontSize: 14.5,
   },
   metricValueLarge: {
     fontFamily: FONTS.bold,
     fontSize: 28,
     marginBottom: 6,
+    fontVariant: ['tabular-nums'],
   },
   metricDesc: {
     fontFamily: FONTS.regular,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   fillerChipsRow: {
     flexDirection: 'row',
@@ -1432,7 +1216,7 @@ const styles = StyleSheet.create({
   },
   fillerCountBadge: {
     paddingHorizontal: 6,
-    paddingVertical: 1,
+    paddingVertical: 2,
     borderRadius: RADIUS.full,
   },
   fillerCountText: {
@@ -1440,8 +1224,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   noFillerText: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
+    fontFamily: FONTS.medium,
+    fontSize: 12.5,
     marginTop: 4,
   },
   emptyCard: {
@@ -1453,18 +1237,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   footer: {
-    paddingHorizontal: SPACING.md,
-    paddingTop: SPACING.sm,
-    borderTopWidth: 1,
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.sm + 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   practiceBtn: {
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     overflow: 'hidden',
   },
   practiceBtnGradient: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
     height: 52,
   },
   practiceBtnText: {

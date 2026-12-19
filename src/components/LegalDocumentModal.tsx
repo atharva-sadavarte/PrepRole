@@ -13,7 +13,7 @@ import {
 import LinearGradient from './LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
-import {SPACING, RADIUS, ICON_SIZES, FONTS} from '../lib/theme';
+import {SPACING, RADIUS, FONTS} from '../lib/theme';
 import Icon from './Icon';
 import {
   LEGAL_CONFIG,
@@ -35,7 +35,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
-  const {colors, isDark} = useTheme();
+  const {colors} = useTheme();
 
   const isPrivacy = type === 'privacy';
   const data = isPrivacy ? PRIVACY_POLICY_DATA : TERMS_OF_SERVICE_DATA;
@@ -62,7 +62,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
       presentationStyle="fullScreen"
       onRequestClose={onClose}>
       <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
-        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+        <StatusBar barStyle={colors.statusBar} />
 
         {/* Top Header */}
         <View
@@ -70,15 +70,18 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
             styles.header,
             {
               paddingTop: Math.max(insets.top, 16) + SPACING.xs,
-              backgroundColor: colors.bgCard,
+              backgroundColor: colors.bgDark,
               borderBottomColor: colors.border,
             },
           ]}>
           <TouchableOpacity
             onPress={onClose}
-            style={styles.headerIconButton}
+            style={[
+              styles.headerIconButton,
+              {backgroundColor: colors.bgCard, borderColor: colors.border},
+            ]}
             hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
-            <Icon name="close" size={22} color={colors.textPrimary} />
+            <Icon name="close" size={20} color={colors.textPrimary} />
           </TouchableOpacity>
 
           <View style={styles.headerTitleContainer}>
@@ -97,12 +100,8 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
             style={[
               styles.openDocButton,
               {
-                backgroundColor: isDark
-                  ? 'rgba(196, 154, 114, 0.14)'
-                  : 'rgba(166, 124, 82, 0.12)',
-                borderColor: isDark
-                  ? 'rgba(196, 154, 114, 0.28)'
-                  : 'rgba(166, 124, 82, 0.22)',
+                backgroundColor: colors.accentTint,
+                borderColor: colors.accentBorder,
               },
             ]}>
             <Icon
@@ -139,11 +138,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
             <View
               style={[
                 styles.calloutIconCircle,
-                {
-                  backgroundColor: isDark
-                    ? 'rgba(196, 154, 114, 0.15)'
-                    : 'rgba(166, 124, 82, 0.12)',
-                },
+                {backgroundColor: colors.accentTint},
               ]}>
               <Icon
                 name="document-text-outline"
@@ -176,9 +171,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                 styles.sectionCard,
                 {
                   backgroundColor: colors.bgCard,
-                  borderColor: isDark
-                    ? 'rgba(255, 255, 255, 0.05)'
-                    : colors.border,
+                  borderColor: colors.border,
                 },
               ]}>
               <Text
@@ -248,7 +241,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   headerIconButton: {
-    padding: 6,
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitleContainer: {
     flex: 1,
@@ -289,11 +287,6 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     marginBottom: SPACING.md,
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
   },
   calloutIconCircle: {
     width: 42,

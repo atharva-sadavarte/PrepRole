@@ -1,11 +1,10 @@
-import React, {useRef, useEffect, useState} from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   Animated,
-  Dimensions,
   StatusBar,
   ScrollView,
   Image,
@@ -16,39 +15,39 @@ import {
   Platform,
 } from 'react-native';
 import LinearGradient from '../components/LinearGradient';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {GoogleSignin} from '@react-native-google-signin/google-signin';
-import {supabase} from '../lib/supabase';
-import {useTheme} from '../context/ThemeContext';
-import {COLORS, SPACING, RADIUS, ICON_SIZES, FONTS, SHADOWS} from '../lib/theme';
-import {getUserAnalyses} from '../services/resumeService';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import { supabase } from '../lib/supabase';
+import { useTheme } from '../context/ThemeContext';
+import { SPACING, RADIUS, ICON_SIZES, FONTS, SHADOWS } from '../lib/theme';
+import { getUserAnalyses } from '../services/resumeService';
 import {
   restorePurchases,
   logoutPurchases,
   getOfferings,
   findMonthlyPackage,
 } from '../services/purchaseService';
-import {useQuota} from '../context/QuotaContext';
+import { useQuota } from '../context/QuotaContext';
 import PaywallModal from '../components/PaywallModal';
+import ScreenHeader from '../components/ScreenHeader';
 import Icon from '../components/Icon';
 import ForgotPasswordModal from '../components/ForgotPasswordModal';
-import LegalDocumentModal, {LegalDocumentType} from '../components/LegalDocumentModal';
-import {LEGAL_CONFIG} from '../config/legal';
+import LegalDocumentModal, {
+  LegalDocumentType,
+} from '../components/LegalDocumentModal';
+import { LEGAL_CONFIG } from '../config/legal';
 import OnboardingScreen from './OnboardingScreen';
-import type {Session} from '@supabase/supabase-js';
-
-const {width} = Dimensions.get('window');
+import type { Session } from '@supabase/supabase-js';
 
 interface ProfileScreenProps {
   session: Session;
   navigation?: any;
 }
 
-const ProfileScreen = ({session}: ProfileScreenProps) => {
+const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
   const insets = useSafeAreaInsets();
-  const {colors, isDark, themeSetting, setThemeSetting} = useTheme();
+  const { colors, isDark, themeSetting, setThemeSetting } = useTheme();
   const {
-    quota,
     isPro,
     creditsRemaining,
     refreshQuota,
@@ -58,7 +57,9 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
     closePaywall,
     monthlyPrice,
   } = useQuota();
-  const [displayPrice, setDisplayPrice] = useState<string>(monthlyPrice || '$4.99');
+  const [displayPrice, setDisplayPrice] = useState<string>(
+    monthlyPrice || '$4.99',
+  );
 
   useEffect(() => {
     if (monthlyPrice) {
@@ -74,6 +75,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
       }
     });
   }, []);
+
   const [totalScans, setTotalScans] = useState(0);
   const [bestScore, setBestScore] = useState(0);
   const [avgScore, setAvgScore] = useState(0);
@@ -82,12 +84,13 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [showTourModal, setShowTourModal] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
-  const [legalModalType, setLegalModalType] = useState<LegalDocumentType | null>(null);
+  const [legalModalType, setLegalModalType] =
+    useState<LegalDocumentType | null>(null);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(30)).current;
+  const slideAnim = useRef(new Animated.Value(18)).current;
   const modalFadeAnim = useRef(new Animated.Value(0)).current;
-  const modalScaleAnim = useRef(new Animated.Value(0.9)).current;
+  const modalScaleAnim = useRef(new Animated.Value(0.92)).current;
 
   const user = session.user;
   const userName =
@@ -95,43 +98,54 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
   const userAvatar = user.user_metadata?.avatar_url;
   const userEmail = user.email;
 
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const analyses = await getUserAnalyses(session.user.id);
-        setTotalScans(analyses.length);
-        if (analyses.length > 0) {
-          const scores = analyses.map(a => a.overall_score);
-          setBestScore(Math.max(...scores));
-          setAvgScore(Math.round(scores.reduce((a, b) => a + b, 0) / scores.length));
-        }
-      } catch (error) {
-        console.error('Error fetching profile stats:', error);
+  const fetchStats = useCallback(async () => {
+    try {
+      const analyses = await getUserAnalyses(session.user.id);
+      setTotalScans(analyses.length);
+      if (analyses.length > 0) {
+        const scores = analyses.map(a => a.overall_score);
+        setBestScore(Math.max(...scores));
+        setAvgScore(
+          Math.round(scores.reduce((a, b) => a + b, 0) / scores.length),
+        );
+      } else {
+        setBestScore(0);
+        setAvgScore(0);
       }
-    };
+    } catch (error) {
+      console.error('Error fetching profile stats:', error);
+    }
+  }, [session.user.id]);
 
+  useEffect(() => {
     fetchStats();
+    const unsubscribe = navigation?.addListener?.('focus', () => {
+      fetchStats();
+      refreshQuota();
+    });
 
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 600,
+        duration: 450,
         useNativeDriver: true,
       }),
       Animated.timing(slideAnim, {
         toValue: 0,
-        duration: 500,
+        duration: 450,
         useNativeDriver: true,
       }),
     ]).start();
-  }, [session.user.id, fadeAnim, slideAnim]);
+
+    return unsubscribe;
+  }, [fetchStats, refreshQuota, navigation, fadeAnim, slideAnim]);
 
   const handleSignOutPress = () => {
     setShowSignOutModal(true);
     Animated.parallel([
       Animated.timing(modalFadeAnim, {
         toValue: 1,
-        duration: 220,
+        duration: 200,
         useNativeDriver: true,
       }),
       Animated.spring(modalScaleAnim, {
@@ -148,12 +162,12 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
     Animated.parallel([
       Animated.timing(modalFadeAnim, {
         toValue: 0,
-        duration: 160,
+        duration: 150,
         useNativeDriver: true,
       }),
       Animated.timing(modalScaleAnim, {
-        toValue: 0.9,
-        duration: 160,
+        toValue: 0.92,
+        duration: 150,
         useNativeDriver: true,
       }),
     ]).start(() => {
@@ -167,7 +181,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
       try {
         await GoogleSignin.signOut();
       } catch {
-        // Google sign out may fail if not signed in via Google
+        // Ignore if not signed in via Google
       }
       try {
         await logoutPurchases();
@@ -199,7 +213,10 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
         );
       }
     } catch (err: any) {
-      Alert.alert('Restore Error', err?.message || 'Could not restore purchases.');
+      Alert.alert(
+        'Restore Error',
+        err?.message || 'Could not restore purchases.',
+      );
     }
   };
 
@@ -209,25 +226,28 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
       label: 'Total Scans',
       value: totalScans.toString(),
       unit: '',
-      gradient: [colors.accent, colors.primaryEnd],
+      tint: colors.accentTint,
+      color: colors.accent,
     },
     {
       icon: 'trophy-outline',
       label: 'Best Score',
       value: bestScore > 0 ? bestScore.toString() : '—',
       unit: bestScore > 0 ? '/100' : '',
-      gradient: ['#C27322', '#A35D16'],
+      tint: colors.warningSoft,
+      color: colors.warning,
     },
     {
       icon: 'trending-up-outline',
       label: 'Avg Score',
       value: avgScore > 0 ? avgScore.toString() : '—',
       unit: avgScore > 0 ? '/100' : '',
-      gradient: ['#5B8266', '#4A7C59'],
+      tint: colors.successSoft,
+      color: colors.success,
     },
   ];
 
-  const menuItems = [
+  const accountMenuItems = [
     {
       icon: 'sparkles-outline',
       label: 'App Tour & Feature Guide',
@@ -243,6 +263,9 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
       label: 'Restore Purchases',
       onPress: handleRestorePurchases,
     },
+  ];
+
+  const supportMenuItems = [
     {
       icon: 'shield-checkmark-outline',
       label: 'Privacy Policy',
@@ -261,7 +284,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
           'Help & Support',
           `Have questions, feedback, or need help?\n\nReach out to developer Atharva Sadavarte at ${LEGAL_CONFIG.supportEmail}`,
           [
-            {text: 'Cancel', style: 'cancel'},
+            { text: 'Cancel', style: 'cancel' },
             {
               text: 'Email Support',
               onPress: () =>
@@ -286,214 +309,150 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
   ];
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bgDark }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <LinearGradient
         colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
         style={styles.gradient}>
-        {/* Fixed Header */}
-        <View
-          style={[
-            styles.header,
-            {
-              paddingTop: Math.max(insets.top, StatusBar.currentHeight || 0) + SPACING.sm,
-              backgroundColor: colors.bgDark,
-              borderBottomColor: colors.border,
-            },
-          ]}>
-          <View style={styles.headerTopRow}>
-            <View
-              style={[
-                styles.headerBadgePill,
-                {backgroundColor: colors.bgCard, borderColor: colors.border},
-              ]}>
-              <View
-                style={[
-                  styles.headerSparkleBg,
-                  {backgroundColor: colors.accentSoft},
-                ]}>
-                <Icon name="person" size={11} color={colors.accent} />
-              </View>
-              <Text
-                style={[styles.headerBadgeText, {color: colors.textPrimary}]}>
-                ACCOUNT & PREFERENCES
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              onPress={handleSignOutPress}
-              activeOpacity={0.8}
-              style={[
-                styles.quickLogoutBtn,
-                {
-                  backgroundColor: colors.bgCardLight,
-                  borderColor: colors.border,
-                },
-              ]}>
-              <Icon
-                name="log-out-outline"
-                size={13}
-                color={colors.error}
-                style={{marginRight: 4}}
-              />
-              <Text style={[styles.quickLogoutText, {color: colors.error}]}>
-                Sign Out
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <Text style={[styles.headerTitle, {color: colors.textPrimary}]}>
-            Profile
-          </Text>
-          <Text style={[styles.headerSubtitle, {color: colors.textSecondary}]}>
-            Manage personal info, account settings, and application appearance.
-          </Text>
-        </View>
+        <ScreenHeader
+          title="Profile"
+          subtitle="Account, subscription & preferences"
+        />
 
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}>
-
-          {/* Profile Card */}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 24) + SPACING.lg },
+          ]}>
+          {/* Compact Horizontal Identity Card */}
           <Animated.View
             style={[
               styles.profileCard,
               {
                 backgroundColor: colors.bgCard,
                 borderColor: colors.border,
-                shadowColor: colors.cardShadow,
                 opacity: fadeAnim,
-                transform: [{translateY: slideAnim}],
+                transform: [{ translateY: slideAnim }],
               },
             ]}>
-            <View style={styles.avatarWrapper}>
-              <LinearGradient
-                colors={[colors.primaryStart, colors.accent]}
-                style={styles.avatarGradientRing}
-                start={{x: 0, y: 0}}
-                end={{x: 1, y: 1}}>
-                {userAvatar ? (
-                  <Image source={{uri: userAvatar}} style={styles.avatar} />
-                ) : (
-                  <View
-                    style={[
-                      styles.avatarPlaceholder,
-                      {backgroundColor: colors.bgCardLight},
-                    ]}>
-                    <Text
-                      style={[
-                        styles.avatarInitial,
-                        {color: colors.primaryStart},
-                      ]}>
-                      {userName.charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
-                )}
-              </LinearGradient>
-            </View>
-
-            <Text
-              style={[styles.userName, {color: colors.textPrimary}]}
-              numberOfLines={1}>
-              {userName}
-            </Text>
-            <Text
-              style={[styles.userEmail, {color: colors.textSecondary}]}
-              numberOfLines={1}>
-              {userEmail}
-            </Text>
-
-            {/* Dynamic Member badge */}
-            {isPro ? (
-              <View
-                style={[
-                  styles.memberBadge,
-                  {
-                    backgroundColor: 'rgba(196, 154, 114, 0.16)',
-                    borderColor: colors.primaryStart,
-                  },
-                ]}>
-                <Icon
-                  name="diamond"
-                  size={ICON_SIZES.sm}
-                  color={colors.primaryStart}
-                />
-                <Text
+            <LinearGradient
+              colors={[colors.primaryStart, colors.primaryEnd]}
+              style={styles.avatarGradientRing}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}>
+              {userAvatar ? (
+                <Image source={{ uri: userAvatar }} style={styles.avatar} />
+              ) : (
+                <View
                   style={[
-                    styles.memberText,
-                    {color: colors.primaryStart, fontFamily: FONTS.bold},
+                    styles.avatarPlaceholder,
+                    { backgroundColor: colors.bgCardLight },
                   ]}>
-                  PrepRole Pro Member
-                </Text>
-              </View>
-            ) : (
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() =>
-                  openPaywall(
-                    creditsRemaining === 0 ? 'out_of_credits' : 'upgrade',
-                  )
-                }
-                style={[
-                  styles.memberBadge,
-                  {
-                    backgroundColor: colors.accentSoft,
-                    borderColor: colors.border,
-                  },
-                ]}>
-                <Icon
-                  name="sparkles"
-                  size={ICON_SIZES.sm}
-                  color={colors.accent}
-                />
-                <Text style={[styles.memberText, {color: colors.accent}]}>
-                  Free Plan • {creditsRemaining === 1 ? '1 Scan Left' : `${creditsRemaining} Scans Left`}
-                </Text>
-              </TouchableOpacity>
-            )}
+                  <Text
+                    style={[
+                      styles.avatarInitial,
+                      { color: colors.primaryStart },
+                    ]}>
+                    {userName.charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+              )}
+            </LinearGradient>
+
+            <View style={styles.identityTextCol}>
+              <Text
+                style={[styles.userName, { color: colors.textPrimary }]}
+                numberOfLines={1}>
+                {userName}
+              </Text>
+              <Text
+                style={[styles.userEmail, { color: colors.textSecondary }]}
+                numberOfLines={1}>
+                {userEmail}
+              </Text>
+
+              {isPro ? (
+                <View
+                  style={[
+                    styles.memberBadge,
+                    {
+                      backgroundColor: colors.accentTint,
+                      borderColor: colors.accentBorder,
+                    },
+                  ]}>
+                  <Icon
+                    name="diamond"
+                    size={12}
+                    color={colors.primaryStart}
+                  />
+                  <Text
+                    style={[styles.memberText, { color: colors.primaryStart }]}>
+                    PrepRole Pro Member
+                  </Text>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    openPaywall(
+                      creditsRemaining === 0 ? 'out_of_credits' : 'upgrade',
+                    )
+                  }
+                  style={[
+                    styles.memberBadge,
+                    {
+                      backgroundColor: colors.accentTint,
+                      borderColor: colors.accentBorder,
+                    },
+                  ]}>
+                  <Icon name="sparkles" size={12} color={colors.accent} />
+                  <Text style={[styles.memberText, { color: colors.accent }]}>
+                    Free Plan •{' '}
+                    {creditsRemaining === 1
+                      ? '1 Scan Left'
+                      : `${creditsRemaining} Scans Left`}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </Animated.View>
 
-          {/* Stats Grid */}
-          <View style={styles.statsGrid}>
+          {/* Unified Minimalist 3-Column Stats Strip */}
+          <View
+            style={[
+              styles.statsStripCard,
+              {
+                backgroundColor: colors.bgCard,
+                borderColor: colors.border,
+              },
+            ]}>
             {statItems.map((stat, idx) => (
               <View
                 key={idx}
                 style={[
-                  styles.statCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                    shadowColor: colors.cardShadow,
+                  styles.statCol,
+                  idx < statItems.length - 1 && {
+                    borderRightWidth: StyleSheet.hairlineWidth,
+                    borderRightColor: colors.border,
                   },
                 ]}>
-                <LinearGradient
-                  colors={stat.gradient}
-                  style={styles.statIconBg}
-                  start={{x: 0, y: 0}}
-                  end={{x: 1, y: 1}}>
-                  <Icon
-                    name={stat.icon}
-                    size={ICON_SIZES.md}
-                    color="#FFFFFF"
-                  />
-                </LinearGradient>
                 <View style={styles.statValueRow}>
                   <Text
-                    style={[styles.statValue, {color: colors.textPrimary}]}
+                    style={[styles.statValue, { color: colors.textPrimary }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit>
                     {stat.value}
                   </Text>
-                  {!!stat.unit && (
+                  {Boolean(stat.unit) && (
                     <Text
-                      style={[styles.statUnit, {color: colors.textSecondary}]}
-                      numberOfLines={1}>
+                      style={[styles.statUnit, { color: colors.textMuted }]}>
                       {stat.unit}
                     </Text>
                   )}
                 </View>
                 <Text
-                  style={[styles.statLabel, {color: colors.textSecondary}]}
+                  style={[styles.statLabel, { color: colors.textSecondary }]}
                   numberOfLines={1}>
                   {stat.label}
                 </Text>
@@ -502,65 +461,96 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
           </View>
 
           {/* Subscription Tier Card */}
-          {!isPro ? (
-            <View
-              style={[
-                styles.planSectionCard,
-                {
-                  backgroundColor: colors.bgCard,
-                  borderColor: colors.primaryStart,
-                  shadowColor: colors.cardShadow,
-                },
-              ]}>
-              <View style={styles.planSectionHeader}>
-                <View style={{flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: SPACING.sm}}>
-                  <LinearGradient
-                    colors={[colors.primaryStart, colors.primaryEnd]}
-                    style={styles.planCrownIcon}
-                    start={{x: 0, y: 0}}
-                    end={{x: 1, y: 1}}>
-                    <Icon name="diamond" size={16} color="#FFFFFF" />
-                  </LinearGradient>
-                  <View style={{marginLeft: SPACING.sm, flex: 1}}>
-                    <Text
-                      style={[
-                        styles.planCardTitle,
-                        {color: colors.textPrimary},
-                      ]}>
-                      PrepRole Pro
-                    </Text>
-                    <Text
-                      style={[
-                        styles.planCardSubtitle,
-                        {color: colors.textSecondary},
-                      ]}>
-                      {creditsRemaining === 0
+          <View
+            style={[
+              styles.planSectionCard,
+              {
+                backgroundColor: colors.bgCard,
+                borderColor: isPro ? colors.accentBorder : colors.border,
+              },
+            ]}>
+            <View style={styles.planSectionHeader}>
+              <View style={styles.planTitleWrap}>
+                <LinearGradient
+                  colors={[colors.primaryStart, colors.primaryEnd]}
+                  style={styles.planCrownIcon}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}>
+                  <Icon name="diamond" size={16} color="#FFFFFF" />
+                </LinearGradient>
+                <View style={styles.planTitleCopy}>
+                  <Text
+                    style={[styles.planCardTitle, { color: colors.textPrimary }]}>
+                    PrepRole Pro
+                  </Text>
+                  <Text
+                    style={[
+                      styles.planCardSubtitle,
+                      {
+                        color: isPro
+                          ? colors.primaryStart
+                          : colors.textSecondary,
+                      },
+                    ]}>
+                    {isPro
+                      ? 'Active Membership • Unlimited Scans'
+                      : creditsRemaining === 0
                         ? '0 scans left • Upgrade for unlimited'
                         : `${creditsRemaining} free scans remaining`}
-                    </Text>
-                  </View>
-                </View>
-                <View
-                  style={[
-                    styles.freeTierBadge,
-                    {
-                      backgroundColor: colors.accentSoft,
-                      borderColor: colors.border,
-                    },
-                  ]}>
-                  <Text
-                    style={[styles.freeTierBadgeText, {color: colors.accent}]}>
-                    FREE PLAN
                   </Text>
                 </View>
               </View>
 
-              <Text
-                style={[styles.planBenefitsText, {color: colors.textSecondary}]}>
-                Upgrade to Pro for unlimited ATS resume evaluations, target role
-                diagnostics, and tailored bullet rewrites.
-              </Text>
+              <View
+                style={[
+                  styles.tierPill,
+                  {
+                    backgroundColor: colors.accentTint,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.tierPillText,
+                    { color: isPro ? colors.primaryStart : colors.accent },
+                  ]}>
+                  {isPro ? 'PRO ACTIVE' : 'FREE PLAN'}
+                </Text>
+              </View>
+            </View>
 
+            <Text
+              style={[styles.planBenefitsText, { color: colors.textSecondary }]}>
+              {isPro
+                ? 'You have unlimited access to ATS resume benchmarks, keyword diagnostics, and AI interview coaching.'
+                : 'Upgrade to Pro for unlimited ATS resume evaluations, target role diagnostics, and tailored bullet rewrites.'}
+            </Text>
+
+            {isPro ? (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => openPaywall('pro_info')}
+                style={[
+                  styles.manageSubButton,
+                  {
+                    backgroundColor: colors.bgInput,
+                    borderColor: colors.border,
+                  },
+                ]}>
+                <Icon
+                  name="shield-checkmark"
+                  size={15}
+                  color={colors.primaryStart}
+                />
+                <Text
+                  style={[
+                    styles.manageSubButtonText,
+                    { color: colors.textPrimary },
+                  ]}>
+                  Subscription Details
+                </Text>
+              </TouchableOpacity>
+            ) : (
               <TouchableOpacity
                 activeOpacity={0.88}
                 onPress={() =>
@@ -572,153 +562,34 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                 <LinearGradient
                   colors={[colors.primaryStart, colors.primaryEnd]}
                   style={styles.upgradeCtaGradient}
-                  start={{x: 0, y: 0}}
-                  end={{x: 1, y: 0}}>
-                  <Icon
-                    name="diamond"
-                    size={16}
-                    color="#FFFFFF"
-                    style={{marginRight: 6}}
-                  />
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}>
+                  <Icon name="diamond" size={16} color="#FFFFFF" />
                   <Text style={styles.upgradeCtaText}>
                     Upgrade to Pro — {displayPrice}/mo
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>
-            </View>
-          ) : (
-            <View
-              style={[
-                styles.planSectionCard,
-                {
-                  backgroundColor: colors.bgCard,
-                  borderColor: isDark
-                    ? 'rgba(196, 154, 114, 0.4)'
-                    : colors.primaryStart,
-                  shadowColor: colors.cardShadow,
-                },
-              ]}>
-              <View style={styles.planSectionHeader}>
-                <View style={{flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: SPACING.sm}}>
-                  <LinearGradient
-                    colors={[colors.primaryStart, colors.primaryEnd]}
-                    style={styles.planCrownIcon}
-                    start={{x: 0, y: 0}}
-                    end={{x: 1, y: 1}}>
-                    <Icon name="diamond" size={16} color="#FFFFFF" />
-                  </LinearGradient>
-                  <View style={{marginLeft: SPACING.sm, flex: 1}}>
-                    <Text
-                      style={[
-                        styles.planCardTitle,
-                        {color: colors.textPrimary},
-                      ]}>
-                      PrepRole Pro
-                    </Text>
-                    <Text
-                      style={[
-                        styles.planCardSubtitle,
-                        {color: colors.primaryStart},
-                      ]}>
-                      Active Membership • Unlimited Scans
-                    </Text>
-                  </View>
-                </View>
-                <View
-                  style={[
-                    styles.freeTierBadge,
-                    {
-                      backgroundColor: 'rgba(196, 154, 114, 0.16)',
-                      borderColor: colors.primaryStart,
-                    },
-                  ]}>
-                  <Text
-                    style={[
-                      styles.freeTierBadgeText,
-                      {color: colors.primaryStart, fontFamily: FONTS.bold},
-                    ]}>
-                    PRO ACTIVE
-                  </Text>
-                </View>
-              </View>
+            )}
+          </View>
 
-              <Text
-                style={[styles.planBenefitsText, {color: colors.textSecondary}]}>
-                You have active unlimited access to all AI resume benchmarks,
-                keyword gap diagnostics, and interview drills.
-              </Text>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => openPaywall('pro_info')}
-                style={[
-                  styles.manageSubButton,
-                  {
-                    backgroundColor: colors.bgCardLight,
-                    borderColor: colors.border,
-                  },
-                ]}>
-                <Icon
-                  name="shield-checkmark"
-                  size={15}
-                  color={colors.primaryStart}
-                  style={{marginRight: 6}}
-                />
-                <Text
-                  style={[
-                    styles.manageSubButtonText,
-                    {color: colors.textPrimary},
-                  ]}>
-                  Subscription Details
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* Appearance / Theme Selector Section */}
+          {/* Appearance Section */}
+          <Text style={[styles.groupLabel, { color: colors.textMuted }]}>
+            APPEARANCE
+          </Text>
           <View
             style={[
               styles.appearanceCard,
               {
                 backgroundColor: colors.bgCard,
                 borderColor: colors.border,
-                shadowColor: colors.cardShadow,
               },
             ]}>
-            <View style={styles.appearanceHeader}>
-              <View style={styles.appearanceHeaderLeft}>
-                <Icon
-                  name="color-palette-outline"
-                  size={ICON_SIZES.md}
-                  color={colors.primaryStart}
-                />
-                <Text
-                  style={[
-                    styles.appearanceTitle,
-                    {color: colors.textPrimary},
-                  ]}>
-                  Appearance
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.appearanceSubtitle,
-                  {color: colors.textSecondary},
-                ]}>
-                {themeSetting === 'system'
-                  ? 'System Auto'
-                  : themeSetting === 'dark'
-                  ? 'Dark Mode'
-                  : 'Light Mode'}
-              </Text>
-            </View>
-
             <View
               style={[
                 styles.themeToggleContainer,
                 {
                   backgroundColor: colors.bgInput,
-                  borderColor: colors.border,
                 },
               ]}>
               {(
@@ -728,8 +599,8 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                     label: 'System',
                     icon: 'phone-portrait-outline',
                   },
-                  {key: 'dark', label: 'Dark', icon: 'moon-outline'},
-                  {key: 'light', label: 'Light', icon: 'sunny-outline'},
+                  { key: 'dark', label: 'Dark', icon: 'moon-outline' },
+                  { key: 'light', label: 'Light', icon: 'sunny-outline' },
                 ] as const
               ).map(item => {
                 const active = themeSetting === item.key;
@@ -737,27 +608,25 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                   <TouchableOpacity
                     key={item.key}
                     onPress={() => setThemeSetting(item.key)}
-                    activeOpacity={0.8}
+                    activeOpacity={0.82}
                     style={[
                       styles.themeOption,
-                      active && [
-                        styles.themeOptionActive,
-                        {
-                          backgroundColor: colors.primaryStart,
-                          shadowColor: colors.primaryStart,
-                        },
-                      ],
+                      active && {
+                        backgroundColor: colors.primaryStart,
+                      },
                     ]}>
                     <Icon
                       name={item.icon}
-                      size={ICON_SIZES.sm}
+                      size={15}
                       color={active ? '#FFFFFF' : colors.textSecondary}
                     />
                     <Text
                       style={[
                         styles.themeOptionText,
-                        {color: active ? '#FFFFFF' : colors.textSecondary},
-                        active && {fontFamily: FONTS.bold},
+                        {
+                          color: active ? '#FFFFFF' : colors.textSecondary,
+                          fontFamily: active ? FONTS.bold : FONTS.medium,
+                        },
                       ]}>
                       {item.label}
                     </Text>
@@ -767,35 +636,100 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
             </View>
           </View>
 
-          {/* Menu Items */}
-          <View style={styles.menuSection}>
-            {menuItems.map((item, idx) => (
+          {/* Account & Tools Group */}
+          <Text style={[styles.groupLabel, { color: colors.textMuted }]}>
+            ACCOUNT & TOOLS
+          </Text>
+          <View
+            style={[
+              styles.groupedCard,
+              {
+                backgroundColor: colors.bgCard,
+                borderColor: colors.border,
+              },
+            ]}>
+            {accountMenuItems.map((item, idx) => (
               <TouchableOpacity
-                key={idx}
+                key={item.label}
                 style={[
-                  styles.menuItem,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                    shadowColor: colors.cardShadow,
+                  styles.groupedRow,
+                  idx < accountMenuItems.length - 1 && {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: colors.border,
                   },
                 ]}
                 onPress={item.onPress}
                 activeOpacity={0.7}>
                 <View style={styles.menuLeft}>
-                  <Icon
-                    name={item.icon}
-                    size={ICON_SIZES.lg}
-                    color={colors.textSecondary}
-                  />
+                  <View
+                    style={[
+                      styles.menuIconWell,
+                      { backgroundColor: colors.bgInput },
+                    ]}>
+                    <Icon
+                      name={item.icon}
+                      size={18}
+                      color={colors.accent}
+                    />
+                  </View>
                   <Text
-                    style={[styles.menuLabel, {color: colors.textPrimary}]}>
+                    style={[styles.menuLabel, { color: colors.textPrimary }]}>
                     {item.label}
                   </Text>
                 </View>
                 <Icon
                   name="chevron-forward"
-                  size={ICON_SIZES.md}
+                  size={17}
+                  color={colors.textMuted}
+                />
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Legal & Support Group */}
+          <Text style={[styles.groupLabel, { color: colors.textMuted }]}>
+            LEGAL & SUPPORT
+          </Text>
+          <View
+            style={[
+              styles.groupedCard,
+              {
+                backgroundColor: colors.bgCard,
+                borderColor: colors.border,
+              },
+            ]}>
+            {supportMenuItems.map((item, idx) => (
+              <TouchableOpacity
+                key={item.label}
+                style={[
+                  styles.groupedRow,
+                  idx < supportMenuItems.length - 1 && {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: colors.border,
+                  },
+                ]}
+                onPress={item.onPress}
+                activeOpacity={0.7}>
+                <View style={styles.menuLeft}>
+                  <View
+                    style={[
+                      styles.menuIconWell,
+                      { backgroundColor: colors.bgInput },
+                    ]}>
+                    <Icon
+                      name={item.icon}
+                      size={18}
+                      color={colors.textSecondary}
+                    />
+                  </View>
+                  <Text
+                    style={[styles.menuLabel, { color: colors.textPrimary }]}>
+                    {item.label}
+                  </Text>
+                </View>
+                <Icon
+                  name="chevron-forward"
+                  size={17}
                   color={colors.textMuted}
                 />
               </TouchableOpacity>
@@ -808,33 +742,28 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
             style={[
               styles.signOutButton,
               {
-                backgroundColor: isDark
-                  ? 'rgba(239, 68, 68, 0.08)'
-                  : 'rgba(220, 38, 38, 0.06)',
-                borderColor: isDark
-                  ? 'rgba(239, 68, 68, 0.25)'
-                  : 'rgba(220, 38, 38, 0.2)',
+                backgroundColor: colors.errorSoft,
+                borderColor: colors.errorBorder,
               },
             ]}
             activeOpacity={0.8}>
             <Icon
               name="log-out-outline"
-              size={ICON_SIZES.lg}
+              size={ICON_SIZES.md}
               color={colors.error}
             />
-            <Text style={[styles.signOutText, {color: colors.error}]}>
+            <Text style={[styles.signOutText, { color: colors.error }]}>
               Sign Out
             </Text>
           </TouchableOpacity>
 
-          {/* App Version */}
-          <Text style={[styles.versionText, {color: colors.textMuted}]}>
+          <Text style={[styles.versionText, { color: colors.textMuted }]}>
             PrepRole v1.0.0
           </Text>
         </ScrollView>
       </LinearGradient>
 
-      {/* Custom Warm Sign Out Confirmation Modal */}
+      {/* Sign Out Confirmation Modal */}
       <Modal
         visible={showSignOutModal}
         transparent
@@ -844,9 +773,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
         <Animated.View
           style={[
             styles.modalBackdrop,
-            {
-              opacity: modalFadeAnim,
-            },
+            { backgroundColor: colors.overlay, opacity: modalFadeAnim },
           ]}>
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
@@ -859,7 +786,7 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
               {
                 backgroundColor: colors.bgCard,
                 borderColor: colors.border,
-                transform: [{scale: modalScaleAnim}],
+                transform: [{ scale: modalScaleAnim }],
                 ...SHADOWS.elevated,
               },
             ]}>
@@ -867,23 +794,18 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
               style={[
                 styles.modalIconCircle,
                 {
-                  backgroundColor: isDark
-                    ? 'rgba(239, 68, 68, 0.12)'
-                    : 'rgba(220, 38, 38, 0.08)',
-                  borderColor: isDark
-                    ? 'rgba(239, 68, 68, 0.25)'
-                    : 'rgba(220, 38, 38, 0.18)',
+                  backgroundColor: colors.errorSoft,
+                  borderColor: colors.errorBorder,
                 },
               ]}>
-              <Icon name="log-out-outline" size={26} color={colors.error} />
+              <Icon name="log-out-outline" size={24} color={colors.error} />
             </View>
 
-            <Text style={[styles.modalTitle, {color: colors.textPrimary}]}>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
               Sign Out
             </Text>
-            <Text style={[styles.modalMessage, {color: colors.textSecondary}]}>
-              Are you sure you want to sign out of PrepRole? You can sign back in
-              anytime to access your resume scans and history.
+            <Text style={[styles.modalMessage, { color: colors.textSecondary }]}>
+              Are you sure you want to sign out of PrepRole? Your resume scans and coaching progress stay saved.
             </Text>
 
             <View style={styles.modalActionRow}>
@@ -891,31 +813,26 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
                 style={[
                   styles.modalCancelBtn,
                   {
-                    backgroundColor: colors.bgCardLight,
+                    backgroundColor: colors.bgInput,
                     borderColor: colors.border,
                   },
                 ]}
                 onPress={handleCancelSignOut}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
                 disabled={isSigningOut}>
                 <Text
                   style={[
                     styles.modalCancelText,
-                    {color: colors.textPrimary},
+                    { color: colors.textPrimary },
                   ]}>
                   Cancel
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[
-                  styles.modalConfirmBtn,
-                  {
-                    backgroundColor: colors.error,
-                  },
-                ]}
+                style={[styles.modalConfirmBtn, { backgroundColor: colors.error }]}
                 onPress={handleConfirmSignOut}
-                activeOpacity={0.8}
+                activeOpacity={0.82}
                 disabled={isSigningOut}>
                 {isSigningOut ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
@@ -928,7 +845,6 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
         </Animated.View>
       </Modal>
 
-      {/* App Tour / Onboarding Modal */}
       <Modal
         visible={showTourModal}
         animationType="slide"
@@ -940,7 +856,6 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
         />
       </Modal>
 
-      {/* Paywall & Subscription Modal */}
       <PaywallModal
         visible={showPaywall}
         currentCredits={creditsRemaining}
@@ -950,7 +865,6 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
         onSuccess={refreshQuota}
       />
 
-      {/* Change / Reset Password Modal */}
       <ForgotPasswordModal
         visible={showResetModal}
         initialEmail={userEmail || ''}
@@ -964,7 +878,6 @@ const ProfileScreen = ({session}: ProfileScreenProps) => {
         }}
       />
 
-      {/* Legal Documents Modal (Privacy Policy & Terms of Service) */}
       {legalModalType && (
         <LegalDocumentModal
           visible={Boolean(legalModalType)}
@@ -984,159 +897,81 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingTop: SPACING.md,
-    paddingBottom: SPACING.xl,
-  },
-  header: {
-    paddingHorizontal: SPACING.lg,
-    paddingBottom: SPACING.md,
-    borderBottomWidth: 1,
-    zIndex: 10,
-  },
-  headerTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.xs,
-  },
-  headerBadgePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-  },
-  headerSparkleBg: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 6,
-  },
-  headerBadgeText: {
-    fontFamily: FONTS.extraBold,
-    fontSize: 10,
-    letterSpacing: 0.6,
-  },
-  quickLogoutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-  },
-  quickLogoutText: {
-    fontFamily: FONTS.bold,
-    fontSize: 11,
-  },
-  headerTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 24,
-    letterSpacing: -0.5,
-    marginTop: 4,
-    marginBottom: 3,
-  },
-  headerSubtitle: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-    lineHeight: 16,
-    marginBottom: SPACING.xs,
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md + 2,
   },
   profileCard: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.lg,
-    marginHorizontal: SPACING.lg,
-    borderRadius: RADIUS.xl,
+    padding: SPACING.md + 2,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    marginBottom: SPACING.lg,
-    elevation: 4,
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-  },
-  avatarWrapper: {
     marginBottom: SPACING.md,
   },
   avatarGradientRing: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    padding: 3,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    padding: 2,
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatar: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
   },
   avatarPlaceholder: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    backgroundColor: COLORS.bgCard,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatarInitial: {
     fontFamily: FONTS.bold,
-    fontSize: 36,
-    color: COLORS.textPrimary,
+    fontSize: 24,
+  },
+  identityTextCol: {
+    flex: 1,
+    marginLeft: SPACING.md,
+    alignItems: 'flex-start',
   },
   userName: {
     fontFamily: FONTS.bold,
-    fontSize: 22,
-    color: COLORS.textPrimary,
-    marginBottom: 4,
+    fontSize: 18,
+    marginBottom: 2,
   },
   userEmail: {
-    fontFamily: FONTS.medium,
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.sm,
+    fontFamily: FONTS.regular,
+    fontSize: 12.5,
+    marginBottom: 8,
   },
   memberBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
     borderRadius: RADIUS.full,
     borderWidth: 1,
   },
   memberText: {
     fontFamily: FONTS.bold,
-    fontSize: 12,
+    fontSize: 11,
   },
-  statsGrid: {
+  statsStripCard: {
     flexDirection: 'row',
-    paddingHorizontal: SPACING.lg,
-    gap: SPACING.sm,
-    marginBottom: SPACING.lg,
-  },
-  statCard: {
-    flex: 1,
     borderRadius: RADIUS.lg,
-    paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.xs,
-    alignItems: 'center',
     borderWidth: 1,
-    elevation: 3,
-    shadowOffset: {width: 0, height: 3},
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
+    paddingVertical: SPACING.md,
+    marginBottom: SPACING.md,
   },
-  statIconBg: {
-    width: 40,
-    height: 40,
-    borderRadius: RADIUS.md,
-    justifyContent: 'center',
+  statCol: {
+    flex: 1,
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.xs,
   },
   statValueRow: {
     flexDirection: 'row',
@@ -1147,9 +982,10 @@ const styles = StyleSheet.create({
   statValue: {
     fontFamily: FONTS.bold,
     fontSize: 18,
+    fontVariant: ['tabular-nums'],
   },
   statUnit: {
-    fontFamily: FONTS.semiBold,
+    fontFamily: FONTS.medium,
     fontSize: 11,
     marginLeft: 1,
   },
@@ -1158,41 +994,110 @@ const styles = StyleSheet.create({
     fontSize: 11,
     textAlign: 'center',
   },
-  appearanceCard: {
-    marginHorizontal: SPACING.lg,
-    marginBottom: SPACING.lg,
+  planSectionCard: {
     borderRadius: RADIUS.lg,
-    padding: SPACING.md,
+    padding: SPACING.md + 2,
     borderWidth: 1,
-    elevation: 3,
-    shadowOffset: {width: 0, height: 3},
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
+    marginBottom: SPACING.lg,
   },
-  appearanceHeader: {
+  planSectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SPACING.xs + 2,
+  },
+  planTitleWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    flex: 1,
+    marginRight: SPACING.sm,
+  },
+  planCrownIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  planTitleCopy: {
+    marginLeft: SPACING.sm + 2,
+    flex: 1,
+  },
+  planCardTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 15.5,
+  },
+  planCardSubtitle: {
+    fontFamily: FONTS.medium,
+    fontSize: 11.5,
+    marginTop: 1,
+  },
+  tierPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  tierPillText: {
+    fontFamily: FONTS.bold,
+    fontSize: 9.5,
+    letterSpacing: 0.5,
+  },
+  planBenefitsText: {
+    fontFamily: FONTS.regular,
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginTop: 4,
     marginBottom: SPACING.md,
   },
-  appearanceHeaderLeft: {
+  upgradeCtaButton: {
+    borderRadius: RADIUS.lg,
+    overflow: 'hidden',
+  },
+  upgradeCtaGradient: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.xs + 2,
+    justifyContent: 'center',
+    gap: 7,
+    height: 46,
+    paddingHorizontal: SPACING.md,
   },
-  appearanceTitle: {
+  upgradeCtaText: {
+    color: '#FFFFFF',
     fontFamily: FONTS.bold,
-    fontSize: 15,
+    fontSize: 13.5,
   },
-  appearanceSubtitle: {
-    fontFamily: FONTS.medium,
-    fontSize: 12,
+  manageSubButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 44,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+  },
+  manageSubButtonText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 13,
+  },
+  groupLabel: {
+    fontFamily: FONTS.bold,
+    fontSize: 11,
+    letterSpacing: 0.9,
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  appearanceCard: {
+    marginBottom: SPACING.lg,
+    borderRadius: RADIUS.lg,
+    padding: 5,
+    borderWidth: 1,
   },
   themeToggleContainer: {
     flexDirection: 'row',
     borderRadius: RADIUS.md,
-    padding: 4,
-    borderWidth: 1,
+    padding: 3,
     gap: 4,
   },
   themeOption: {
@@ -1202,71 +1107,65 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 8,
-    borderRadius: RADIUS.sm,
-  },
-  themeOptionActive: {
-    elevation: 4,
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
+    borderRadius: RADIUS.sm + 2,
   },
   themeOptionText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12,
+    fontSize: 12.5,
   },
-  menuSection: {
-    paddingHorizontal: SPACING.lg,
+  groupedCard: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
     marginBottom: SPACING.lg,
+    overflow: 'hidden',
   },
-  menuItem: {
+  groupedRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    marginBottom: SPACING.sm,
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
+    paddingVertical: SPACING.md - 2,
+    paddingHorizontal: SPACING.md,
   },
   menuLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
     marginRight: SPACING.sm,
-    gap: SPACING.md,
+    gap: SPACING.sm + 4,
+  },
+  menuIconWell: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   menuLabel: {
     fontFamily: FONTS.semiBold,
-    fontSize: 15,
+    fontSize: 14.5,
     flexShrink: 1,
   },
   signOutButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: SPACING.sm,
-    marginHorizontal: SPACING.lg,
-    paddingVertical: 14,
+    gap: 8,
+    height: 50,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md + 2,
   },
   signOutText: {
     fontFamily: FONTS.bold,
-    fontSize: 15,
+    fontSize: 14.5,
   },
   versionText: {
-    fontFamily: FONTS.regular,
+    fontFamily: FONTS.medium,
     fontSize: 12,
     textAlign: 'center',
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.sm,
   },
   modalBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.68)',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 9999,
@@ -1283,9 +1182,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalIconCircle: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
@@ -1300,8 +1199,8 @@ const styles = StyleSheet.create({
   },
   modalMessage: {
     fontFamily: FONTS.regular,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 13.5,
+    lineHeight: 19.5,
     textAlign: 'center',
     marginBottom: SPACING.lg,
   },
@@ -1309,11 +1208,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     width: '100%',
-    gap: SPACING.sm,
+    gap: SPACING.sm + 2,
   },
   modalCancelBtn: {
     flex: 1,
-    paddingVertical: 13,
+    height: 46,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
@@ -1325,7 +1224,7 @@ const styles = StyleSheet.create({
   },
   modalConfirmBtn: {
     flex: 1,
-    paddingVertical: 13,
+    height: 46,
     borderRadius: RADIUS.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1334,82 +1233,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bold,
     fontSize: 14,
     color: '#FFFFFF',
-  },
-  planSectionCard: {
-    marginHorizontal: SPACING.lg,
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    borderWidth: 1,
-    marginBottom: SPACING.lg,
-  },
-  planSectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.xs,
-  },
-  planCrownIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  planCardTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 15,
-  },
-  planCardSubtitle: {
-    fontFamily: FONTS.medium,
-    fontSize: 11,
-    marginTop: 1,
-  },
-  freeTierBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-  },
-  freeTierBadgeText: {
-    fontFamily: FONTS.bold,
-    fontSize: 9.5,
-    letterSpacing: 0.5,
-  },
-  planBenefitsText: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: SPACING.xs,
-    marginBottom: SPACING.md,
-  },
-  upgradeCtaButton: {
-    borderRadius: RADIUS.md,
-    overflow: 'hidden',
-  },
-  upgradeCtaGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: SPACING.md,
-  },
-  upgradeCtaText: {
-    color: '#FFFFFF',
-    fontFamily: FONTS.bold,
-    fontSize: 13,
-  },
-  manageSubButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9,
-    paddingHorizontal: SPACING.md,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-  },
-  manageSubButtonText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12.5,
   },
 });
 

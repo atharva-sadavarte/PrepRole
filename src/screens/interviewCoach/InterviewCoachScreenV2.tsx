@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useRef} from 'react';
+import React, {useState, useEffect, useRef, useCallback} from 'react';
 import {
   View,
   Text,
@@ -12,11 +12,13 @@ import {
   Alert,
   Modal,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
+import ScreenHeader from '../../components/ScreenHeader';
 import Icon from '../../components/Icon';
 import type {Session} from '@supabase/supabase-js';
 import {
@@ -50,11 +52,9 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
   const {colors, isDark} = useTheme();
   const userId = session?.user?.id || 'guest_user';
 
-  // Language state
   const [selectedLanguage, setSelectedLanguage] = useState('en-US');
   const [showLanguageModal, setShowLanguageModal] = useState(false);
 
-  // Socratic chat state
   const [inputText, setInputText] = useState('');
   const [chatMessages, setChatMessages] = useState<SocraticMessage[]>([
     {
@@ -73,33 +73,21 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
   } | null>(null);
   const [isGeneratingJourney, setIsGeneratingJourney] = useState(false);
 
-  // Recent journeys state
   const [journeys, setJourneys] = useState<InterviewJourney[]>([]);
-  const [activeTab, setActiveTab] = useState<'ongoing' | 'completed'>('ongoing');
+  const [activeTab, setActiveTab] = useState<'ongoing' | 'completed'>(
+    'ongoing',
+  );
   const [loadingJourneys, setLoadingJourneys] = useState(true);
 
-  // Scroll ref
   const chatScrollRef = useRef<any>(null);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
-  // On Mount: Auto-resume check & load history
-  useEffect(() => {
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 350,
-      useNativeDriver: true,
-    }).start();
-
-    loadJourneysAndCheckResume();
-  }, []);
-
-  const loadJourneysAndCheckResume = async () => {
+  const loadJourneysAndCheckResume = useCallback(async () => {
     setLoadingJourneys(true);
     const list = await getUserJourneys(userId);
     setJourneys(list);
     setLoadingJourneys(false);
 
-    // Auto-resume check (Rule IC-2, IC-3)
     const shouldResume = route?.params?.resumeOngoingFromMenu ?? true;
     if (shouldResume) {
       const latest = await getLatestInProgressJourney(userId);
@@ -110,10 +98,19 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
         });
       }
     }
-  };
+  }, [userId, route?.params?.resumeOngoingFromMenu, navigation]);
+
+  useEffect(() => {
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 350,
+      useNativeDriver: true,
+    }).start();
+
+    loadJourneysAndCheckResume();
+  }, [fadeAnim, loadJourneysAndCheckResume]);
 
   const handleLanguageChange = (code: string) => {
-    // IC-12: Changing language resets chat if no user input
     if (chatMessages.length <= 1) {
       setSelectedLanguage(code);
     } else {
@@ -145,7 +142,6 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
     setShowLanguageModal(false);
   };
 
-  // Submit chat message to Socratic AI
   const handleSendMessage = async () => {
     const text = inputText.trim();
     if (!text || isAiTyping) return;
@@ -183,8 +179,10 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
       setChatMessages(prev => [...prev, aiMsg]);
 
       if (result.end && result.final_title) {
-        // Check if journey already exists (Rule IC-8)
-        const existing = await findExistingJourneyForRole(userId, result.final_title);
+        const existing = await findExistingJourneyForRole(
+          userId,
+          result.final_title,
+        );
         setConfirmedRole({
           finalTitle: result.final_title,
           jobDescription:
@@ -203,7 +201,6 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
     }
   };
 
-  // Start new 10-round journey
   const handleStartJourney = async () => {
     if (!confirmedRole) return;
     setIsGeneratingJourney(true);
@@ -237,7 +234,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
         jobRole: newJourney.jobRole,
         isFirstTimeJobRole: true,
       });
-    } catch (err) {
+    } catch {
       setIsGeneratingJourney(false);
       Alert.alert(
         'Generation Failed',
@@ -246,7 +243,6 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
     }
   };
 
-  // Resume journey
   const handleResumeJourney = (journey: InterviewJourney) => {
     navigation.navigate('InterviewSession', {
       journeyId: journey.id,
@@ -254,7 +250,6 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
     });
   };
 
-  // Delete journey with confirmation
   const handleDeleteJourney = (journeyId: string) => {
     Alert.alert(
       'Delete Journey',
@@ -275,415 +270,510 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
 
   const ongoingJourneys = journeys.filter(j => j.status === 'inProgress');
   const completedJourneys = journeys.filter(j => j.status === 'completed');
-  const displayedJourneys = activeTab === 'ongoing' ? ongoingJourneys : completedJourneys;
+  const displayedJourneys =
+    activeTab === 'ongoing' ? ongoingJourneys : completedJourneys;
 
-  const currentLangLabel =
-    AVAILABLE_LANGUAGES.find(l => l.code === selectedLanguage)?.label || 'English (US)';
+  const languagePill = (
+    <TouchableOpacity
+      onPress={() => setShowLanguageModal(true)}
+      style={[
+        styles.langPill,
+        {backgroundColor: colors.bgCard, borderColor: colors.border},
+      ]}
+      activeOpacity={0.75}>
+      <Icon name="globe-outline" size={14} color={colors.primaryStart} />
+      <Text style={[styles.langPillText, {color: colors.textPrimary}]}>
+        {selectedLanguage.split('-')[0].toUpperCase()}
+      </Text>
+      <Icon name="chevron-down" size={12} color={colors.textMuted} />
+    </TouchableOpacity>
+  );
 
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            paddingTop: Math.max(insets.top, 16) + SPACING.xs,
-            backgroundColor: colors.bgDark,
-            borderBottomColor: colors.border,
-          },
-        ]}>
-        <TouchableOpacity
-          onPress={() => {
+      <LinearGradient
+        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
+        style={styles.gradient}>
+        <ScreenHeader
+          title="Interview Coach"
+          subtitle="10-Round Progressive AI Journey"
+          onBack={() => {
             setAutoResumeSuppressed(true);
             navigation.goBack();
           }}
-          style={[styles.backBtn, {backgroundColor: colors.bgCard, borderColor: colors.border}]}
-          activeOpacity={0.7}>
-          <Icon name="arrow-back" size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
+          rightSlot={languagePill}
+        />
 
-        <View style={styles.headerTitleWrap}>
-          <Text style={[styles.headerTitle, {color: colors.textPrimary}]}>
-            Interview Coach
-          </Text>
-          <Text style={[styles.headerSubtitle, {color: colors.textSecondary}]}>
-            10-Round Progressive AI Mock Journey
-          </Text>
-        </View>
-
-        {/* Language selector pill */}
-        <TouchableOpacity
-          onPress={() => setShowLanguageModal(true)}
-          style={[
-            styles.langPill,
-            {backgroundColor: colors.bgCard, borderColor: colors.border},
-          ]}
-          activeOpacity={0.75}>
-          <Icon name="globe-outline" size={14} color={colors.primaryStart} />
-          <Text style={[styles.langPillText, {color: colors.textPrimary}]}>
-            {selectedLanguage.split('-')[0].toUpperCase()}
-          </Text>
-          <Icon name="chevron-down" size={12} color={colors.textMuted} />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView
-        style={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {paddingBottom: Math.max(insets.bottom, 20) + 40},
-        ]}
-        showsVerticalScrollIndicator={false}>
-        <Animated.View style={{opacity: fadeAnim}}>
-          {/* Hero Banner */}
-          <LinearGradient
-            colors={['#1E2E24', '#15201A', '#0F1612']}
-            style={[styles.heroBanner, {borderColor: colors.border}]}>
-            <View style={styles.bannerBadge}>
-              <Icon name="sparkles" size={14} color="#6EE7B7" />
-              <Text style={styles.bannerBadgeText}>10 Progressive Rounds (R1 to R10)</Text>
-            </View>
-            <Text style={[styles.bannerTitle, {color: '#FFFFFF'}]}>
-              Simulate Real High-Stakes Tech Interviews
-            </Text>
-            <Text style={[styles.bannerDesc, {color: 'rgba(255, 255, 255, 0.78)'}]}>
-              Target any role. Progress from warm-ups to real executive interview trials with multi-attribute scoring and tailored model answers.
-            </Text>
-          </LinearGradient>
-
-          {/* Socratic Role Finder Card */}
-          <View
-            style={[
-              styles.card,
-              {backgroundColor: colors.bgCard, borderColor: colors.border},
-            ]}>
-            <View style={styles.cardHeader}>
-              <View style={[styles.iconCircle, {backgroundColor: colors.accentSoft}]}>
-                <Icon name="chatbubble-ellipses" size={18} color={colors.primaryStart} />
-              </View>
-              <View style={{flex: 1, marginLeft: SPACING.sm}}>
-                <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
-                  Target Role Finder
-                </Text>
-                <Text style={[styles.cardSubtitle, {color: colors.textSecondary}]}>
-                  Discuss your ideal position with AI to personalize questions
-                </Text>
-              </View>
-            </View>
-
-            {/* Chat conversation area */}
-            <View
-              style={[
-                styles.chatArea,
-                {backgroundColor: isDark ? '#141416' : '#F8FAFC', borderColor: colors.border},
-              ]}>
-              <ScrollView
-                ref={chatScrollRef}
-                style={styles.chatScroll}
-                contentContainerStyle={styles.chatScrollContent}
-                nestedScrollEnabled
-                showsVerticalScrollIndicator={false}>
-                {chatMessages.map(msg => (
-                  <View
-                    key={msg.id}
-                    style={[
-                      styles.chatBubble,
-                      msg.role === 'user'
-                        ? [styles.userBubble, {backgroundColor: colors.primaryStart}]
-                        : [
-                            styles.aiBubble,
-                            {
-                              backgroundColor: colors.bgCard,
-                              borderColor: colors.border,
-                            },
-                          ],
-                    ]}>
-                    <Text
-                      style={[
-                        styles.chatBubbleText,
-                        {
-                          color:
-                            msg.role === 'user' ? '#FFFFFF' : colors.textPrimary,
-                        },
-                      ]}>
-                      {msg.content}
-                    </Text>
-                  </View>
-                ))}
-
-                {isAiTyping && (
-                  <View
-                    style={[
-                      styles.aiBubble,
-                      {
-                        backgroundColor: colors.bgCard,
-                        borderColor: colors.border,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 6,
-                      },
-                    ]}>
-                    <ActivityIndicator size="small" color={colors.primaryStart} />
-                    <Text style={{color: colors.textSecondary, fontSize: 13}}>
-                      AI Coach is analyzing...
-                    </Text>
-                  </View>
-                )}
-              </ScrollView>
-
-              {/* Chat Input Bar */}
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            style={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+            contentContainerStyle={[
+              styles.scrollContent,
+              {paddingBottom: Math.max(insets.bottom, 20) + 32},
+            ]}
+            showsVerticalScrollIndicator={false}>
+            <Animated.View style={{opacity: fadeAnim}}>
+              {/* Minimalist Overview Tip Strip */}
               <View
                 style={[
-                  styles.chatInputBar,
+                  styles.tipBanner,
+                  {
+                    backgroundColor: colors.accentTint,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <Icon
+                  name="sparkles-outline"
+                  size={17}
+                  color={colors.primaryStart}
+                />
+                <Text
+                  style={[styles.tipBannerText, {color: colors.textPrimary}]}>
+                  10 progressive rounds tailored to your target role, with voice grading and model answers.
+                </Text>
+              </View>
+
+              {/* Socratic Role Finder Card */}
+              <View
+                style={[
+                  styles.card,
                   {
                     backgroundColor: colors.bgCard,
-                    borderTopColor: colors.border,
+                    borderColor: colors.border,
                   },
                 ]}>
-                <TextInput
-                  style={[styles.chatInput, {color: colors.textPrimary}]}
-                  placeholder="e.g. Senior Frontend Engineer, DevOps..."
-                  placeholderTextColor={colors.textMuted}
-                  value={inputText}
-                  onChangeText={setInputText}
-                  onSubmitEditing={handleSendMessage}
-                  returnKeyType="send"
-                />
-                <TouchableOpacity
-                  onPress={handleSendMessage}
-                  disabled={!inputText.trim() || isAiTyping}
-                  style={[
-                    styles.sendBtn,
-                    {
-                      backgroundColor:
-                        inputText.trim() && !isAiTyping
-                          ? colors.primaryStart
-                          : colors.border,
-                    },
-                  ]}
-                  activeOpacity={0.8}>
-                  <Icon name="arrow-up" size={18} color="#FFFFFF" />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Confirmed Role Action Card */}
-            {confirmedRole && (
-              <View
-                style={[
-                  styles.confirmedBox,
-                  {
-                    backgroundColor: isDark ? '#1C2920' : '#ECFDF5',
-                    borderColor: '#10B981',
-                  },
-                ]}>
-                <View style={styles.confirmedHeader}>
-                  <Icon name="checkmark-circle" size={22} color="#10B981" />
-                  <View style={{flex: 1, marginLeft: SPACING.xs}}>
-                    <Text style={[styles.confirmedTitle, {color: colors.textPrimary}]}>
-                      {confirmedRole.finalTitle}
+                <View style={styles.cardHeader}>
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      {backgroundColor: colors.accentTint},
+                    ]}>
+                    <Icon
+                      name="chatbubble-ellipses-outline"
+                      size={18}
+                      color={colors.primaryStart}
+                    />
+                  </View>
+                  <View style={styles.cardTitleCol}>
+                    <Text
+                      style={[styles.cardTitle, {color: colors.textPrimary}]}>
+                      Target Role Finder
                     </Text>
-                    <Text style={[styles.confirmedDesc, {color: colors.textSecondary}]}>
-                      {confirmedRole.jobDescription}
+                    <Text
+                      style={[
+                        styles.cardSubtitle,
+                        {color: colors.textSecondary},
+                      ]}>
+                      Tell the AI Coach what role you are targeting
                     </Text>
                   </View>
                 </View>
 
-                {confirmedRole.existingJourneyId ? (
-                  <View style={styles.confirmedBtnRow}>
+                <View
+                  style={[
+                    styles.chatArea,
+                    {
+                      backgroundColor: colors.bgInput,
+                      borderColor: colors.border,
+                    },
+                  ]}>
+                  <ScrollView
+                    ref={chatScrollRef}
+                    style={styles.chatScroll}
+                    contentContainerStyle={styles.chatScrollContent}
+                    nestedScrollEnabled
+                    showsVerticalScrollIndicator={false}>
+                    {chatMessages.map(msg => (
+                      <View
+                        key={msg.id}
+                        style={[
+                          styles.chatBubble,
+                          msg.role === 'user'
+                            ? [
+                                styles.userBubble,
+                                {backgroundColor: colors.primaryStart},
+                              ]
+                            : [
+                                styles.aiBubble,
+                                {
+                                  backgroundColor: colors.bgCard,
+                                  borderColor: colors.border,
+                                },
+                              ],
+                        ]}>
+                        <Text
+                          style={[
+                            styles.chatBubbleText,
+                            {
+                              color:
+                                msg.role === 'user'
+                                  ? '#FFFFFF'
+                                  : colors.textPrimary,
+                            },
+                          ]}>
+                          {msg.content}
+                        </Text>
+                      </View>
+                    ))}
+
+                    {isAiTyping && (
+                      <View
+                        style={[
+                          styles.aiBubble,
+                          styles.typingBubble,
+                          {
+                            backgroundColor: colors.bgCard,
+                            borderColor: colors.border,
+                          },
+                        ]}>
+                        <ActivityIndicator
+                          size="small"
+                          color={colors.primaryStart}
+                        />
+                        <Text
+                          style={[
+                            styles.typingText,
+                            {color: colors.textSecondary},
+                          ]}>
+                          AI Coach is thinking...
+                        </Text>
+                      </View>
+                    )}
+                  </ScrollView>
+
+                  <View
+                    style={[
+                      styles.chatInputBar,
+                      {
+                        backgroundColor: colors.bgCard,
+                        borderTopColor: colors.border,
+                      },
+                    ]}>
+                    <TextInput
+                      style={[styles.chatInput, {color: colors.textPrimary}]}
+                      placeholder="e.g. Senior Frontend Engineer..."
+                      placeholderTextColor={colors.textMuted}
+                      value={inputText}
+                      onChangeText={setInputText}
+                      onSubmitEditing={handleSendMessage}
+                      returnKeyType="send"
+                    />
                     <TouchableOpacity
-                      style={[styles.primaryActionBtn, {backgroundColor: colors.primaryStart}]}
-                      onPress={() => {
-                        const existing = journeys.find(
-                          j => j.id === confirmedRole.existingJourneyId,
-                        );
-                        if (existing) handleResumeJourney(existing);
-                      }}
-                      activeOpacity={0.85}>
-                      <Icon name="play" size={16} color="#FFFFFF" />
-                      <Text style={styles.primaryActionBtnText}>Resume Journey</Text>
+                      onPress={handleSendMessage}
+                      disabled={!inputText.trim() || isAiTyping}
+                      style={[
+                        styles.sendBtn,
+                        {
+                          backgroundColor:
+                            inputText.trim() && !isAiTyping
+                              ? colors.primaryStart
+                              : colors.border,
+                        },
+                      ]}
+                      activeOpacity={0.8}>
+                      <Icon name="arrow-up" size={17} color="#FFFFFF" />
                     </TouchableOpacity>
                   </View>
-                ) : (
-                  <View style={styles.confirmedBtnRow}>
-                    <TouchableOpacity
-                      style={[styles.primaryActionBtn, {backgroundColor: colors.primaryStart}]}
-                      onPress={handleStartJourney}
-                      disabled={isGeneratingJourney}
-                      activeOpacity={0.85}>
-                      {isGeneratingJourney ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
-                      ) : (
-                        <>
-                          <Icon name="sparkles" size={16} color="#FFFFFF" />
+                </View>
+
+                {confirmedRole && (
+                  <View
+                    style={[
+                      styles.confirmedBox,
+                      {
+                        backgroundColor: colors.successSoft,
+                        borderColor: colors.successBorder,
+                      },
+                    ]}>
+                    <View style={styles.confirmedHeader}>
+                      <Icon
+                        name="checkmark-circle"
+                        size={20}
+                        color={colors.success}
+                      />
+                      <View style={styles.confirmedCopy}>
+                        <Text
+                          style={[
+                            styles.confirmedTitle,
+                            {color: colors.textPrimary},
+                          ]}>
+                          {confirmedRole.finalTitle}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.confirmedDesc,
+                            {color: colors.textSecondary},
+                          ]}>
+                          {confirmedRole.jobDescription}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {confirmedRole.existingJourneyId ? (
+                      <View style={styles.confirmedBtnRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.primaryActionBtn,
+                            {backgroundColor: colors.primaryStart},
+                          ]}
+                          onPress={() => {
+                            const existing = journeys.find(
+                              j => j.id === confirmedRole.existingJourneyId,
+                            );
+                            if (existing) handleResumeJourney(existing);
+                          }}
+                          activeOpacity={0.85}>
+                          <Icon name="play" size={16} color="#FFFFFF" />
                           <Text style={styles.primaryActionBtnText}>
-                            Generate & Start Journey
+                            Resume Journey
                           </Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.secondaryActionBtn, {borderColor: colors.border}]}
-                      onPress={() => setConfirmedRole(null)}
-                      activeOpacity={0.7}>
-                      <Text style={[styles.secondaryActionBtnText, {color: colors.textSecondary}]}>
-                        Enter Another Role
-                      </Text>
-                    </TouchableOpacity>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <View style={styles.confirmedBtnRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.primaryActionBtn,
+                            {backgroundColor: colors.primaryStart},
+                          ]}
+                          onPress={handleStartJourney}
+                          disabled={isGeneratingJourney}
+                          activeOpacity={0.85}>
+                          {isGeneratingJourney ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <>
+                              <Icon name="sparkles" size={16} color="#FFFFFF" />
+                              <Text style={styles.primaryActionBtnText}>
+                                Generate & Start
+                              </Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[
+                            styles.secondaryActionBtn,
+                            {
+                              backgroundColor: colors.bgCard,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                          onPress={() => setConfirmedRole(null)}
+                          activeOpacity={0.75}>
+                          <Text
+                            style={[
+                              styles.secondaryActionBtnText,
+                              {color: colors.textSecondary},
+                            ]}>
+                            Change
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
                   </View>
                 )}
               </View>
-            )}
-          </View>
 
-          {/* Recent Journeys Section */}
-          <View style={styles.recentSection}>
-            <View style={styles.recentHeader}>
-              <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                Recent Journeys
-              </Text>
-              <View style={[styles.tabBar, {backgroundColor: colors.bgCard, borderColor: colors.border}]}>
-                <TouchableOpacity
-                  style={[
-                    styles.tabItem,
-                    activeTab === 'ongoing' && {backgroundColor: colors.accentSoft},
-                  ]}
-                  onPress={() => setActiveTab('ongoing')}>
-                  <Text
-                    style={[
-                      styles.tabItemText,
-                      {
-                        color:
-                          activeTab === 'ongoing'
-                            ? colors.primaryStart
-                            : colors.textSecondary,
-                      },
-                    ]}>
-                    Ongoing ({ongoingJourneys.length})
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.tabItem,
-                    activeTab === 'completed' && {backgroundColor: colors.accentSoft},
-                  ]}
-                  onPress={() => setActiveTab('completed')}>
-                  <Text
-                    style={[
-                      styles.tabItemText,
-                      {
-                        color:
-                          activeTab === 'completed'
-                            ? colors.primaryStart
-                            : colors.textSecondary,
-                      },
-                    ]}>
-                    Completed ({completedJourneys.length})
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {loadingJourneys ? (
-              <ActivityIndicator
-                size="small"
-                color={colors.primaryStart}
-                style={{marginTop: 20}}
-              />
-            ) : displayedJourneys.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyStateCard,
-                  {backgroundColor: colors.bgCard, borderColor: colors.border},
-                ]}>
-                <Icon name="briefcase-outline" size={32} color={colors.textMuted} />
-                <Text style={[styles.emptyTitle, {color: colors.textPrimary}]}>
-                  No {activeTab} journeys found
+              {/* Recent Journeys Section */}
+              <View style={styles.recentSection}>
+                <Text
+                  style={[styles.sectionTitle, {color: colors.textPrimary}]}>
+                  Your Journeys
                 </Text>
-                <Text style={[styles.emptySubtitle, {color: colors.textSecondary}]}>
-                  {activeTab === 'ongoing'
-                    ? 'Start by entering a target role above to begin round 1.'
-                    : 'Complete all 10 rounds with a passing score to graduate a journey.'}
-                </Text>
-              </View>
-            ) : (
-              displayedJourneys.map(j => {
-                const passedCount = j.rounds.filter(
-                  r => r.status === 'completed' || r.status === 'skipped',
-                ).length;
-                const progressPct = Math.round((passedCount / 10) * 100);
-
-                return (
-                  <View
-                    key={j.id}
-                    style={[
-                      styles.journeyCard,
-                      {backgroundColor: colors.bgCard, borderColor: colors.border},
-                    ]}>
-                    <View style={styles.journeyCardTop}>
-                      <View style={{flex: 1}}>
-                        <Text style={[styles.journeyRole, {color: colors.textPrimary}]}>
-                          {j.jobRole}
-                        </Text>
-                        <Text style={[styles.journeyMeta, {color: colors.textSecondary}]}>
-                          Round {j.currentRoundNumber}/10 •{' '}
-                          {j.rounds[j.currentRoundNumber - 1]?.levelLabel || 'Warm-up'}
-                        </Text>
-                      </View>
+                <View
+                  style={[
+                    styles.tabBar,
+                    {borderBottomColor: colors.border},
+                  ]}>
+                  {(
+                    [
+                      {
+                        key: 'ongoing',
+                        label: `Ongoing (${ongoingJourneys.length})`,
+                      },
+                      {
+                        key: 'completed',
+                        label: `Completed (${completedJourneys.length})`,
+                      },
+                    ] as const
+                  ).map(tab => {
+                    const active = activeTab === tab.key;
+                    return (
                       <TouchableOpacity
-                        onPress={() => handleDeleteJourney(j.id)}
-                        hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
-                        <Icon name="trash-outline" size={18} color="#EF4444" />
+                        key={tab.key}
+                        style={[
+                          styles.tabItem,
+                          active && {borderBottomColor: colors.primaryStart},
+                        ]}
+                        onPress={() => setActiveTab(tab.key)}>
+                        <Text
+                          style={[
+                            styles.tabItemText,
+                            {
+                              color: active
+                                ? colors.textPrimary
+                                : colors.textSecondary,
+                              fontFamily: active ? FONTS.bold : FONTS.medium,
+                            },
+                          ]}>
+                          {tab.label}
+                        </Text>
                       </TouchableOpacity>
-                    </View>
+                    );
+                  })}
+                </View>
 
-                    {/* Progress bar */}
+                {loadingJourneys ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={colors.primaryStart}
+                    style={styles.listLoader}
+                  />
+                ) : displayedJourneys.length === 0 ? (
+                  <View
+                    style={[
+                      styles.emptyStateCard,
+                      {
+                        backgroundColor: colors.bgCard,
+                        borderColor: colors.border,
+                      },
+                    ]}>
                     <View
                       style={[
-                        styles.progressBarBg,
-                        {backgroundColor: isDark ? '#27272A' : '#E2E8F0'},
+                        styles.emptyIconCircle,
+                        {backgroundColor: colors.accentTint},
                       ]}>
-                      <View
-                        style={[
-                          styles.progressBarFill,
-                          {
-                            width: `${progressPct}%`,
-                            backgroundColor: colors.primaryStart,
-                          },
-                        ]}
+                      <Icon
+                        name="briefcase-outline"
+                        size={26}
+                        color={colors.accent}
                       />
                     </View>
-
-                    <View style={styles.journeyCardBottom}>
-                      <Text style={[styles.progressText, {color: colors.textMuted}]}>
-                        {passedCount} of 10 rounds completed ({progressPct}%)
-                      </Text>
-                      <TouchableOpacity
-                        style={[styles.resumeBtn, {backgroundColor: colors.primaryStart}]}
-                        onPress={() => handleResumeJourney(j)}
-                        activeOpacity={0.8}>
-                        <Text style={styles.resumeBtnText}>
-                          {j.status === 'completed' ? 'Review' : 'Resume'}
-                        </Text>
-                        <Icon name="arrow-forward" size={14} color="#FFFFFF" />
-                      </TouchableOpacity>
-                    </View>
+                    <Text
+                      style={[styles.emptyTitle, {color: colors.textPrimary}]}>
+                      No {activeTab} journeys
+                    </Text>
+                    <Text
+                      style={[
+                        styles.emptySubtitle,
+                        {color: colors.textSecondary},
+                      ]}>
+                      {activeTab === 'ongoing'
+                        ? 'Enter a target role in the Coach chat above to generate your 10-round plan.'
+                        : 'Pass all 10 progressive rounds to graduate a journey.'}
+                    </Text>
                   </View>
-                );
-              })
-            )}
-          </View>
-        </Animated.View>
-      </ScrollView>
+                ) : (
+                  displayedJourneys.map(j => {
+                    const passedCount = j.rounds.filter(
+                      r => r.status === 'completed' || r.status === 'skipped',
+                    ).length;
+                    const progressPct = Math.round((passedCount / 10) * 100);
+
+                    return (
+                      <View
+                        key={j.id}
+                        style={[
+                          styles.journeyCard,
+                          {
+                            backgroundColor: colors.bgCard,
+                            borderColor: colors.border,
+                          },
+                        ]}>
+                        <View style={styles.journeyCardTop}>
+                          <View style={styles.journeyTitleCol}>
+                            <Text
+                              style={[
+                                styles.journeyRole,
+                                {color: colors.textPrimary},
+                              ]}>
+                              {j.jobRole}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.journeyMeta,
+                                {color: colors.textSecondary},
+                              ]}>
+                              Round {j.currentRoundNumber}/10 •{' '}
+                              {j.rounds[j.currentRoundNumber - 1]?.levelLabel ||
+                                'Warm-up'}
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            onPress={() => handleDeleteJourney(j.id)}
+                            style={[
+                              styles.deleteIconBtn,
+                              {backgroundColor: colors.errorSoft},
+                            ]}
+                            hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+                            <Icon
+                              name="trash-outline"
+                              size={16}
+                              color={colors.error}
+                            />
+                          </TouchableOpacity>
+                        </View>
+
+                        <View
+                          style={[
+                            styles.progressBarBg,
+                            {backgroundColor: colors.bgInput},
+                          ]}>
+                          <View
+                            style={[
+                              styles.progressBarFill,
+                              {
+                                width: `${progressPct}%`,
+                                backgroundColor: colors.primaryStart,
+                              },
+                            ]}
+                          />
+                        </View>
+
+                        <View style={styles.journeyCardBottom}>
+                          <Text
+                            style={[
+                              styles.progressText,
+                              {color: colors.textMuted},
+                            ]}>
+                            {passedCount}/10 rounds ({progressPct}%)
+                          </Text>
+                          <TouchableOpacity
+                            style={[
+                              styles.resumeBtn,
+                              {backgroundColor: colors.primaryStart},
+                            ]}
+                            onPress={() => handleResumeJourney(j)}
+                            activeOpacity={0.82}>
+                            <Text style={styles.resumeBtnText}>
+                              {j.status === 'completed' ? 'Review' : 'Resume'}
+                            </Text>
+                            <Icon
+                              name="arrow-forward"
+                              size={14}
+                              color="#FFFFFF"
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
+              </View>
+            </Animated.View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </LinearGradient>
 
       {/* Language Picker Modal */}
       <Modal visible={showLanguageModal} transparent animationType="fade">
         <TouchableOpacity
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}
           activeOpacity={1}
           onPress={() => setShowLanguageModal(false)}>
           <View
@@ -695,39 +785,44 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
               Select Language
             </Text>
             <Text style={[styles.modalSub, {color: colors.textSecondary}]}>
-              Questions, speech audio, and feedback will be generated in this language.
+              Questions, spoken audio, and AI feedback will use this language.
             </Text>
-            {AVAILABLE_LANGUAGES.map(lang => (
-              <TouchableOpacity
-                key={lang.code}
-                style={[
-                  styles.langItem,
-                  {borderColor: colors.border},
-                  selectedLanguage === lang.code && {
-                    backgroundColor: colors.accentSoft,
-                    borderColor: colors.primaryStart,
-                  },
-                ]}
-                onPress={() => handleLanguageChange(lang.code)}>
-                <Text
+            {AVAILABLE_LANGUAGES.map(lang => {
+              const selected = selectedLanguage === lang.code;
+              return (
+                <TouchableOpacity
+                  key={lang.code}
                   style={[
-                    styles.langItemText,
-                    {
-                      color:
-                        selectedLanguage === lang.code
+                    styles.langItem,
+                    {borderColor: colors.border},
+                    selected && {
+                      backgroundColor: colors.accentTint,
+                      borderColor: colors.primaryStart,
+                    },
+                  ]}
+                  onPress={() => handleLanguageChange(lang.code)}>
+                  <Text
+                    style={[
+                      styles.langItemText,
+                      {
+                        color: selected
                           ? colors.primaryStart
                           : colors.textPrimary,
-                      fontFamily:
-                        selectedLanguage === lang.code ? FONTS.bold : FONTS.regular,
-                    },
-                  ]}>
-                  {lang.label}
-                </Text>
-                {selectedLanguage === lang.code && (
-                  <Icon name="checkmark" size={18} color={colors.primaryStart} />
-                )}
-              </TouchableOpacity>
-            ))}
+                        fontFamily: selected ? FONTS.bold : FONTS.medium,
+                      },
+                    ]}>
+                    {lang.label}
+                  </Text>
+                  {selected && (
+                    <Icon
+                      name="checkmark"
+                      size={18}
+                      color={colors.primaryStart}
+                    />
+                  )}
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </TouchableOpacity>
       </Modal>
@@ -739,32 +834,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
-  },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  headerTitleWrap: {
+  gradient: {
     flex: 1,
-    marginLeft: SPACING.sm,
   },
-  headerTitle: {
-    fontSize: 18,
-    fontFamily: FONTS.bold,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    fontFamily: FONTS.regular,
+  flex: {
+    flex: 1,
   },
   langPill: {
     flexDirection: 'row',
@@ -777,61 +851,54 @@ const styles = StyleSheet.create({
   },
   langPillText: {
     fontSize: 12,
-    fontFamily: FONTS.semiBold,
+    fontFamily: FONTS.bold,
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    padding: SPACING.md,
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md + 2,
   },
-  heroBanner: {
-    padding: SPACING.lg,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    marginBottom: SPACING.lg,
-  },
-  bannerBadge: {
+  tipBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: SPACING.xs,
+    gap: 10,
+    padding: SPACING.md,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    marginBottom: SPACING.md,
   },
-  bannerBadgeText: {
-    fontSize: 12,
-    fontFamily: FONTS.semiBold,
-    color: '#6EE7B7',
-  },
-  bannerTitle: {
-    fontSize: 20,
-    fontFamily: FONTS.bold,
-    marginBottom: SPACING.xs,
-  },
-  bannerDesc: {
-    fontSize: 13,
-    fontFamily: FONTS.regular,
-    lineHeight: 19,
+  tipBannerText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontFamily: FONTS.medium,
+    lineHeight: 18,
   },
   card: {
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    padding: SPACING.md,
+    padding: SPACING.md + 2,
     marginBottom: SPACING.lg,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.md - 2,
   },
   iconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  cardTitleCol: {
+    flex: 1,
+    marginLeft: SPACING.sm + 2,
+  },
   cardTitle: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontFamily: FONTS.bold,
   },
   cardSubtitle: {
@@ -839,47 +906,57 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
   },
   chatArea: {
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     overflow: 'hidden',
   },
   chatScroll: {
-    maxHeight: 220,
+    maxHeight: 215,
   },
   chatScrollContent: {
-    padding: SPACING.sm,
+    padding: SPACING.sm + 2,
     gap: 8,
   },
   chatBubble: {
-    maxWidth: '85%',
-    padding: SPACING.sm,
-    borderRadius: RADIUS.md,
+    maxWidth: '86%',
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.md + 2,
   },
   userBubble: {
     alignSelf: 'flex-end',
-    borderBottomRightRadius: 2,
+    borderBottomRightRadius: 4,
   },
   aiBubble: {
     alignSelf: 'flex-start',
-    borderBottomLeftRadius: 2,
+    borderBottomLeftRadius: 4,
     borderWidth: 1,
+  },
+  typingBubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  typingText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.medium,
   },
   chatBubbleText: {
     fontSize: 13,
     fontFamily: FONTS.regular,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   chatInputBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 6,
-    borderTopWidth: 1,
+    paddingHorizontal: SPACING.sm + 4,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
     gap: 8,
   },
   chatInput: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 13.5,
     fontFamily: FONTS.regular,
     paddingVertical: 6,
   },
@@ -893,13 +970,17 @@ const styles = StyleSheet.create({
   confirmedBox: {
     marginTop: SPACING.md,
     padding: SPACING.md,
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
   },
   confirmedHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.sm + 2,
+  },
+  confirmedCopy: {
+    flex: 1,
+    marginLeft: 8,
   },
   confirmedTitle: {
     fontSize: 15,
@@ -909,89 +990,95 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: FONTS.regular,
     marginTop: 2,
+    lineHeight: 17,
   },
   confirmedBtnRow: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 6,
+    marginTop: 4,
   },
   primaryActionBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    height: 44,
     borderRadius: RADIUS.md,
     gap: 6,
   },
   primaryActionBtnText: {
-    fontSize: 13,
-    fontFamily: FONTS.semiBold,
+    fontSize: 13.5,
+    fontFamily: FONTS.bold,
     color: '#FFFFFF',
   },
   secondaryActionBtn: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: RADIUS.md,
     borderWidth: 1,
   },
   secondaryActionBtnText: {
-    fontSize: 12,
-    fontFamily: FONTS.medium,
+    fontSize: 12.5,
+    fontFamily: FONTS.semiBold,
   },
   recentSection: {
-    marginTop: SPACING.xs,
-  },
-  recentHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.md,
+    marginTop: 2,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 16.5,
     fontFamily: FONTS.bold,
+    marginBottom: SPACING.xs + 2,
   },
   tabBar: {
     flexDirection: 'row',
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-    padding: 3,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: SPACING.md,
+    gap: 20,
   },
   tabItem: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADIUS.full,
+    paddingVertical: 10,
+    borderBottomWidth: 2.5,
+    borderBottomColor: 'transparent',
   },
   tabItemText: {
-    fontSize: 11,
-    fontFamily: FONTS.semiBold,
+    fontSize: 13.5,
+  },
+  listLoader: {
+    marginTop: 24,
   },
   emptyStateCard: {
     padding: SPACING.xl,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
   emptyTitle: {
-    fontSize: 15,
+    fontSize: 15.5,
     fontFamily: FONTS.bold,
-    marginTop: SPACING.sm,
   },
   emptySubtitle: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontFamily: FONTS.regular,
     textAlign: 'center',
     marginTop: 4,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   journeyCard: {
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     padding: SPACING.md,
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.sm + 2,
   },
   journeyCardTop: {
     flexDirection: 'row',
@@ -999,14 +1086,25 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 8,
   },
+  journeyTitleCol: {
+    flex: 1,
+    marginRight: SPACING.sm,
+  },
   journeyRole: {
-    fontSize: 15,
+    fontSize: 15.5,
     fontFamily: FONTS.bold,
   },
   journeyMeta: {
     fontSize: 12,
     fontFamily: FONTS.regular,
     marginTop: 2,
+  },
+  deleteIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   progressBarBg: {
     height: 6,
@@ -1025,43 +1123,44 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   progressText: {
-    fontSize: 11,
-    fontFamily: FONTS.regular,
+    fontSize: 11.5,
+    fontFamily: FONTS.medium,
   },
   resumeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: RADIUS.full,
-    gap: 4,
+    gap: 5,
   },
   resumeBtnText: {
-    fontSize: 11,
-    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+    fontFamily: FONTS.bold,
     color: '#FFFFFF',
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACING.lg,
   },
   langModalContent: {
     width: '100%',
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     padding: SPACING.lg,
   },
   modalTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontFamily: FONTS.bold,
   },
   modalSub: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontFamily: FONTS.regular,
-    marginVertical: 8,
+    marginTop: 4,
+    marginBottom: 8,
+    lineHeight: 18,
   },
   langItem: {
     flexDirection: 'row',

@@ -1,14 +1,4 @@
-import React, {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useCallback,
-  useMemo,
-  ReactNode,
-} from 'react';
-import {Appearance, ColorSchemeName} from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {Appearance} from 'react-native';
 
 // ─── Color Palettes ────────────────────────────────────────────────
 
@@ -23,12 +13,15 @@ export interface ColorPalette {
   accent: string;
   accentLight: string;
   accentSoft: string;
+  accentTint: string;
+  accentBorder: string;
 
   // Backgrounds
   bgDark: string;
   bgCard: string;
   bgCardLight: string;
   bgInput: string;
+  surfaceElevated: string;
 
   // Text
   textPrimary: string;
@@ -37,8 +30,14 @@ export interface ColorPalette {
 
   // Status
   success: string;
+  successSoft: string;
+  successBorder: string;
   warning: string;
+  warningSoft: string;
+  warningBorder: string;
   error: string;
+  errorSoft: string;
+  errorBorder: string;
 
   // Borders
   border: string;
@@ -50,6 +49,7 @@ export interface ColorPalette {
   // Extras for gradient backgrounds on screens
   gradientMiddle: string;
   gradientEnd: string;
+  heroGradient: [string, string];
 
   // Card shadow for light mode
   cardShadow: string;
@@ -62,41 +62,51 @@ export interface ColorPalette {
 }
 
 export const DARK_COLORS: ColorPalette = {
-  // Primary brand: Warm Minimalist Accent
-  primaryStart: '#C49A72',
+  // Primary brand: Warm Champagne Bronze
+  primaryStart: '#C89F76',
   primaryEnd: '#A67C52',
 
   // Accent & Soft Accent
-  accent: '#C49A72',
-  accentLight: '#D9B48F',
-  accentSoft: '#33291F',
+  accent: '#C89F76',
+  accentLight: '#DFBC98',
+  accentSoft: '#2E251C',
+  accentTint: 'rgba(200, 159, 118, 0.13)',
+  accentBorder: 'rgba(200, 159, 118, 0.30)',
 
-  // Backgrounds
-  bgDark: '#121110',
-  bgCard: '#1C1A18',
-  bgCardLight: '#262320',
-  bgInput: '#181614',
+  // Backgrounds: Warm Obsidian
+  bgDark: '#11100F',
+  bgCard: '#1B1917',
+  bgCardLight: '#25221E',
+  bgInput: '#161412',
+  surfaceElevated: '#221F1C',
 
   // Text
-  textPrimary: '#F4F1EB',
-  textSecondary: '#A8A39B',
-  textMuted: '#706B63',
+  textPrimary: '#F5F2EC',
+  textSecondary: '#A8A29A',
+  textMuted: '#726C64',
 
   // Status
-  success: '#5B8266',
-  warning: '#D9822B',
-  error: '#C25953',
+  success: '#629873',
+  successSoft: 'rgba(98, 152, 115, 0.16)',
+  successBorder: 'rgba(98, 152, 115, 0.36)',
+  warning: '#DF8A32',
+  warningSoft: 'rgba(223, 138, 50, 0.16)',
+  warningBorder: 'rgba(223, 138, 50, 0.36)',
+  error: '#D1625C',
+  errorSoft: 'rgba(209, 98, 92, 0.16)',
+  errorBorder: 'rgba(209, 98, 92, 0.36)',
 
   // Borders
-  border: '#302D29',
-  borderLight: '#44403B',
+  border: '#2E2B27',
+  borderLight: '#433E38',
 
   // Overlay
-  overlay: 'rgba(18, 17, 16, 0.90)',
+  overlay: 'rgba(12, 11, 10, 0.86)',
 
   // Gradient backgrounds
-  gradientMiddle: '#161413',
-  gradientEnd: '#1B1917',
+  gradientMiddle: '#151311',
+  gradientEnd: '#191715',
+  heroGradient: ['#27211B', '#181614'],
 
   // Card shadow
   cardShadow: '#000000',
@@ -106,44 +116,54 @@ export const DARK_COLORS: ColorPalette = {
 };
 
 export const LIGHT_COLORS: ColorPalette = {
-  // Primary brand: Warm Minimalist Accent
+  // Primary brand: Warm Espresso Bronze
   primaryStart: '#A67C52',
-  primaryEnd: '#8E653E',
+  primaryEnd: '#8B623B',
 
   // Accent & Soft Accent
   accent: '#A67C52',
   accentLight: '#BD946C',
-  accentSoft: '#F0E5D8',
+  accentSoft: '#F1E6D9',
+  accentTint: 'rgba(166, 124, 82, 0.09)',
+  accentBorder: 'rgba(166, 124, 82, 0.28)',
 
-  // Backgrounds
-  bgDark: '#FAF9F6',
+  // Backgrounds: Warm Alabaster & Linen
+  bgDark: '#FAF8F4',
   bgCard: '#FFFFFF',
-  bgCardLight: '#F0E5D8',
-  bgInput: '#FFFFFF',
+  bgCardLight: '#F3EDE3',
+  bgInput: '#F6F3ED',
+  surfaceElevated: '#FFFFFF',
 
   // Text
-  textPrimary: '#242321',
-  textSecondary: '#77736D',
-  textMuted: '#A39E96',
+  textPrimary: '#1E1D1B',
+  textSecondary: '#66625C',
+  textMuted: '#99938A',
 
   // Status
-  success: '#4A7C59',
-  warning: '#C27322',
-  error: '#BA4A44',
+  success: '#3F7853',
+  successSoft: 'rgba(63, 120, 83, 0.11)',
+  successBorder: 'rgba(63, 120, 83, 0.28)',
+  warning: '#BF6B19',
+  warningSoft: 'rgba(191, 107, 25, 0.11)',
+  warningBorder: 'rgba(191, 107, 25, 0.28)',
+  error: '#B9443E',
+  errorSoft: 'rgba(185, 68, 62, 0.10)',
+  errorBorder: 'rgba(185, 68, 62, 0.28)',
 
   // Borders
-  border: '#E7E3DC',
-  borderLight: '#D8D3C9',
+  border: '#E7E1D7',
+  borderLight: '#D8D0C4',
 
-  // Overlay
-  overlay: 'rgba(250, 249, 246, 0.92)',
+  // Overlay (dark scrim for proper modal contrast in light mode)
+  overlay: 'rgba(24, 22, 20, 0.56)',
 
   // Gradient backgrounds
-  gradientMiddle: '#F5F3EE',
-  gradientEnd: '#EFECE5',
+  gradientMiddle: '#F6F3EC',
+  gradientEnd: '#F0ECE3',
+  heroGradient: ['#2F2720', '#1E1915'],
 
   // Card shadow
-  cardShadow: 'rgba(36, 35, 33, 0.06)',
+  cardShadow: 'rgba(30, 29, 27, 0.08)',
 
   statusBar: 'dark-content',
   isDark: false,
@@ -213,31 +233,31 @@ export const ICON_SIZES = {
 export const SHADOWS = {
   card: {
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    elevation: 4,
+    shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 1,
   },
   elevated: {
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 8},
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 4,
   },
   glow: (color: string) => ({
     shadowColor: color,
     shadowOffset: {width: 0, height: 0},
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    elevation: 10,
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 4,
   }),
   button: {
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 2,
   },
 };
 

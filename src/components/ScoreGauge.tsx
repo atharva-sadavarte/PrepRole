@@ -47,32 +47,41 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
   const {colors: themeColors} = useTheme();
 
   // Determine colors based on score
-  const getColors = (): {gradient: string[]; badgeBg: string; text: string} => {
+  const getColors = (): {
+    gradient: string[];
+    badgeBg: string;
+    text: string;
+    ringTrack: string;
+  } => {
     if (score >= 85) {
       return {
-        gradient: ['#5B8266', '#4A7C59'],
-        badgeBg: 'rgba(91, 130, 102, 0.15)',
-        text: '#5B8266',
+        gradient: [themeColors.success, '#4A7C59'],
+        badgeBg: themeColors.successSoft,
+        text: themeColors.success,
+        ringTrack: themeColors.successBorder,
       };
     }
     if (score >= 70) {
       return {
-        gradient: [themeColors.accent, themeColors.primaryEnd],
-        badgeBg: themeColors.accentSoft,
+        gradient: [themeColors.accentLight, themeColors.primaryEnd],
+        badgeBg: themeColors.accentTint,
         text: themeColors.accent,
+        ringTrack: themeColors.accentBorder,
       };
     }
     if (score >= 50) {
       return {
-        gradient: ['#D9822B', '#C27322'],
-        badgeBg: 'rgba(217, 130, 43, 0.15)',
-        text: '#D9822B',
+        gradient: [themeColors.warning, '#B96B19'],
+        badgeBg: themeColors.warningSoft,
+        text: themeColors.warning,
+        ringTrack: themeColors.warningBorder,
       };
     }
     return {
-      gradient: ['#C25953', '#A84842'],
-      badgeBg: 'rgba(194, 89, 83, 0.15)',
-      text: '#C25953',
+      gradient: [themeColors.error, '#A84842'],
+      badgeBg: themeColors.errorSoft,
+      text: themeColors.error,
+      ringTrack: themeColors.errorBorder,
     };
   };
 
@@ -88,7 +97,7 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
           transform: [{scale: scaleAnim}],
         },
       ]}>
-      {/* Outer Glow Ring */}
+      {/* Clean Minimalist Ring */}
       <LinearGradient
         colors={colors.gradient}
         style={[
@@ -101,22 +110,22 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
         ]}
         start={{x: 0, y: 0}}
         end={{x: 1, y: 1}}>
-        {/* Inner Card Background */}
+        {/* Inner Surface */}
         <View
           style={[
             styles.innerCircle,
             {
-              width: size - 14,
-              height: size - 14,
-              borderRadius: (size - 14) / 2,
+              width: size - 10,
+              height: size - 10,
+              borderRadius: (size - 10) / 2,
               backgroundColor: themeColors.bgCard,
             },
           ]}>
-          <Text style={[styles.scoreNumber, {color: colors.text}]}>
+          <Text style={[styles.scoreNumber, {color: themeColors.textPrimary}]}>
             {displayScore}
           </Text>
-          <Text style={[styles.scoreMax, {color: themeColors.textSecondary}]}>
-            out of 100
+          <Text style={[styles.scoreMax, {color: themeColors.textMuted}]}>
+            / 100
           </Text>
           <View style={[styles.tierBadge, {backgroundColor: colors.badgeBg}]}>
             <Text style={[styles.tierText, {color: colors.text}]}>{tier}</Text>
@@ -132,17 +141,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     alignSelf: 'center',
-    marginVertical: SPACING.md,
+    marginVertical: SPACING.sm + 4,
   },
   outerRing: {
-    padding: 7,
+    padding: 5,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 10},
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    elevation: 12,
   },
   innerCircle: {
     backgroundColor: COLORS.bgCard,
@@ -152,25 +156,26 @@ const styles = StyleSheet.create({
   },
   scoreNumber: {
     fontFamily: FONTS.extraBold,
-    fontSize: 50,
-    letterSpacing: -1,
+    fontSize: 44,
+    letterSpacing: -1.2,
+    fontVariant: ['tabular-nums'],
   },
   scoreMax: {
     fontFamily: FONTS.medium,
     fontSize: 12,
-    color: COLORS.textSecondary,
-    marginTop: -4,
+    color: COLORS.textMuted,
+    marginTop: -2,
   },
   tierBadge: {
-    marginTop: SPACING.xs,
+    marginTop: SPACING.xs + 2,
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: RADIUS.full,
   },
   tierText: {
     fontFamily: FONTS.bold,
-    fontSize: 11,
+    fontSize: 10,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
 });

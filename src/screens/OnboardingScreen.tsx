@@ -9,12 +9,13 @@ import {
   StatusBar,
   ScrollView,
   Image,
+  Platform,
   useWindowDimensions,
 } from 'react-native';
 import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
-import {COLORS, FONTS, RADIUS, SPACING, ICON_SIZES} from '../lib/theme';
+import {FONTS, RADIUS, SPACING} from '../lib/theme';
 import Icon from '../components/Icon';
 
 interface OnboardingSlide {
@@ -32,30 +33,30 @@ const ONBOARDING_SLIDES: OnboardingSlide[] = [
     id: 'slide-1',
     badge: 'AI RESUME BENCHMARK',
     badgeIcon: 'sparkles',
-    title: 'Analyze & Score Your Resume Instantly',
+    title: 'Score & Align Your Resume Instantly',
     subtitle:
-      'Upload your CV and get rigorous ATS match scoring, target role alignment, and missing keyword detection in seconds.',
-    tags: ['ATS Compatible', 'Instant Analysis', 'Multimodal AI'],
+      'Benchmark your CV against target roles for ATS compatibility, missing keywords, and clear hiring readiness.',
+    tags: ['ATS Compatible', 'Keyword Gaps', 'Instant Score'],
     type: 'score',
   },
   {
     id: 'slide-2',
-    badge: 'EXECUTIVE FEEDBACK',
+    badge: 'EXECUTIVE COACHING',
     badgeIcon: 'bulb-outline',
-    title: 'Transform Bullet Points into Impactful Wins',
+    title: 'Turn Bullets into Quantified Impact',
     subtitle:
-      'Receive concrete, before-and-after rewrite suggestions crafted by elite AI career coaches to make your accomplishments shine.',
-    tags: ['Quantified Metrics', 'Action Verbs', 'Tailored Advice'],
+      'Get concrete before-and-after rewrites plus AI mock interview and elevator pitch feedback tailored to your role.',
+    tags: ['Metric Rewrites', 'Mock Interviews', 'Pitch Studio'],
     type: 'rewrite',
   },
   {
     id: 'slide-3',
     badge: 'CAREER COMPASS',
     badgeIcon: 'trophy-outline',
-    title: 'Track Progress & Land Your Dream Job',
+    title: 'Track Growth & Walk In Ready',
     subtitle:
-      'Monitor your score growth across versions, build interview confidence, and take full control of your tech career trajectory.',
-    tags: ['Version History', 'Interview Ready', 'Private & Secure'],
+      'Compare resume iterations, refine your 90-second story, and build measurable confidence before every interview.',
+    tags: ['Score History', '10-Round Coach', 'Private & Secure'],
     type: 'progress',
   },
 ];
@@ -74,18 +75,19 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   const {colors, isDark} = useTheme();
   const insets = useSafeAreaInsets();
   const {width: screenWidth, height: screenHeight} = useWindowDimensions();
-  const isCompact = screenHeight < 700;
+  const isCompact = screenHeight < 720;
   const [currentIndex, setCurrentIndex] = useState(initialSlide);
   const flatListRef = useRef<FlatList>(null);
-  const scrollX = useRef(new Animated.Value(0)).current;
+  const scrollX = useRef(new Animated.Value(initialSlide * screenWidth)).current;
 
   const handleNext = () => {
     if (currentIndex < ONBOARDING_SLIDES.length - 1) {
+      const nextIndex = currentIndex + 1;
       flatListRef.current?.scrollToIndex({
-        index: currentIndex + 1,
+        index: nextIndex,
         animated: true,
       });
-      setCurrentIndex(prev => prev + 1);
+      setCurrentIndex(nextIndex);
     } else {
       onFinish();
     }
@@ -118,12 +120,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                 shadowColor: colors.cardShadow,
               },
             ]}>
-            {/* Target Role Tag */}
             <View style={styles.cardHeaderRow}>
               <View
                 style={[
                   styles.rolePill,
-                  {backgroundColor: colors.accentSoft, borderColor: colors.border},
+                  {backgroundColor: colors.accentTint, borderColor: colors.accentBorder},
                 ]}>
                 <Icon name="briefcase-outline" size={13} color={colors.accent} />
                 <Text style={[styles.rolePillText, {color: colors.textPrimary}]}>
@@ -133,7 +134,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               <View
                 style={[
                   styles.matchBadge,
-                  {backgroundColor: colors.success + '1F'},
+                  {backgroundColor: colors.successSoft},
                 ]}>
                 <Text style={[styles.matchBadgeText, {color: colors.success}]}>
                   Strong Match
@@ -141,13 +142,12 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               </View>
             </View>
 
-            {/* Score Centerpiece */}
             <View style={styles.scoreRow}>
               <View
                 style={[
                   styles.scoreCircle,
                   {
-                    backgroundColor: colors.accentSoft,
+                    backgroundColor: colors.accentTint,
                     borderColor: colors.accent,
                   },
                 ]}>
@@ -160,54 +160,30 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               </View>
 
               <View style={styles.pillarsGrid}>
-                <View
-                  style={[
-                    styles.pillarItem,
-                    {backgroundColor: colors.bgCardLight},
-                  ]}>
-                  <Text style={[styles.pillarVal, {color: colors.textPrimary}]}>
-                    90%
-                  </Text>
-                  <Text style={[styles.pillarLabel, {color: colors.textSecondary}]}>
-                    Role Fit
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.pillarItem,
-                    {backgroundColor: colors.bgCardLight},
-                  ]}>
-                  <Text style={[styles.pillarVal, {color: colors.textPrimary}]}>
-                    85%
-                  </Text>
-                  <Text style={[styles.pillarLabel, {color: colors.textSecondary}]}>
-                    Skills
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.pillarItem,
-                    {backgroundColor: colors.bgCardLight},
-                  ]}>
-                  <Text style={[styles.pillarVal, {color: colors.textPrimary}]}>
-                    84%
-                  </Text>
-                  <Text style={[styles.pillarLabel, {color: colors.textSecondary}]}>
-                    Impact
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.pillarItem,
-                    {backgroundColor: colors.bgCardLight},
-                  ]}>
-                  <Text style={[styles.pillarVal, {color: colors.success}]}>
-                    94%
-                  </Text>
-                  <Text style={[styles.pillarLabel, {color: colors.textSecondary}]}>
-                    ATS Score
-                  </Text>
-                </View>
+                {[
+                  {label: 'Role Fit', val: '90%', color: colors.accent},
+                  {label: 'Skills', val: '85%', color: colors.primaryStart},
+                  {label: 'Impact', val: '84%', color: colors.warning},
+                  {label: 'ATS Match', val: '94%', color: colors.success},
+                ].map(pillar => (
+                  <View
+                    key={pillar.label}
+                    style={[
+                      styles.pillarItem,
+                      {
+                        backgroundColor: colors.bgInput,
+                        borderColor: colors.border,
+                      },
+                    ]}>
+                    <Text style={[styles.pillarVal, {color: pillar.color}]}>
+                      {pillar.val}
+                    </Text>
+                    <Text
+                      style={[styles.pillarLabel, {color: colors.textSecondary}]}>
+                      {pillar.label}
+                    </Text>
+                  </View>
+                ))}
               </View>
             </View>
           </View>
@@ -224,16 +200,18 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                 shadowColor: colors.cardShadow,
               },
             ]}>
-            {/* Before Box */}
             <View
               style={[
                 styles.rewriteBox,
-                {backgroundColor: colors.error + '1F', borderColor: colors.border},
+                {
+                  backgroundColor: colors.errorSoft,
+                  borderColor: colors.errorBorder,
+                },
               ]}>
               <View style={styles.rewriteLabelRow}>
                 <Icon name="close-circle" size={13} color={colors.error} />
                 <Text style={[styles.rewriteLabel, {color: colors.error}]}>
-                  BEFORE (Generic)
+                  BEFORE • GENERIC
                 </Text>
               </View>
               <Text
@@ -245,30 +223,31 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               </Text>
             </View>
 
-            {/* Down Arrow connector */}
             <View style={styles.arrowRow}>
               <View
                 style={[
                   styles.arrowCircle,
-                  {backgroundColor: colors.accentSoft, borderColor: colors.border},
+                  {
+                    backgroundColor: colors.accentSoft,
+                    borderColor: colors.accentBorder,
+                  },
                 ]}>
                 <Icon name="arrow-down" size={12} color={colors.accent} />
               </View>
             </View>
 
-            {/* After Box */}
             <View
               style={[
                 styles.rewriteBox,
                 {
-                  backgroundColor: colors.success + '1F',
-                  borderColor: colors.success,
+                  backgroundColor: colors.successSoft,
+                  borderColor: colors.successBorder,
                 },
               ]}>
               <View style={styles.rewriteLabelRow}>
                 <Icon name="checkmark-circle" size={13} color={colors.success} />
                 <Text style={[styles.rewriteLabel, {color: colors.success}]}>
-                  AFTER (High Impact)
+                  AFTER • QUANTIFIED IMPACT
                 </Text>
               </View>
               <Text
@@ -276,8 +255,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   styles.rewriteContentText,
                   {color: colors.textPrimary},
                 ]}>
-                "Engineered 14+ scalable React Native features, boosting DAU by
-                34% with 99.8% crash-free rate."
+                "Engineered 14+ React Native modules, lifting DAU by 34% at 99.8% crash-free sessions."
               </Text>
             </View>
           </View>
@@ -294,98 +272,75 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                 shadowColor: colors.cardShadow,
               },
             ]}>
-            {/* Milestones timeline */}
-            <View style={styles.milestoneItem}>
-              <View
-                style={[
-                  styles.milestoneDot,
-                  {backgroundColor: colors.error + '1F', borderColor: colors.error},
-                ]}>
-                <Text style={[styles.milestoneDotText, {color: colors.error}]}>
-                  64
-                </Text>
-              </View>
-              <View style={styles.milestoneInfo}>
-                <Text style={[styles.milestoneTitle, {color: colors.textPrimary}]}>
-                  Initial Resume Scan
-                </Text>
-                <Text
-                  style={[
-                    styles.milestoneSubtitle,
-                    {color: colors.textSecondary},
-                  ]}>
-                  Missing key metrics and ATS keywords
-                </Text>
-              </View>
-            </View>
-
-            <View
-              style={[
-                styles.milestoneConnector,
-                {backgroundColor: colors.border},
-              ]}
-            />
-
-            <View style={styles.milestoneItem}>
-              <View
-                style={[
-                  styles.milestoneDot,
-                  {
-                    backgroundColor: colors.warning + '1F',
-                    borderColor: colors.warning,
-                  },
-                ]}>
-                <Text style={[styles.milestoneDotText, {color: colors.warning}]}>
-                  78
-                </Text>
-              </View>
-              <View style={styles.milestoneInfo}>
-                <Text style={[styles.milestoneTitle, {color: colors.textPrimary}]}>
-                  AI Rewrites Applied
-                </Text>
-                <Text
-                  style={[
-                    styles.milestoneSubtitle,
-                    {color: colors.textSecondary},
-                  ]}>
-                  Quantified impact & tech stack tailored
-                </Text>
-              </View>
-            </View>
-
-            <View
-              style={[
-                styles.milestoneConnector,
-                {backgroundColor: colors.border},
-              ]}
-            />
-
-            <View style={styles.milestoneItem}>
-              <View
-                style={[
-                  styles.milestoneDot,
-                  {
-                    backgroundColor: colors.success + '1F',
-                    borderColor: colors.success,
-                  },
-                ]}>
-                <Text style={[styles.milestoneDotText, {color: colors.success}]}>
-                  92
-                </Text>
-              </View>
-              <View style={styles.milestoneInfo}>
-                <Text style={[styles.milestoneTitle, {color: colors.textPrimary}]}>
-                  Interview Ready!
-                </Text>
-                <Text
-                  style={[
-                    styles.milestoneSubtitle,
-                    {color: colors.success},
-                  ]}>
-                  Strong Match • Ready for top tech roles
-                </Text>
-              </View>
-            </View>
+            {[
+              {
+                score: '64',
+                color: colors.error,
+                bg: colors.errorSoft,
+                border: colors.errorBorder,
+                title: 'Initial Resume Scan',
+                subtitle: 'Missing metrics & key ATS terms',
+              },
+              {
+                score: '78',
+                color: colors.warning,
+                bg: colors.warningSoft,
+                border: colors.warningBorder,
+                title: 'AI Rewrites Applied',
+                subtitle: 'Quantified impact & role tailoring',
+              },
+              {
+                score: '92',
+                color: colors.success,
+                bg: colors.successSoft,
+                border: colors.successBorder,
+                title: 'Interview Ready',
+                subtitle: 'Strong Match • Top tier readiness',
+                highlightSub: true,
+              },
+            ].map((step, index) => (
+              <React.Fragment key={step.score}>
+                <View style={styles.milestoneItem}>
+                  <View
+                    style={[
+                      styles.milestoneDot,
+                      {backgroundColor: step.bg, borderColor: step.border},
+                    ]}>
+                    <Text style={[styles.milestoneDotText, {color: step.color}]}>
+                      {step.score}
+                    </Text>
+                  </View>
+                  <View style={styles.milestoneInfo}>
+                    <Text
+                      style={[
+                        styles.milestoneTitle,
+                        {color: colors.textPrimary},
+                      ]}>
+                      {step.title}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.milestoneSubtitle,
+                        {
+                          color: step.highlightSub
+                            ? colors.success
+                            : colors.textSecondary,
+                        },
+                      ]}>
+                      {step.subtitle}
+                    </Text>
+                  </View>
+                </View>
+                {index < 2 && (
+                  <View
+                    style={[
+                      styles.milestoneConnector,
+                      {backgroundColor: colors.border},
+                    ]}
+                  />
+                )}
+              </React.Fragment>
+            ))}
           </View>
         );
     }
@@ -401,74 +356,77 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
         ]}
         showsVerticalScrollIndicator={false}
         bounces={false}>
-        {/* Top Badge */}
-        <View
-          style={[
-            styles.badgePill,
-            {backgroundColor: colors.bgCard, borderColor: colors.border},
-          ]}>
+        {/* Visual Hero Stage */}
+        <View style={styles.visualStage}>
+          {renderVisualCard(item.type)}
+        </View>
+
+        {/* Editorial Copy Below Visual */}
+        <View style={styles.copySection}>
           <View
             style={[
-              styles.badgeSparkleBg,
-              {backgroundColor: colors.accentSoft},
+              styles.badgePill,
+              {
+                backgroundColor: colors.accentTint,
+                borderColor: colors.accentBorder,
+              },
             ]}>
-            <Icon name={item.badgeIcon} size={11} color={colors.accent} />
+            <Icon name={item.badgeIcon} size={12} color={colors.accent} />
+            <Text style={[styles.badgeText, {color: colors.accent}]}>
+              {item.badge}
+            </Text>
           </View>
-          <Text style={[styles.badgeText, {color: colors.textPrimary}]}>
-            {item.badge}
+
+          <Text
+            style={[
+              styles.title,
+              isCompact && styles.titleCompact,
+              {color: colors.textPrimary},
+            ]}>
+            {item.title}
           </Text>
+          <Text
+            style={[
+              styles.subtitle,
+              isCompact && styles.subtitleCompact,
+              {color: colors.textSecondary},
+            ]}>
+            {item.subtitle}
+          </Text>
+
+          <View style={styles.tagRow}>
+            {item.tags.map((tag, idx) => (
+              <View
+                key={idx}
+                style={[
+                  styles.tagPill,
+                  {
+                    backgroundColor: colors.bgCard,
+                    borderColor: colors.border,
+                  },
+                ]}>
+                <Icon
+                  name="checkmark"
+                  size={11}
+                  color={colors.accent}
+                  style={styles.tagIcon}
+                />
+                <Text style={[styles.tagText, {color: colors.textPrimary}]}>
+                  {tag}
+                </Text>
+              </View>
+            ))}
+          </View>
         </View>
-
-        {/* Title & Subtitle */}
-        <Text
-          style={[
-            styles.title,
-            isCompact && styles.titleCompact,
-            {color: colors.textPrimary},
-          ]}>
-          {item.title}
-        </Text>
-        <Text
-          style={[
-            styles.subtitle,
-            isCompact && styles.subtitleCompact,
-            {color: colors.textSecondary},
-          ]}>
-          {item.subtitle}
-        </Text>
-
-        {/* Feature Tags */}
-        <View style={[styles.tagRow, isCompact && styles.tagRowCompact]}>
-          {item.tags.map((tag, idx) => (
-            <View
-              key={idx}
-              style={[
-                styles.tagPill,
-                {
-                  backgroundColor: colors.bgCardLight,
-                  borderColor: colors.border,
-                },
-              ]}>
-              <Icon
-                name="checkmark"
-                size={11}
-                color={colors.accent}
-                style={{marginRight: 4}}
-              />
-              <Text style={[styles.tagText, {color: colors.textPrimary}]}>
-                {tag}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        {/* Visual Showcase Card */}
-        <View style={styles.visualWrapper}>{renderVisualCard(item.type)}</View>
       </ScrollView>
     );
   };
 
   const isLastSlide = currentIndex === ONBOARDING_SLIDES.length - 1;
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 12,
+  );
 
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
@@ -476,14 +434,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
       <LinearGradient
         colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
         style={styles.gradient}>
-        {/* Top Header Row with Skip / Close button */}
-        <View
-          style={[
-            styles.topNav,
-            {
-              paddingTop: Math.max(insets.top, StatusBar.currentHeight || 0) + 8,
-            },
-          ]}>
+        {/* Top Bar */}
+        <View style={[styles.topNav, {paddingTop: topInset + SPACING.xs}]}>
           <View style={styles.brandRow}>
             <Image
               source={require('../assets/brand_icon.png')}
@@ -497,7 +449,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
           <TouchableOpacity
             onPress={handleSkip}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
             style={[
               styles.skipBtn,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
@@ -505,25 +457,15 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             <Text style={[styles.skipBtnText, {color: colors.textSecondary}]}>
               {isModalMode ? 'Close' : 'Skip'}
             </Text>
-            {isModalMode ? (
-              <Icon
-                name="close"
-                size={12}
-                color={colors.textSecondary}
-                style={{marginLeft: 2}}
-              />
-            ) : (
-              <Icon
-                name="chevron-forward"
-                size={12}
-                color={colors.textSecondary}
-                style={{marginLeft: 2}}
-              />
-            )}
+            <Icon
+              name={isModalMode ? 'close' : 'chevron-forward'}
+              size={13}
+              color={colors.textSecondary}
+            />
           </TouchableOpacity>
         </View>
 
-        {/* Carousel Content */}
+        {/* Slides */}
         <FlatList
           ref={flatListRef}
           data={ONBOARDING_SLIDES}
@@ -548,15 +490,15 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           style={styles.carouselList}
         />
 
-        {/* Bottom Bar: Dots & Action CTA */}
+        {/* Anchored Bottom Dock */}
         <View
           style={[
             styles.bottomBar,
             {
               paddingBottom: Math.max(insets.bottom + SPACING.md, 24),
+              borderTopColor: colors.border,
             },
           ]}>
-          {/* Animated Dots */}
           <View style={styles.paginationDots}>
             {ONBOARDING_SLIDES.map((_, index) => {
               const inputRange = [
@@ -567,13 +509,13 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
               const dotWidth = scrollX.interpolate({
                 inputRange,
-                outputRange: [8, 24, 8],
+                outputRange: [8, 26, 8],
                 extrapolate: 'clamp',
               });
 
               const dotOpacity = scrollX.interpolate({
                 inputRange,
-                outputRange: [0.35, 1, 0.35],
+                outputRange: [0.3, 1, 0.3],
                 extrapolate: 'clamp',
               });
 
@@ -586,7 +528,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                       width: dotWidth,
                       opacity: dotOpacity,
                       backgroundColor:
-                        currentIndex === index ? colors.accent : colors.textMuted,
+                        currentIndex === index
+                          ? colors.accent
+                          : colors.textMuted,
                     },
                   ]}
                 />
@@ -594,7 +538,6 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             })}
           </View>
 
-          {/* Primary CTA Button */}
           <TouchableOpacity
             onPress={handleNext}
             activeOpacity={0.88}
@@ -609,9 +552,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               </Text>
               <Icon
                 name={isLastSlide ? 'arrow-forward' : 'chevron-forward'}
-                size={16}
+                size={17}
                 color="#FFFFFF"
-                style={{marginLeft: 6}}
               />
             </LinearGradient>
           </TouchableOpacity>
@@ -638,21 +580,22 @@ const styles = StyleSheet.create({
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
   brandLogoImage: {
     width: 28,
     height: 28,
-    marginRight: SPACING.xs,
   },
   brandTitle: {
     fontFamily: FONTS.bold,
     fontSize: 18,
-    letterSpacing: 0.3,
+    letterSpacing: -0.2,
   },
   skipBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 5,
+    gap: 4,
+    paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: RADIUS.full,
     borderWidth: 1,
@@ -667,117 +610,50 @@ const styles = StyleSheet.create({
   slideContainer: {
     flexGrow: 1,
     paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.md,
-    alignItems: 'center',
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.md,
+    justifyContent: 'space-between',
   },
   slideContainerCompact: {
     paddingTop: SPACING.xs,
   },
-  badgePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-    marginBottom: SPACING.sm,
-  },
-  badgeSparkleBg: {
-    width: 18,
-    height: 18,
-    borderRadius: RADIUS.full,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 6,
-  },
-  badgeText: {
-    fontFamily: FONTS.bold,
-    fontSize: 10,
-    letterSpacing: 0.8,
-  },
-  title: {
-    fontFamily: FONTS.bold,
-    fontSize: 24,
-    textAlign: 'center',
-    lineHeight: 32,
-    marginBottom: SPACING.xs,
-    paddingHorizontal: SPACING.xs,
-  },
-  titleCompact: {
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  subtitle: {
-    fontFamily: FONTS.regular,
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: SPACING.md,
-    paddingHorizontal: SPACING.sm,
-  },
-  subtitleCompact: {
-    lineHeight: 18,
-    marginBottom: SPACING.sm,
-  },
-  tagRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 6,
-    marginBottom: SPACING.md,
-  },
-  tagRowCompact: {
-    marginBottom: SPACING.sm,
-  },
-  tagPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-  },
-  tagText: {
-    fontFamily: FONTS.medium,
-    fontSize: 11,
-  },
-  visualWrapper: {
-    width: '100%',
+  visualStage: {
     flex: 1,
     justifyContent: 'center',
-    paddingBottom: SPACING.sm,
+    alignItems: 'center',
+    paddingVertical: SPACING.md,
+    position: 'relative',
   },
   visualCard: {
+    width: '100%',
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    padding: SPACING.md,
-    elevation: 4,
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
+    padding: SPACING.md + 2,
   },
   cardHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.md,
+    gap: 8,
   },
   rolePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
     borderRadius: RADIUS.full,
     borderWidth: 1,
-    gap: 5,
+    gap: 6,
+    flexShrink: 1,
   },
   rolePillText: {
     fontFamily: FONTS.semiBold,
-    fontSize: 11,
+    fontSize: 11.5,
   },
   matchBadge: {
-    paddingVertical: 3,
-    paddingHorizontal: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
     borderRadius: RADIUS.full,
   },
   matchBadgeText: {
@@ -790,73 +666,76 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
   },
   scoreCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 2,
+    width: 86,
+    height: 86,
+    borderRadius: 43,
+    borderWidth: 2.5,
     justifyContent: 'center',
     alignItems: 'center',
   },
   scoreNumber: {
-    fontFamily: FONTS.bold,
-    fontSize: 26,
-    lineHeight: 28,
+    fontFamily: FONTS.extraBold,
+    fontSize: 28,
+    lineHeight: 30,
+    fontVariant: ['tabular-nums'],
   },
   scoreOutOf: {
     fontFamily: FONTS.medium,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   pillarsGrid: {
     flex: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
   },
   pillarItem: {
     width: '47%',
-    paddingVertical: 6,
+    paddingVertical: 8,
     paddingHorizontal: 8,
-    borderRadius: RADIUS.sm,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
     alignItems: 'center',
   },
   pillarVal: {
     fontFamily: FONTS.bold,
-    fontSize: 13,
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
   },
   pillarLabel: {
-    fontFamily: FONTS.regular,
-    fontSize: 9,
-    marginTop: 1,
+    fontFamily: FONTS.medium,
+    fontSize: 10,
+    marginTop: 2,
   },
   rewriteBox: {
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    padding: SPACING.sm,
+    padding: SPACING.sm + 4,
   },
   rewriteLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    marginBottom: 3,
+    gap: 6,
+    marginBottom: 4,
   },
   rewriteLabel: {
     fontFamily: FONTS.bold,
     fontSize: 10,
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   rewriteContentText: {
     fontFamily: FONTS.medium,
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 18,
   },
   arrowRow: {
     alignItems: 'center',
-    marginVertical: 4,
+    marginVertical: 6,
   },
   arrowCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -864,12 +743,12 @@ const styles = StyleSheet.create({
   milestoneItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
+    gap: SPACING.sm + 4,
   },
   milestoneDot: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
@@ -877,27 +756,94 @@ const styles = StyleSheet.create({
   milestoneDotText: {
     fontFamily: FONTS.bold,
     fontSize: 14,
+    fontVariant: ['tabular-nums'],
   },
   milestoneInfo: {
     flex: 1,
   },
   milestoneTitle: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12,
+    fontFamily: FONTS.bold,
+    fontSize: 13.5,
   },
   milestoneSubtitle: {
     fontFamily: FONTS.regular,
-    fontSize: 10,
-    marginTop: 1,
+    fontSize: 11.5,
+    marginTop: 2,
   },
   milestoneConnector: {
     width: 2,
-    height: 12,
-    marginLeft: 18,
-    marginVertical: 2,
+    height: 14,
+    marginLeft: 19,
+    marginVertical: 3,
+  },
+  copySection: {
+    alignItems: 'center',
+    paddingTop: SPACING.sm,
+  },
+  badgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    marginBottom: SPACING.sm + 2,
+  },
+  badgeText: {
+    fontFamily: FONTS.bold,
+    fontSize: 10.5,
+    letterSpacing: 0.9,
+  },
+  title: {
+    fontFamily: FONTS.bold,
+    fontSize: 25,
+    textAlign: 'center',
+    lineHeight: 32,
+    letterSpacing: -0.4,
+    marginBottom: SPACING.xs + 2,
+  },
+  titleCompact: {
+    fontSize: 22,
+    lineHeight: 28,
+  },
+  subtitle: {
+    fontFamily: FONTS.regular,
+    fontSize: 13.5,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: SPACING.md,
+    paddingHorizontal: SPACING.xs,
+  },
+  subtitleCompact: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: SPACING.sm,
+  },
+  tagRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  tagPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  tagIcon: {
+    marginRight: 4,
+  },
+  tagText: {
+    fontFamily: FONTS.medium,
+    fontSize: 11.5,
   },
   bottomBar: {
     paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.sm + 4,
     alignItems: 'center',
     gap: SPACING.md,
   },
@@ -907,7 +853,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   dot: {
-    height: 8,
+    height: 7,
     borderRadius: 4,
   },
   ctaButtonWrapper: {
@@ -919,13 +865,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
+    height: 52,
+    gap: 8,
   },
   ctaButtonText: {
     fontFamily: FONTS.bold,
-    fontSize: 15,
+    fontSize: 15.5,
     color: '#FFFFFF',
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
 });
 

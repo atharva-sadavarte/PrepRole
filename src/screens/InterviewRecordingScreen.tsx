@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   StatusBar,
   Animated,
-  Dimensions,
   Alert,
   ActivityIndicator,
 } from 'react-native';
@@ -14,6 +13,7 @@ import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../lib/theme';
+import ScreenHeader from '../components/ScreenHeader';
 import Icon from '../components/Icon';
 import {ExperienceLevel, InterviewMode} from '../types/interview';
 import {
@@ -31,10 +31,8 @@ import {analyzeInterviewIntro} from '../services/interviewAiService';
 import {saveInterviewSession} from '../services/interviewSessionService';
 import type {Session} from '@supabase/supabase-js';
 
-const {width} = Dimensions.get('window');
-
-const MAX_DURATION_SECONDS = 90; // 1 min 30 sec
-const MIN_DURATION_SECONDS = 60; // 1 min
+const MAX_DURATION_SECONDS = 90;
+const MIN_DURATION_SECONDS = 60;
 
 const ANALYZING_STEPS = [
   'Listening to your pitch pacing & tone...',
@@ -56,62 +54,56 @@ interface InterviewRecordingScreenProps {
   session: Session;
 }
 
-export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> = ({
-  route,
-  navigation,
-  session,
-}) => {
+export const InterviewRecordingScreen: React.FC<
+  InterviewRecordingScreenProps
+> = ({route, navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
 
   const {experienceLevel, recordingMode, targetRole} = route.params;
 
-  // Recording states
   const [isRecording, setIsRecording] = useState(false);
-  const [recordedResult, setRecordedResult] = useState<MediaRecordingResult | null>(null);
+  const [recordedResult, setRecordedResult] =
+    useState<MediaRecordingResult | null>(null);
   const [secondsElapsed, setSecondsElapsed] = useState(0);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
 
-  // Analysis loading states
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisStep, setAnalysisStep] = useState(0);
 
-  // Timer Ref
   const timerIntervalRef = useRef<any>(null);
+  const secondsElapsedRef = useRef(0);
 
-  // Animations
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const waveAnims = useRef([
-    new Animated.Value(0.3),
+    new Animated.Value(0.35),
     new Animated.Value(0.7),
-    new Animated.Value(0.4),
+    new Animated.Value(0.45),
     new Animated.Value(0.9),
-    new Animated.Value(0.5),
+    new Animated.Value(0.55),
     new Animated.Value(0.8),
-    new Animated.Value(0.3),
+    new Animated.Value(0.35),
   ]).current;
 
-  // Pulse animation for recording ring
   useEffect(() => {
     let loop: Animated.CompositeAnimation;
     if (isRecording) {
       loop = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
-            toValue: 1.22,
-            duration: 800,
+            toValue: 1.24,
+            duration: 750,
             useNativeDriver: true,
           }),
           Animated.timing(pulseAnim, {
             toValue: 1,
-            duration: 800,
+            duration: 750,
             useNativeDriver: true,
           }),
         ]),
       );
       loop.start();
 
-      // Sound bar jitter animation
       const barInterval = setInterval(() => {
         waveAnims.forEach(anim => {
           Animated.timing(anim, {
@@ -131,7 +123,6 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
     }
   }, [isRecording, pulseAnim, waveAnims]);
 
-  // Clean up on unmount
   useEffect(() => {
     return () => {
       if (timerIntervalRef.current) {
@@ -142,33 +133,30 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
     };
   }, []);
 
-  // Format seconds to mm:ss
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
     const s = secs % 60;
     return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  // Coaching cue prompt based on elapsed time
   const getCoachingCue = () => {
     if (!isRecording && !recordedResult) {
-      return 'Press the button below when you are ready to begin.';
+      return 'Press the studio button below when you are ready to begin your 60–90s pitch.';
     }
     if (secondsElapsed < 20) {
-      return 'Step 1: Introduce yourself, your background/degree, and core specialty.';
+      return 'Step 1: Introduce yourself, your background, and core specialty.';
     }
     if (secondsElapsed < 60) {
       return experienceLevel === 'fresher'
-        ? 'Step 2: Highlight your best project, tech stack used, and the problem solved.'
-        : 'Step 2: Highlight a key career win with quantifiable metrics & business impact.';
+        ? 'Step 2: Highlight your strongest project, stack, and the problem solved.'
+        : 'Step 2: Share a key career win with measurable impact & ownership.';
     }
     if (secondsElapsed < 80) {
-      return 'Step 3: State why this role excites you and the unique value you will deliver.';
+      return 'Step 3: Explain why this role excites you and the value you bring.';
     }
-    return 'Wrapping up: Deliver a confident closing sentence before 1:30!';
+    return 'Wrapping up: Deliver a crisp, confident closing sentence before 01:30!';
   };
 
-  // Auto-stop at 90s
   const handleStopRecording = useCallback(async () => {
     if (timerIntervalRef.current) {
       clearInterval(timerIntervalRef.current);
@@ -177,14 +165,16 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
     setIsRecording(false);
 
     try {
-      const result = await stopNativeAudioRecording(secondsElapsed);
+      const result = await stopNativeAudioRecording(secondsElapsedRef.current);
       setRecordedResult(result);
     } catch (err: any) {
-      Alert.alert('Recording Error', err?.message || 'Failed to finish recording');
+      Alert.alert(
+        'Recording Error',
+        err?.message || 'Failed to finish recording',
+      );
     }
-  }, [secondsElapsed]);
+  }, []);
 
-  // Start audio recording
   const handleStartAudioRecording = async () => {
     const hasPermission = await requestAudioPermission();
     if (!hasPermission) {
@@ -197,6 +187,7 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
 
     setRecordedResult(null);
     setSecondsElapsed(0);
+    secondsElapsedRef.current = 0;
 
     const started = await startNativeAudioRecording();
     if (!started) {
@@ -209,6 +200,7 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
     timerIntervalRef.current = setInterval(() => {
       setSecondsElapsed(prev => {
         const next = prev + 1;
+        secondsElapsedRef.current = next;
         if (next >= MAX_DURATION_SECONDS) {
           handleStopRecording();
           return MAX_DURATION_SECONDS;
@@ -218,7 +210,6 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
     }, 1000);
   };
 
-  // Launch video recording
   const handleLaunchVideoRecording = async () => {
     const hasCamera = await requestCameraPermission();
     const hasAudio = await requestAudioPermission();
@@ -242,7 +233,6 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
     }
   };
 
-  // Audio preview playback toggle
   const handleTogglePlayback = async () => {
     if (!recordedResult?.uri) return;
 
@@ -258,15 +248,14 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
     }
   };
 
-  // Retake
   const handleRetake = () => {
     stopNativeAudio();
     setIsPlayingAudio(false);
     setRecordedResult(null);
     setSecondsElapsed(0);
+    secondsElapsedRef.current = 0;
   };
 
-  // Submit to AI
   const handleSubmitAnalysis = async () => {
     if (!recordedResult && secondsElapsed < 10) {
       Alert.alert(
@@ -286,7 +275,9 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
     try {
       const duration = recordedResult?.durationSeconds || secondsElapsed || 60;
       const mediaBase64 = recordedResult?.base64;
-      const mimeType = recordedResult?.mimeType || (recordingMode === 'video' ? 'video/mp4' : 'audio/mp4');
+      const mimeType =
+        recordedResult?.mimeType ||
+        (recordingMode === 'video' ? 'video/mp4' : 'audio/mp4');
 
       const analysis = await analyzeInterviewIntro({
         experienceLevel,
@@ -299,13 +290,11 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
 
       clearInterval(stepInterval);
 
-      // Save to Supabase and local cache
       const userId = session?.user?.id || 'guest-user';
       const savedSession = await saveInterviewSession(userId, analysis);
 
       setAnalyzing(false);
 
-      // Navigate to results
       navigation.replace('InterviewResult', {
         analysis: savedSession,
       });
@@ -314,132 +303,106 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
       setAnalyzing(false);
       Alert.alert(
         'Analysis Failed',
-        error?.message || 'An error occurred while evaluating your pitch. Please try again.',
+        error?.message ||
+          'An error occurred while evaluating your pitch. Please try again.',
       );
     }
   };
 
-  // Progress percentage calculation
+  const handleBack = () => {
+    if (isRecording) {
+      Alert.alert(
+        'Cancel Recording?',
+        'Are you sure you want to discard your current recording?',
+        [
+          {text: 'Keep Recording', style: 'cancel'},
+          {
+            text: 'Discard',
+            style: 'destructive',
+            onPress: () => {
+              cancelNativeAudioRecording();
+              navigation.goBack();
+            },
+          },
+        ],
+      );
+    } else {
+      navigation.goBack();
+    }
+  };
+
   const progressRatio = Math.min(1, secondsElapsed / MAX_DURATION_SECONDS);
 
-  // Status color for progress
   const getTimerColor = () => {
-    if (secondsElapsed < MIN_DURATION_SECONDS) return '#D9822B'; // Orange/amber (under 60s)
-    if (secondsElapsed <= 85) return '#5B8266'; // Green (optimal 60-85s)
-    return '#C25953'; // Red (approaching 90s)
+    if (secondsElapsed < MIN_DURATION_SECONDS) return colors.warning;
+    if (secondsElapsed <= 85) return colors.success;
+    return colors.error;
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <LinearGradient
         colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
         style={styles.gradient}>
-        {/* Header */}
-        <View
-          style={[
-            styles.header,
-            {
-              paddingTop: Math.max(insets.top, 14) + SPACING.xs,
-              backgroundColor: colors.bgDark,
-              borderBottomColor: colors.border,
-            },
-          ]}>
-          <TouchableOpacity
-            onPress={() => {
-              if (isRecording) {
-                Alert.alert(
-                  'Cancel Recording?',
-                  'Are you sure you want to discard your current recording?',
-                  [
-                    {text: 'Keep Recording', style: 'cancel'},
-                    {
-                      text: 'Discard',
-                      style: 'destructive',
-                      onPress: () => {
-                        cancelNativeAudioRecording();
-                        navigation.goBack();
-                      },
-                    },
-                  ],
-                );
-              } else {
-                navigation.goBack();
-              }
-            }}
+        <ScreenHeader
+          title={targetRole}
+          subtitle={`${experienceLevel === 'fresher' ? 'Fresher' : 'Experienced'} • ${recordingMode === 'video' ? 'Video Pitch' : 'Audio Pitch'}`}
+          onBack={handleBack}
+          backIcon="close"
+        />
+
+        {/* Studio Body */}
+        <View style={styles.body}>
+          {/* Timer & Progress Card */}
+          <View
             style={[
-              styles.backButton,
+              styles.timerCard,
               {
                 backgroundColor: colors.bgCard,
                 borderColor: colors.border,
               },
-            ]}
-            activeOpacity={0.7}>
-            <Icon name="close" size={20} color={colors.textPrimary} />
-          </TouchableOpacity>
-
-          <View style={styles.headerInfo}>
-            <Text style={[styles.headerRole, {color: colors.textPrimary}]}>
-              {targetRole}
-            </Text>
-            <View style={styles.headerBadgeRow}>
-              <View
-                style={[
-                  styles.miniBadge,
-                  {backgroundColor: colors.accentSoft},
-                ]}>
-                <Text style={[styles.miniBadgeText, {color: colors.primaryStart}]}>
-                  {experienceLevel === 'fresher' ? 'Fresher' : 'Experienced'}
-                </Text>
-              </View>
-              <View
-                style={[
-                  styles.miniBadge,
-                  {backgroundColor: colors.bgCardLight},
-                ]}>
-                <Text style={[styles.miniBadgeText, {color: colors.textSecondary}]}>
-                  {recordingMode === 'video' ? 'Video Pitch' : 'Audio Pitch'}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={{width: 40}} />
-        </View>
-
-        {/* Studio Center Body */}
-        <View style={styles.body}>
-          {/* Digital Timer & Target Indicator */}
-          <View style={styles.timerContainer}>
-            <Text style={[styles.timerValue, {color: getTimerColor()}]}>
-              {formatTime(secondsElapsed)}
-            </Text>
-            <Text style={[styles.timerLimit, {color: colors.textMuted}]}>
-              / 01:30 MAX
-            </Text>
-          </View>
-
-          {/* Progress Bar with 60s milestone */}
-          <View style={[styles.progressTrack, {backgroundColor: colors.bgCardLight}]}>
-            <View
-              style={[
-                styles.progressBar,
-                {
-                  width: `${progressRatio * 100}%`,
-                  backgroundColor: getTimerColor(),
-                },
-              ]}
-            />
-            {/* 60s Indicator Tick */}
-            <View
-              style={[
-                styles.targetTick,
-                {left: `${(MIN_DURATION_SECONDS / MAX_DURATION_SECONDS) * 100}%`},
-              ]}>
-              <View style={[styles.tickLine, {backgroundColor: colors.primaryStart}]} />
-              <Text style={[styles.tickLabel, {color: colors.primaryStart}]}>
-                1:00 min
+            ]}>
+            <View style={styles.timerContainer}>
+              <Text style={[styles.timerValue, {color: getTimerColor()}]}>
+                {formatTime(secondsElapsed)}
               </Text>
+              <Text style={[styles.timerLimit, {color: colors.textMuted}]}>
+                / 01:30
+              </Text>
+            </View>
+
+            <View
+              style={[styles.progressTrack, {backgroundColor: colors.bgInput}]}>
+              <View
+                style={[
+                  styles.progressBar,
+                  {
+                    width: `${progressRatio * 100}%`,
+                    backgroundColor: getTimerColor(),
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.targetTick,
+                  {
+                    left: `${
+                      (MIN_DURATION_SECONDS / MAX_DURATION_SECONDS) * 100
+                    }%`,
+                  },
+                ]}>
+                <View
+                  style={[
+                    styles.tickLine,
+                    {backgroundColor: colors.primaryStart},
+                  ]}
+                />
+                <Text
+                  style={[styles.tickLabel, {color: colors.primaryStart}]}>
+                  1:00 optimal
+                </Text>
+              </View>
             </View>
           </View>
 
@@ -448,18 +411,13 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
             style={[
               styles.cueBox,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
+                backgroundColor: colors.accentTint,
+                borderColor: colors.accentBorder,
               },
             ]}>
             <View style={styles.cueHeader}>
-              <Icon
-                name="bulb-outline"
-                size={16}
-                color={colors.primaryStart}
-                style={{marginRight: 6}}
-              />
-              <Text style={[styles.cueLabel, {color: colors.primaryStart}]}>
+              <Icon name="bulb-outline" size={15} color={colors.accent} />
+              <Text style={[styles.cueLabel, {color: colors.accent}]}>
                 LIVE COACH CUE
               </Text>
             </View>
@@ -468,72 +426,71 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
             </Text>
           </View>
 
-          {/* Central Recording Interaction Area */}
+          {/* Recording Stage */}
           <View style={styles.centerInteraction}>
             {recordingMode === 'video' ? (
-              // VIDEO MODE UI
-              <View style={styles.videoModeContainer}>
-                {recordedResult ? (
-                  // Video Recorded State
+              recordedResult ? (
+                <View
+                  style={[
+                    styles.videoPreviewCard,
+                    {
+                      backgroundColor: colors.bgCard,
+                      borderColor: colors.successBorder,
+                    },
+                  ]}>
                   <View
                     style={[
-                      styles.videoPreviewCard,
-                      {
-                        backgroundColor: colors.bgCard,
-                        borderColor: colors.border,
-                      },
+                      styles.videoIconCircle,
+                      {backgroundColor: colors.successSoft},
                     ]}>
-                    <View
-                      style={[
-                        styles.videoIconCircle,
-                        {backgroundColor: 'rgba(91, 130, 102, 0.15)'},
-                      ]}>
-                      <Icon name="videocam" size={36} color="#5B8266" />
-                    </View>
-                    <Text
-                      style={[styles.previewReadyTitle, {color: colors.textPrimary}]}>
-                      Video Intro Captured!
-                    </Text>
-                    <Text
-                      style={[styles.previewReadyDesc, {color: colors.textSecondary}]}>
-                      Duration: {recordedResult.durationSeconds}s
-                      {recordedResult.durationSeconds >= MIN_DURATION_SECONDS
-                        ? ' • Optimal timing achieved'
-                        : ' • Under 1 min'}
-                    </Text>
+                    <Icon name="videocam" size={34} color={colors.success} />
                   </View>
-                ) : (
-                  // Ready to Record Video State
-                  <View style={styles.videoReadyBox}>
-                    <TouchableOpacity
-                      style={styles.cameraLaunchBtn}
-                      activeOpacity={0.85}
-                      onPress={handleLaunchVideoRecording}>
-                      <LinearGradient
-                        colors={[colors.primaryStart, colors.primaryEnd]}
-                        style={styles.cameraLaunchGradient}
-                        start={{x: 0, y: 0}}
-                        end={{x: 1, y: 1}}>
-                        <Icon name="videocam" size={42} color="#FFFFFF" />
-                        <Text style={styles.cameraLaunchText}>
-                          Open Camera & Record (Max 90s)
-                        </Text>
-                      </LinearGradient>
-                    </TouchableOpacity>
-                    <Text
-                      style={[
-                        styles.cameraHint,
-                        {color: colors.textSecondary},
-                      ]}>
-                      Position your phone at eye level. Speak naturally and finish within 1:30.
-                    </Text>
-                  </View>
-                )}
-              </View>
+                  <Text
+                    style={[
+                      styles.previewReadyTitle,
+                      {color: colors.textPrimary},
+                    ]}>
+                    Video Intro Captured!
+                  </Text>
+                  <Text
+                    style={[
+                      styles.previewReadyDesc,
+                      {color: colors.textSecondary},
+                    ]}>
+                    Duration: {recordedResult.durationSeconds}s
+                    {recordedResult.durationSeconds >= MIN_DURATION_SECONDS
+                      ? ' • Optimal timing achieved'
+                      : ' • Under 1 min'}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.videoReadyBox}>
+                  <TouchableOpacity
+                    style={styles.cameraLaunchBtn}
+                    activeOpacity={0.88}
+                    onPress={handleLaunchVideoRecording}>
+                    <LinearGradient
+                      colors={[colors.primaryStart, colors.primaryEnd]}
+                      style={styles.cameraLaunchGradient}
+                      start={{x: 0, y: 0}}
+                      end={{x: 1, y: 1}}>
+                      <Icon name="videocam" size={40} color="#FFFFFF" />
+                      <Text style={styles.cameraLaunchText}>
+                        Open Camera & Record (Max 90s)
+                      </Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                  <Text
+                    style={[
+                      styles.cameraHint,
+                      {color: colors.textSecondary},
+                    ]}>
+                    Position your phone at eye level. Speak naturally and wrap up within 1:30.
+                  </Text>
+                </View>
+              )
             ) : (
-              // AUDIO ONLY MODE UI
               <View style={styles.audioModeContainer}>
-                {/* Audio Waveform visualization */}
                 {isRecording && (
                   <View style={styles.waveformContainer}>
                     {waveAnims.map((anim, idx) => (
@@ -551,14 +508,13 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
                   </View>
                 )}
 
-                {/* Big Microphone Recording Button */}
                 <View style={styles.micButtonWrap}>
                   {isRecording && (
                     <Animated.View
                       style={[
                         styles.pulseRing,
                         {
-                          borderColor: colors.primaryStart,
+                          borderColor: colors.error,
                           transform: [{scale: pulseAnim}],
                         },
                       ]}
@@ -570,11 +526,11 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
                       styles.micMainBtn,
                       {
                         backgroundColor: isRecording
-                          ? '#C25953'
+                          ? colors.error
                           : colors.primaryStart,
                       },
                     ]}
-                    activeOpacity={0.8}
+                    activeOpacity={0.85}
                     onPress={() => {
                       if (isRecording) {
                         handleStopRecording();
@@ -584,7 +540,7 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
                     }}>
                     <Icon
                       name={isRecording ? 'stop' : 'mic'}
-                      size={36}
+                      size={34}
                       color="#FFFFFF"
                     />
                   </TouchableOpacity>
@@ -593,16 +549,19 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
                 <Text
                   style={[
                     styles.micStatusText,
-                    {color: isRecording ? colors.primaryStart : colors.textPrimary},
+                    {
+                      color: isRecording
+                        ? colors.primaryStart
+                        : colors.textPrimary,
+                    },
                   ]}>
                   {isRecording
                     ? 'Recording Intro... Tap to Finish'
                     : recordedResult
                     ? 'Recording Completed'
-                    : 'Tap Mic to Start (1m to 1:30s)'}
+                    : 'Tap Mic to Start (60–90s)'}
                 </Text>
 
-                {/* Audio Playback Review Button if recorded */}
                 {recordedResult && !isRecording && (
                   <TouchableOpacity
                     style={[
@@ -612,17 +571,19 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
                         borderColor: colors.border,
                       },
                     ]}
-                    activeOpacity={0.7}
+                    activeOpacity={0.75}
                     onPress={handleTogglePlayback}>
                     <Icon
                       name={isPlayingAudio ? 'pause' : 'play'}
-                      size={18}
+                      size={16}
                       color={colors.primaryStart}
-                      style={{marginRight: 6}}
                     />
                     <Text
-                      style={[styles.playbackBtnText, {color: colors.textPrimary}]}>
-                      {isPlayingAudio ? 'Pause Playback' : 'Listen to Recording'}
+                      style={[
+                        styles.playbackBtnText,
+                        {color: colors.textPrimary},
+                      ]}>
+                      {isPlayingAudio ? 'Pause Playback' : 'Listen to Take'}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -631,7 +592,7 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
           </View>
         </View>
 
-        {/* Footer Actions */}
+        {/* Footer */}
         <View
           style={[
             styles.footer,
@@ -643,7 +604,6 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
           ]}>
           {recordedResult ? (
             <View style={styles.reviewActionsRow}>
-              {/* Retake Button */}
               <TouchableOpacity
                 style={[
                   styles.retakeBtn,
@@ -654,50 +614,32 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
                 ]}
                 activeOpacity={0.8}
                 onPress={handleRetake}>
-                <Icon
-                  name="refresh"
-                  size={18}
-                  color={colors.textSecondary}
-                  style={{marginRight: 6}}
-                />
+                <Icon name="refresh" size={17} color={colors.textSecondary} />
                 <Text style={[styles.retakeText, {color: colors.textPrimary}]}>
-                  Retake Drill
+                  Retake
                 </Text>
               </TouchableOpacity>
 
-              {/* Submit & Analyze Button */}
               <TouchableOpacity
                 style={styles.submitBtn}
-                activeOpacity={0.85}
+                activeOpacity={0.88}
                 onPress={handleSubmitAnalysis}>
                 <LinearGradient
                   colors={[colors.primaryStart, colors.primaryEnd]}
                   style={styles.submitBtnGradient}
                   start={{x: 0, y: 0}}
                   end={{x: 1, y: 0}}>
-                  <Icon
-                    name="sparkles"
-                    size={18}
-                    color="#FFFFFF"
-                    style={{marginRight: 8}}
-                  />
-                  <Text style={styles.submitBtnText}>
-                    Analyze My Pitch
-                  </Text>
+                  <Icon name="sparkles" size={17} color="#FFFFFF" />
+                  <Text style={styles.submitBtnText}>Analyze My Pitch</Text>
                 </LinearGradient>
               </TouchableOpacity>
             </View>
           ) : isRecording ? (
             <TouchableOpacity
-              style={[styles.stopBottomBtn, {backgroundColor: '#C25953'}]}
-              activeOpacity={0.85}
+              style={[styles.stopBottomBtn, {backgroundColor: colors.error}]}
+              activeOpacity={0.88}
               onPress={handleStopRecording}>
-              <Icon
-                name="stop-circle"
-                size={22}
-                color="#FFFFFF"
-                style={{marginRight: 8}}
-              />
+              <Icon name="stop-circle" size={21} color="#FFFFFF" />
               <Text style={styles.stopBottomBtnText}>
                 Finish & Review Pitch
               </Text>
@@ -706,15 +648,15 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
             <View style={styles.hintFooter}>
               <Text
                 style={[styles.hintFooterText, {color: colors.textSecondary}]}>
-                Target duration is 60s–90s. Recording stops automatically at 1:30.
+                Target duration is 60s–90s. Stops automatically at 01:30.
               </Text>
             </View>
           )}
         </View>
 
-        {/* Analyzing Modal Overlay */}
         {analyzing && (
-          <View style={styles.analyzingOverlay}>
+          <View
+            style={[styles.analyzingOverlay, {backgroundColor: colors.overlay}]}>
             <View
               style={[
                 styles.analyzingCard,
@@ -723,30 +665,34 @@ export const InterviewRecordingScreen: React.FC<InterviewRecordingScreenProps> =
                   borderColor: colors.border,
                 },
               ]}>
-              <View style={styles.analyzingSpinnerWrap}>
-                <ActivityIndicator size="large" color={colors.primaryStart} />
-              </View>
-
+              <ActivityIndicator
+                size="large"
+                color={colors.primaryStart}
+                style={styles.analyzingSpinnerWrap}
+              />
               <Text
                 style={[styles.analyzingTitle, {color: colors.textPrimary}]}>
                 Evaluating Your Pitch
               </Text>
-
               <Text
-                style={[styles.analyzingStepText, {color: colors.textSecondary}]}>
+                style={[
+                  styles.analyzingStepText,
+                  {color: colors.textSecondary},
+                ]}>
                 {ANALYZING_STEPS[analysisStep]}
               </Text>
-
               <View
                 style={[
                   styles.analyzingProgressTrack,
-                  {backgroundColor: colors.bgCardLight},
+                  {backgroundColor: colors.bgInput},
                 ]}>
                 <View
                   style={[
                     styles.analyzingProgressBar,
                     {
-                      width: `${((analysisStep + 1) / ANALYZING_STEPS.length) * 100}%`,
+                      width: `${
+                        ((analysisStep + 1) / ANALYZING_STEPS.length) * 100
+                      }%`,
                       backgroundColor: colors.primaryStart,
                     },
                   ]}
@@ -767,64 +713,37 @@ const styles = StyleSheet.create({
   gradient: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  headerInfo: {
-    alignItems: 'center',
-  },
-  headerRole: {
-    fontFamily: FONTS.bold,
-    fontSize: 16,
-    marginBottom: 2,
-  },
-  headerBadgeRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  miniBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: RADIUS.full,
-  },
-  miniBadgeText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 10,
-    textTransform: 'uppercase',
-  },
   body: {
     flex: 1,
-    paddingHorizontal: SPACING.md,
-    paddingTop: SPACING.md,
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md + 2,
     alignItems: 'center',
+  },
+  timerCard: {
+    width: '100%',
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: SPACING.md + 2,
+    paddingBottom: SPACING.lg + 4,
+    alignItems: 'center',
+    marginBottom: SPACING.md,
   },
   timerContainer: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    marginBottom: 8,
+    marginBottom: SPACING.sm + 4,
   },
   timerValue: {
-    fontFamily: FONTS.bold,
-    fontSize: 44,
-    letterSpacing: 1,
+    fontFamily: FONTS.extraBold,
+    fontSize: 42,
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
   },
   timerLimit: {
     fontFamily: FONTS.semiBold,
-    fontSize: 14,
+    fontSize: 15,
     marginLeft: 6,
+    fontVariant: ['tabular-nums'],
   },
   progressTrack: {
     width: '100%',
@@ -832,7 +751,6 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     overflow: 'visible',
     position: 'relative',
-    marginBottom: SPACING.lg,
   },
   progressBar: {
     height: '100%',
@@ -840,49 +758,47 @@ const styles = StyleSheet.create({
   },
   targetTick: {
     position: 'absolute',
-    top: -2,
+    top: -3,
     alignItems: 'center',
+    transform: [{translateX: -24}],
   },
   tickLine: {
     width: 2,
-    height: 12,
+    height: 14,
     borderRadius: 1,
   },
   tickLabel: {
     fontFamily: FONTS.semiBold,
     fontSize: 10,
-    marginTop: 2,
+    marginTop: 3,
   },
   cueBox: {
     width: '100%',
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
-    padding: SPACING.sm + 2,
-    marginBottom: SPACING.lg,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
   },
   cueHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
     marginBottom: 4,
   },
   cueLabel: {
     fontFamily: FONTS.bold,
-    fontSize: 11,
-    letterSpacing: 0.5,
+    fontSize: 10.5,
+    letterSpacing: 0.7,
   },
   cueText: {
     fontFamily: FONTS.medium,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 13.5,
+    lineHeight: 19,
   },
   centerInteraction: {
     flex: 1,
     width: '100%',
     justifyContent: 'center',
-    alignItems: 'center',
-  },
-  videoModeContainer: {
-    width: '100%',
     alignItems: 'center',
   },
   videoReadyBox: {
@@ -891,7 +807,7 @@ const styles = StyleSheet.create({
   },
   cameraLaunchBtn: {
     width: '100%',
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     overflow: 'hidden',
     marginBottom: SPACING.md,
   },
@@ -899,30 +815,31 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 10,
   },
   cameraLaunchText: {
     fontFamily: FONTS.bold,
-    fontSize: 16,
+    fontSize: 15.5,
     color: '#FFFFFF',
-    marginTop: 12,
   },
   cameraHint: {
     fontFamily: FONTS.regular,
-    fontSize: 12,
+    fontSize: 12.5,
     textAlign: 'center',
+    lineHeight: 18,
     paddingHorizontal: SPACING.md,
   },
   videoPreviewCard: {
     width: '100%',
     padding: SPACING.lg,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     alignItems: 'center',
   },
   videoIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
@@ -943,40 +860,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    height: 48,
+    height: 44,
     marginBottom: SPACING.md,
   },
   waveBar: {
     width: 6,
-    height: 40,
+    height: 36,
     borderRadius: 3,
   },
   micButtonWrap: {
-    width: 100,
-    height: 100,
+    width: 106,
+    height: 106,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
-    position: 'relative',
+    marginBottom: 14,
   },
   pulseRing: {
     position: 'absolute',
-    width: 110,
-    height: 110,
-    borderRadius: 55,
+    width: 106,
+    height: 106,
+    borderRadius: 53,
     borderWidth: 2,
   },
   micMainBtn: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
+    width: 82,
+    height: 82,
+    borderRadius: 41,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 6,
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
   },
   micStatusText: {
     fontFamily: FONTS.semiBold,
@@ -986,32 +897,34 @@ const styles = StyleSheet.create({
   playbackBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 7,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: RADIUS.full,
     borderWidth: 1,
-    marginTop: 8,
+    marginTop: 4,
   },
   playbackBtnText: {
     fontFamily: FONTS.semiBold,
     fontSize: 13,
   },
   footer: {
-    paddingHorizontal: SPACING.md,
-    paddingTop: SPACING.sm,
-    borderTopWidth: 1,
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.sm + 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   reviewActionsRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
   },
   retakeBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 52,
-    borderRadius: RADIUS.md,
+    gap: 6,
+    height: 50,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
   },
   retakeText: {
@@ -1020,14 +933,15 @@ const styles = StyleSheet.create({
   },
   submitBtn: {
     flex: 2,
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     overflow: 'hidden',
   },
   submitBtnGradient: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 52,
+    gap: 8,
+    height: 50,
   },
   submitBtnText: {
     fontFamily: FONTS.bold,
@@ -1038,8 +952,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 52,
-    borderRadius: RADIUS.md,
+    gap: 8,
+    height: 50,
+    borderRadius: RADIUS.lg,
   },
   stopBottomBtnText: {
     fontFamily: FONTS.bold,
@@ -1055,19 +970,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   analyzingOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(18, 17, 16, 0.92)',
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: SPACING.lg,
   },
   analyzingCard: {
     width: '100%',
-    padding: SPACING.lg,
+    maxWidth: 340,
+    padding: SPACING.xl,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     alignItems: 'center',
@@ -1078,7 +989,7 @@ const styles = StyleSheet.create({
   analyzingTitle: {
     fontFamily: FONTS.bold,
     fontSize: 18,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   analyzingStepText: {
     fontFamily: FONTS.medium,

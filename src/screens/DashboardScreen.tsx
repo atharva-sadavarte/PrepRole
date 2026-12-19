@@ -1,28 +1,26 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   Animated,
-  Dimensions,
   StatusBar,
   ScrollView,
   Image,
   Alert,
+  Platform,
 } from 'react-native';
 import LinearGradient from '../components/LinearGradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
-import { COLORS, SPACING, RADIUS, ICON_SIZES, FONTS } from '../lib/theme';
+import { SPACING, RADIUS, FONTS } from '../lib/theme';
 import { getUserAnalyses } from '../services/resumeService';
 import { ResumeAnalysisRecord } from '../types/resume';
 import { useQuota } from '../context/QuotaContext';
 import PaywallModal from '../components/PaywallModal';
 import Icon from '../components/Icon';
 import type { Session } from '@supabase/supabase-js';
-
-const { width } = Dimensions.get('window');
 
 interface DashboardScreenProps {
   session: Session;
@@ -33,7 +31,6 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const {
-    quota,
     isPro,
     creditsRemaining,
     refreshQuota,
@@ -42,80 +39,60 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
     openPaywall,
     closePaywall,
   } = useQuota();
+
   const [recentScans, setRecentScans] = useState<ResumeAnalysisRecord[]>([]);
+  const [featuredOpen, setFeaturedOpen] = useState(true);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(20)).current;
-  const cardAnims = useRef([
-    new Animated.Value(0),
-    new Animated.Value(0),
-    new Animated.Value(0),
-    new Animated.Value(0),
-  ]).current;
+  const slideAnim = useRef(new Animated.Value(12)).current;
 
   const user = session.user;
   const userName =
     user.user_metadata?.full_name || user.user_metadata?.name || 'User';
+  const firstName = userName.split(' ')[0] || userName;
   const userAvatar = user.user_metadata?.avatar_url;
 
+  const loadDashboardData = useCallback(async () => {
+    try {
+      const scans = await getUserAnalyses(session.user.id);
+      setRecentScans(scans);
+      refreshQuota();
+    } catch (err) {
+      console.warn('Dashboard scans notice:', err);
+    }
+  }, [session.user.id, refreshQuota]);
+
   useEffect(() => {
-    const fetchScans = async () => {
-      try {
-        const scans = await getUserAnalyses(session.user.id);
-        setRecentScans(scans);
-        refreshQuota();
-      } catch (err) {
-        console.warn('Dashboard scans notice:', err);
-      }
-    };
-    fetchScans();
+    loadDashboardData();
 
-    Animated.sequence([
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 450,
-          useNativeDriver: true,
-        }),
-        Animated.timing(slideAnim, {
-          toValue: 0,
-          duration: 450,
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.stagger(
-        90,
-        cardAnims.map(anim =>
-          Animated.spring(anim, {
-            toValue: 1,
-            tension: 55,
-            friction: 8,
-            useNativeDriver: true,
-          }),
-        ),
-      ),
+    const unsubscribe = navigation?.addListener?.('focus', () => {
+      loadDashboardData();
+    });
+
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 360,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 360,
+        useNativeDriver: true,
+      }),
     ]).start();
-  }, [session.user.id, fadeAnim, slideAnim, cardAnims]);
 
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good Morning';
-    if (hour < 17) return 'Good Afternoon';
-    return 'Good Evening';
-  };
-
-  const todayFormatted = new Date().toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
+    return unsubscribe;
+  }, [loadDashboardData, navigation, fadeAnim, slideAnim]);
 
   const bestScore =
     recentScans.length > 0
       ? Math.max(...recentScans.map(s => s.overall_score || 0))
       : 0;
 
-  const handleActionPress = (key: 'analyze' | 'interview' | 'pitch' | 'history' | 'learning') => {
+  const handleActionPress = (
+    key: 'analyze' | 'interview' | 'pitch' | 'drill' | 'history' | 'profile',
+  ) => {
     if (key === 'analyze') {
       navigation
         .getParent()
@@ -124,14 +101,32 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
       navigation
         .getParent()
         ?.navigate('HistoryTab', { screen: 'ScoreHistoryMain' });
+    } else if (key === 'profile') {
+      navigation.getParent()?.navigate('ProfileTab');
     } else if (key === 'interview') {
       navigation.navigate('InterviewCoach', { resumeOngoingFromMenu: true });
     } else if (key === 'pitch') {
       navigation.navigate('PitchTrainerMain');
+    } else if (key === 'drill') {
+      navigation.navigate('InterviewSetup');
+    }
+  };
+
+  const handlePlanPress = () => {
+    if (isPro) {
+      Alert.alert(
+        'PrepRole Pro Active',
+        'You have an active Pro subscription with unlimited resume scans, advanced ATS scoring, and interview drills.',
+        [
+          {
+            text: 'Subscription Details',
+            onPress: () => openPaywall('pro_info'),
+          },
+          { text: 'Awesome', style: 'default' },
+        ],
+      );
     } else {
-      navigation
-        .getParent()
-        ?.navigate('HistoryTab', { screen: 'ScoreHistoryMain' });
+      openPaywall(creditsRemaining === 0 ? 'out_of_credits' : 'upgrade');
     }
   };
 
@@ -144,866 +139,700 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
     });
   };
 
+  const getScoreTone = (score: number) => {
+    if (score >= 80) {
+      return {
+        bg: colors.successSoft,
+        border: colors.successBorder,
+        text: colors.success,
+      };
+    }
+    if (score >= 65) {
+      return {
+        bg: colors.warningSoft,
+        border: colors.warningBorder,
+        text: colors.warning,
+      };
+    }
+    return {
+      bg: colors.errorSoft,
+      border: colors.errorBorder,
+      text: colors.error,
+    };
+  };
+
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 12,
+  );
+
+  const exploreItems = [
+    {
+      key: 'analyze' as const,
+      title: 'CV Analyzer',
+      desc: 'ATS scoring & bullet rewrites',
+      icon: 'document-text-outline',
+      iconBg: colors.accentTint,
+      iconColor: colors.primaryStart,
+      topPill: isPro ? 'PRO' : `${creditsRemaining} left`,
+      topPillBg: !isPro && creditsRemaining === 0 ? colors.errorSoft : colors.accentTint,
+      topPillColor: !isPro && creditsRemaining === 0 ? colors.error : colors.primaryStart,
+      onPress: () => handleActionPress('analyze'),
+    },
+    {
+      key: 'history' as const,
+      title: 'Score History',
+      desc: 'Compare past resume reports',
+      icon: 'time-outline',
+      iconBg: colors.successSoft,
+      iconColor: colors.success,
+      bottomPill: recentScans.length > 0 ? `${recentScans.length} Saved` : undefined,
+      bottomPillBg: colors.primaryStart,
+      onPress: () => handleActionPress('history'),
+    },
+    {
+      key: 'interview' as const,
+      title: 'Interview Coach',
+      desc: '10-round AI mock interview',
+      icon: 'chatbubbles-outline',
+      iconBg: colors.accentTint,
+      iconColor: colors.accent,
+      onPress: () => handleActionPress('interview'),
+    },
+    {
+      key: 'pitch' as const,
+      title: 'Pitch Trainer',
+      desc: '6-part elevator pitch studio',
+      icon: 'videocam-outline',
+      iconBg: colors.warningSoft,
+      iconColor: colors.warning,
+      onPress: () => handleActionPress('pitch'),
+    },
+    {
+      key: 'drill' as const,
+      title: '90-Sec Intro Drill',
+      desc: 'Practice pacing & Gold script',
+      icon: 'mic-outline',
+      iconBg: colors.successSoft,
+      iconColor: colors.success,
+      onPress: () => handleActionPress('drill'),
+    },
+    {
+      key: 'plan' as const,
+      title: isPro ? 'Pro Membership' : 'Credits & Pro',
+      desc: isPro ? 'Unlimited scans unlocked' : 'Unlock unlimited AI scans',
+      icon: isPro ? 'diamond-outline' : 'flash-outline',
+      iconBg: colors.accentTint,
+      iconColor: colors.primaryStart,
+      bottomPill: !isPro && creditsRemaining === 0 ? 'Upgrade' : undefined,
+      bottomPillBg: colors.primaryStart,
+      onPress: handlePlanPress,
+    },
+  ];
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bgDark }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <LinearGradient
         colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
         style={styles.gradient}>
-        {/* Fixed Top Brand & Profile Header Bar */}
+        {/* Minimalist Top Header (Wadhwani-style) */}
         <View
           style={[
-            styles.fixedHeader,
+            styles.topBar,
             {
-              paddingTop: Math.max(insets.top, StatusBar.currentHeight || 0) + SPACING.sm,
+              paddingTop: topInset + SPACING.xs + 4,
               backgroundColor: colors.bgDark,
-              borderBottomColor: colors.border,
             },
           ]}>
-          <View style={styles.headerTopBar}>
-            {/* Brand Pill */}
-            <View
+          <View style={styles.brandLockup}>
+            <Image
+              source={require('../assets/brand_icon.png')}
+              style={styles.brandLogo}
+              resizeMode="contain"
+            />
+            <Text style={[styles.brandName, { color: colors.textPrimary }]}>
+              PrepRole
+            </Text>
+          </View>
+
+          <View style={styles.topBarActions}>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={handlePlanPress}
               style={[
-                styles.brandPill,
+                styles.quotaChip,
                 {
-                  backgroundColor: colors.bgCard,
-                  borderColor: colors.border,
-                  shadowColor: colors.cardShadow,
+                  backgroundColor:
+                    !isPro && creditsRemaining === 0
+                      ? colors.errorSoft
+                      : colors.accentTint,
+                  borderColor:
+                    !isPro && creditsRemaining === 0
+                      ? colors.errorBorder
+                      : colors.accentBorder,
                 },
               ]}>
-              <View
+              <Icon
+                name={isPro ? 'diamond' : 'flash'}
+                size={12}
+                color={
+                  !isPro && creditsRemaining === 0
+                    ? colors.error
+                    : colors.primaryStart
+                }
+              />
+              <Text
                 style={[
-                  styles.sparkleIconWrapper,
-                  { backgroundColor: colors.accentSoft },
+                  styles.quotaChipText,
+                  {
+                    color:
+                      !isPro && creditsRemaining === 0
+                        ? colors.error
+                        : colors.primaryStart,
+                  },
                 ]}>
-                <Icon name="sparkles" size={12} color={colors.accent} />
-              </View>
-              <Text style={[styles.brandPillText, { color: colors.textPrimary }]}>
-                PrepRole AI
+                {isPro
+                  ? 'PRO'
+                  : creditsRemaining === 0
+                    ? 'Upgrade'
+                    : `${creditsRemaining} Credits`}
               </Text>
-              {isPro ? (
-                <View
-                  style={[
-                    styles.activeBadgePill,
-                    {
-                      backgroundColor: 'rgba(196, 154, 114, 0.16)',
-                      borderColor: colors.primaryStart,
-                      borderWidth: 1,
-                    },
-                  ]}>
-                  <Icon
-                    name="diamond"
-                    size={10}
-                    color={colors.primaryStart}
-                    style={{ marginRight: 3 }}
-                  />
-                  <Text
-                    style={[
-                      styles.activeBadgeText,
-                      { color: colors.primaryStart },
-                    ]}>
-                    PRO
-                  </Text>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() =>
-                    openPaywall(
-                      creditsRemaining === 0 ? 'out_of_credits' : 'upgrade',
-                    )
-                  }
-                  style={[
-                    styles.activeBadgePill,
-                    {
-                      backgroundColor:
-                        creditsRemaining === 0
-                          ? 'rgba(194, 89, 83, 0.12)'
-                          : colors.accentSoft,
-                      borderColor:
-                        creditsRemaining === 0 ? colors.error : colors.border,
-                      borderWidth: 1,
-                    },
-                  ]}>
-                  <Text
-                    style={[
-                      styles.activeBadgeText,
-                      {
-                        color:
-                          creditsRemaining === 0
-                            ? colors.error
-                            : colors.accent,
-                      },
-                    ]}>
-                    {creditsRemaining === 0 ? 'GET PRO' : 'FREE'}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            </TouchableOpacity>
 
-            {/* Profile Avatar / Quick Nav */}
             <TouchableOpacity
-              onPress={() => navigation.getParent()?.navigate('ProfileTab')}
+              onPress={() => handleActionPress('history')}
+              activeOpacity={0.75}
+              accessibilityLabel="Scan History"
+              style={[
+                styles.headerCircleBtn,
+                { backgroundColor: colors.bgCard, borderColor: colors.border },
+              ]}>
+              <Icon
+                name="time-outline"
+                size={17}
+                color={colors.textSecondary}
+              />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => handleActionPress('profile')}
               activeOpacity={0.8}
-              style={styles.avatarTouchArea}>
+              accessibilityLabel="Open Profile">
               <View
                 style={[
                   styles.avatarRing,
-                  {
-                    borderColor: colors.accent,
-                    backgroundColor: colors.bgCard,
-                    shadowColor: colors.cardShadow,
-                  },
+                  { borderColor: colors.accentBorder, backgroundColor: colors.bgCard },
                 ]}>
                 {userAvatar ? (
                   <Image source={{ uri: userAvatar }} style={styles.avatarImage} />
                 ) : (
-                  <LinearGradient
-                    colors={[colors.primaryStart, colors.primaryEnd]}
-                    style={styles.avatarPlaceholder}>
+                  <View
+                    style={[
+                      styles.avatarPlaceholder,
+                      { backgroundColor: colors.primaryStart },
+                    ]}>
                     <Text style={styles.avatarInitial}>
-                      {userName.charAt(0).toUpperCase()}
+                      {firstName.charAt(0).toUpperCase()}
                     </Text>
-                  </LinearGradient>
+                  </View>
                 )}
               </View>
-              <View style={[styles.onlineDot, { borderColor: colors.bgDark }]} />
             </TouchableOpacity>
           </View>
         </View>
 
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}>
-          {/* Main Content Animation Wrapper */}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 16) + SPACING.xl },
+          ]}>
           <Animated.View
-            style={[
-              styles.contentHeader,
-              { opacity: fadeAnim, transform: [{ translateY: slideAnim }] },
-            ]}>
-            {/* Editorial Greeting */}
-            <View style={styles.greetingWrapper}>
-              <View style={styles.greetingSubRow}>
-                <Text style={[styles.greetingLabel, { color: colors.accent }]}>
-                  {getGreeting().toUpperCase()}
-                </Text>
-                <Text style={[styles.dateSeparator, { color: colors.textMuted }]}>
-                  •
-                </Text>
-                <Text style={[styles.dateText, { color: colors.textSecondary }]}>
-                  {todayFormatted}
-                </Text>
-              </View>
+            style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+            {/* Centered Airy Welcome Greeting */}
+            <View style={styles.welcomeBlock}>
+              <Text style={[styles.welcomeEyebrow, { color: colors.textSecondary }]}>
+                Welcome back,
+              </Text>
               <Text
-                style={[styles.userNameHeadline, { color: colors.textPrimary }]}
+                style={[styles.welcomeName, { color: colors.primaryStart }]}
                 numberOfLines={1}>
                 {userName}
               </Text>
-              <Text style={[styles.headlineSub, { color: colors.textSecondary }]}>
-                Your career readiness & ATS optimization hub
+              <Text style={[styles.welcomeMeta, { color: colors.textMuted }]}>
+                {bestScore > 0
+                  ? `Best ATS Score ${bestScore}/100  •  ${recentScans.length} ${recentScans.length === 1 ? 'Scan' : 'Scans'}`
+                  : 'Your minimalist career & interview studio'}
               </Text>
             </View>
 
-            {/* Executive 3-Metric Strip */}
-            <View style={styles.metricsRow}>
-              {/* Metric 1: Best Score */}
-              <View
-                style={[
-                  styles.metricCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                    shadowColor: colors.cardShadow,
-                  },
-                ]}>
-                <View
-                  style={[
-                    styles.metricIconBg,
-                    { backgroundColor: colors.accentSoft },
-                  ]}>
-                  <Icon name="trophy-outline" size={16} color={colors.accent} />
-                </View>
-                <Text
-                  style={[styles.metricValue, { color: colors.textPrimary }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
-                  {bestScore > 0 ? `${bestScore}` : '—'}
-                </Text>
-                <Text
-                  style={[styles.metricLabel, { color: colors.textSecondary }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
-                  Best Score
-                </Text>
-              </View>
-
-              {/* Metric 2: Total Scans */}
-              <View
-                style={[
-                  styles.metricCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                    shadowColor: colors.cardShadow,
-                  },
-                ]}>
-                <View
-                  style={[
-                    styles.metricIconBg,
-                    { backgroundColor: 'rgba(91, 130, 102, 0.14)' },
-                  ]}
-                >
-                  <Icon name="document-text-outline" size={16} color="#5B8266" />
-                </View>
-                <Text
-                  style={[styles.metricValue, { color: colors.textPrimary }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
-                  {recentScans.length}
-                </Text>
-                <Text
-                  style={[styles.metricLabel, { color: colors.textSecondary }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
-                  Scans Done
-                </Text>
-              </View>
-
-              {/* Metric 3: Target Role / Tier */}
+            {/* Collapsible Horizontal Quick-Start / Recent Evaluations Strip */}
+            <View style={styles.carouselSection}>
               <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => {
-                  if (isPro) {
-                    Alert.alert(
-                      'PrepRole Pro Active',
-                      'You have an active Pro subscription with unlimited resume scans, advanced ATS scoring, and interview drills.',
-                      [
-                        {
-                          text: 'Subscription Details',
-                          onPress: () => openPaywall('pro_info'),
-                        },
-                        { text: 'Awesome', style: 'default' },
-                      ],
-                    );
-                  } else {
-                    openPaywall(
-                      creditsRemaining === 0 ? 'out_of_credits' : 'upgrade',
-                    );
-                  }
-                }}
-                style={[
-                  styles.metricCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: isPro ? colors.primaryStart : colors.border,
-                    shadowColor: colors.cardShadow,
-                  },
-                ]}>
-                <View
-                  style={[
-                    styles.metricIconBg,
-                    {
-                      backgroundColor: isPro
-                        ? 'rgba(196, 154, 114, 0.16)'
-                        : 'rgba(217, 130, 43, 0.14)',
-                    },
-                  ]}>
-                  <Icon
-                    name={isPro ? 'diamond' : 'flash'}
-                    size={16}
-                    color={isPro ? colors.primaryStart : '#D9822B'}
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.metricValue,
-                    {
-                      color: isPro ? colors.primaryStart : colors.textPrimary,
-                    },
-                  ]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
-                  {isPro
-                    ? 'PRO'
-                    : creditsRemaining === 0
-                      ? '0 Left'
-                      : `${creditsRemaining} Left`}
-                </Text>
-                <Text
-                  style={[styles.metricLabel, { color: colors.textSecondary }]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit>
-                  {isPro
-                    ? 'Unlimited'
-                    : creditsRemaining === 1
-                      ? 'Free Scan'
-                      : 'Free Scans'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Spotlight Banner Card */}
-            <View
-              style={[
-                styles.spotlightCard,
-                {
-                  backgroundColor: colors.bgCard,
-                  borderColor: colors.border,
-                  shadowColor: colors.cardShadow,
-                },
-              ]}>
-              <View style={styles.spotlightHeaderRow}>
-                <View
-                  style={[
-                    styles.spotlightTag,
-                    { backgroundColor: colors.accentSoft },
-                  ]}>
-                  <Icon
-                    name="flash"
-                    size={11}
-                    color={colors.accent}
-                    style={{ marginRight: 4 }}
-                  />
-                  <Text style={[styles.spotlightTagText, { color: colors.accent }]}>
-                    AI CV OPTIMIZER
-                  </Text>
-                </View>
-                <Text style={[styles.spotlightVersion, { color: colors.textMuted }]}>
-                  ATS v2.4
-                </Text>
-              </View>
-
-              <Text
-                style={[styles.spotlightTitle, { color: colors.textPrimary }]}>
-                Benchmark Your Resume Against ATS Standards
-              </Text>
-              <Text
-                style={[styles.spotlightDesc, { color: colors.textSecondary }]}>
-                Get instant 5-pillar scoring, keyword gap diagnostics, and
-                personalized bullet rewrites to beat the filter.
-              </Text>
-
-              {/* Dual Action Buttons */}
-              <View style={styles.spotlightActionsRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.primaryCtaBtn,
-                    { backgroundColor: colors.primaryStart },
-                  ]}
-                  activeOpacity={0.85}
-                  onPress={() => handleActionPress('analyze')}>
-                  <Text style={styles.primaryCtaText} numberOfLines={1}>
-                    Scan Resume
-                  </Text>
-                  <Icon
-                    name="arrow-forward"
-                    size={14}
-                    color="#FFFFFF"
-                    style={{ marginLeft: 6 }}
-                  />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.secondaryCtaBtn,
-                    {
-                      backgroundColor: colors.bgCardLight,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                  activeOpacity={0.8}
-                  onPress={() => handleActionPress('history')}>
-                  <Icon
-                    name="time-outline"
-                    size={14}
-                    color={colors.textSecondary}
-                    style={{ marginRight: 5 }}
-                  />
-                  <Text
-                    style={[
-                      styles.secondaryCtaText,
-                      { color: colors.textSecondary },
-                    ]}
-                    numberOfLines={1}>
-                    History
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Dynamic Pro / Free Callout Banner */}
-            {!isPro && creditsRemaining <= 1 && (
-              <TouchableOpacity
-                activeOpacity={0.88}
-                onPress={() =>
-                  openPaywall(
-                    creditsRemaining === 0 ? 'out_of_credits' : 'upgrade',
-                  )
-                }
-                style={[
-                  styles.upgradeBannerCard,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(196, 154, 114, 0.12)'
-                      : '#FDF7F0',
-                    borderColor: colors.primaryStart,
-                  },
-                ]}>
-                <View style={styles.upgradeBannerLeft}>
-                  <LinearGradient
-                    colors={[colors.primaryStart, colors.primaryEnd]}
-                    style={styles.upgradeBannerIcon}>
-                    <Icon name="diamond" size={16} color="#FFFFFF" />
-                  </LinearGradient>
-                  <View style={{ flex: 1, marginLeft: SPACING.sm }}>
-                    <Text
-                      style={[
-                        styles.upgradeBannerTitle,
-                        { color: colors.textPrimary },
-                      ]}>
-                      {creditsRemaining === 0
-                        ? 'Free scans limit reached'
-                        : 'Running low on free scans?'}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.upgradeBannerSubtitle,
-                        { color: colors.textSecondary },
-                      ]}>
-                      Upgrade to Pro for unlimited resume evaluations & AI coaching.
-                    </Text>
-                  </View>
-                </View>
-                <View
-                  style={[
-                    styles.upgradeBannerBtn,
-                    { backgroundColor: colors.primaryStart },
-                  ]}>
-                  <Text style={styles.upgradeBannerBtnText}>Upgrade</Text>
-                </View>
-              </TouchableOpacity>
-            )}
-
-            {isPro && (
-              <View
-                style={[
-                  styles.proStatusStrip,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(196, 154, 114, 0.10)'
-                      : '#F9F5EF',
-                    borderColor: isDark
-                      ? 'rgba(196, 154, 114, 0.25)'
-                      : 'rgba(196, 154, 114, 0.35)',
-                  },
-                ]}>
+                activeOpacity={0.75}
+                onPress={() => setFeaturedOpen(prev => !prev)}
+                style={styles.carouselHeaderRow}>
                 <Icon
-                  name="shield-checkmark"
-                  size={15}
+                  name={featuredOpen ? 'chevron-down' : 'chevron-forward'}
+                  size={16}
                   color={colors.primaryStart}
                 />
                 <Text
-                  style={[
-                    styles.proStatusStripText,
-                    { color: colors.primaryStart },
-                  ]}>
-                  PrepRole Pro Member • Unlimited ATS Scans Active
+                  style={[styles.carouselTitle, { color: colors.textPrimary }]}>
+                  {recentScans.length > 0
+                    ? 'Recent CV Evaluations'
+                    : 'Start preparing now'}
                 </Text>
-              </View>
-            )}
-          </Animated.View>
-
-          {/* Tools & Accelerators Section */}
-          <View style={styles.section}>
-            <View style={styles.sectionTitleRow}>
-              <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
-                Career Tools
-              </Text>
-              <Text style={[styles.sectionSubheading, { color: colors.textSecondary }]}>
-                AI-assisted resume & interview preparation suite
-              </Text>
-            </View>
-
-            {/* Featured Wide Action Card */}
-            <Animated.View
-              style={{
-                opacity: cardAnims[0],
-                transform: [
-                  {
-                    translateY: cardAnims[0].interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [15, 0],
-                    }),
-                  },
-                ],
-              }}>
-              <TouchableOpacity
-                style={[
-                  styles.wideFeaturedCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                    shadowColor: colors.cardShadow,
-                  },
-                ]}
-                activeOpacity={0.85}
-                onPress={() => handleActionPress('analyze')}>
-                <LinearGradient
-                  colors={[colors.accent, colors.primaryEnd]}
-                  style={styles.featuredIconBg}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}>
-                  <Icon name="document-text" size={22} color="#FFFFFF" />
-                </LinearGradient>
-                <View style={styles.featuredCardContent}>
-                  <View style={styles.featuredBadgeRow}>
-                    <Text
-                      style={[
-                        styles.featuredCardTitle,
-                        { color: colors.textPrimary },
-                      ]}>
-                      Scan & Score CV
-                    </Text>
-                    <View
-                      style={[
-                        styles.miniBadge,
-                        { backgroundColor: colors.accentSoft },
-                      ]}>
-                      <Text
-                        style={[styles.miniBadgeText, { color: colors.accent }]}>
-                        Popular
-                      </Text>
-                    </View>
-                  </View>
+                <View
+                  style={[
+                    styles.carouselBadge,
+                    { backgroundColor: colors.accentTint },
+                  ]}>
                   <Text
                     style={[
-                      styles.featuredCardDesc,
-                      { color: colors.textSecondary },
+                      styles.carouselBadgeText,
+                      { color: colors.primaryStart },
                     ]}>
-                    Analyze resume against specific job descriptions for match rate
+                    {recentScans.length > 0 ? `${recentScans.length}` : 'New'}
                   </Text>
                 </View>
-                <Icon
-                  name="chevron-forward"
-                  size={18}
-                  color={colors.textMuted}
-                />
               </TouchableOpacity>
-            </Animated.View>
 
+              {featuredOpen && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.carouselList}>
+                  {recentScans.length > 0 ? (
+                    <>
+                      {recentScans.slice(0, 4).map((scan, index) => {
+                        const tone = getScoreTone(scan.overall_score || 0);
+                        return (
+                          <View
+                            key={scan.id}
+                            style={[
+                              styles.featuredCard,
+                              {
+                                backgroundColor: colors.bgCard,
+                                borderColor: colors.border,
+                              },
+                            ]}>
+                            <View style={styles.featuredCardTop}>
+                              <View
+                                style={[
+                                  styles.featuredTag,
+                                  { backgroundColor: colors.accentTint },
+                                ]}>
+                                <Text
+                                  style={[
+                                    styles.featuredTagText,
+                                    { color: colors.primaryStart },
+                                  ]}>
+                                  {index === 0 ? 'Latest Scan' : 'Saved Report'}
+                                </Text>
+                              </View>
+                              <Text
+                                style={[
+                                  styles.featuredDate,
+                                  { color: colors.textMuted },
+                                ]}>
+                                {formatDate(scan.created_at)}
+                              </Text>
+                            </View>
 
-            {/* Temporarily hidden: Interview Coach & Personal Pitch Trainer buttons
-            <View style={styles.splitRow}>
-              // Interview Coach
-              <Animated.View
-                style={[
-                  styles.splitCol,
-                  {
-                    opacity: cardAnims[1],
-                    transform: [
-                      {
-                        translateY: cardAnims[1].interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [15, 0],
-                        }),
-                      },
-                    ],
-                  },
-                ]}>
-                <TouchableOpacity
-                  style={[
-                    styles.compactActionCard,
-                    {
-                      backgroundColor: colors.bgCard,
-                      borderColor: colors.border,
-                      shadowColor: colors.cardShadow,
-                    },
-                  ]}
-                  activeOpacity={0.85}
-                  onPress={() => handleActionPress('interview')}>
-                  <LinearGradient
-                    colors={['#5B8266', '#4A7C59']}
-                    style={styles.compactIconBg}
-                    start={{x: 0, y: 0}}
-                    end={{x: 1, y: 1}}>
-                    <Icon name="chatbubbles" size={18} color="#FFFFFF" />
-                  </LinearGradient>
-                  <Text
-                    style={[
-                      styles.compactCardTitle,
-                      {color: colors.textPrimary},
-                    ]}>
-                    Interview Coach
-                  </Text>
-                  <Text
-                    style={[
-                      styles.compactCardDesc,
-                      {color: colors.textSecondary},
-                    ]}>
-                    10-Round AI Journey
-                  </Text>
-                </TouchableOpacity>
-              </Animated.View>
+                            <View style={styles.featuredBodyRow}>
+                              <View
+                                style={[
+                                  styles.scoreTile,
+                                  {
+                                    backgroundColor: tone.bg,
+                                    borderColor: tone.border,
+                                  },
+                                ]}>
+                                <Text
+                                  style={[
+                                    styles.scoreTileNum,
+                                    { color: tone.text },
+                                  ]}>
+                                  {scan.overall_score}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.scoreTileUnit,
+                                    { color: tone.text },
+                                  ]}>
+                                  ATS
+                                </Text>
+                              </View>
 
-              // Personal Pitch Trainer
-              <Animated.View
-                style={[
-                  styles.splitCol,
-                  {
-                    opacity: cardAnims[2],
-                    transform: [
-                      {
-                        translateY: cardAnims[2].interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [15, 0],
-                        }),
-                      },
-                    ],
-                  },
-                ]}>
-                <TouchableOpacity
-                  style={[
-                    styles.compactActionCard,
-                    {
-                      backgroundColor: colors.bgCard,
-                      borderColor: colors.border,
-                      shadowColor: colors.cardShadow,
-                    },
-                  ]}
-                  activeOpacity={0.85}
-                  onPress={() => handleActionPress('pitch')}>
-                  <LinearGradient
-                    colors={['#8B5CF6', '#6D28D9']}
-                    style={styles.compactIconBg}
-                    start={{x: 0, y: 0}}
-                    end={{x: 1, y: 1}}>
-                    <Icon name="videocam" size={18} color="#FFFFFF" />
-                  </LinearGradient>
-                  <Text
-                    style={[
-                      styles.compactCardTitle,
-                      {color: colors.textPrimary},
-                    ]}>
-                    Pitch Trainer
-                  </Text>
-                  <Text
-                    style={[
-                      styles.compactCardDesc,
-                      {color: colors.textSecondary},
-                    ]}>
-                    6-Part Elevator Pitch
-                  </Text>
-                </TouchableOpacity>
-              </Animated.View>
-            </View>
-            */}
+                              <View style={styles.featuredInfoCol}>
+                                <Text
+                                  style={[
+                                    styles.featuredCardTitle,
+                                    { color: colors.textPrimary },
+                                  ]}
+                                  numberOfLines={1}>
+                                  {scan.target_role}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.featuredCardMeta,
+                                    { color: colors.textSecondary },
+                                  ]}
+                                  numberOfLines={1}>
+                                  Role {scan.breakdown?.relevance || 0}% · Skills{' '}
+                                  {scan.breakdown?.skills || 0}%
+                                </Text>
+                              </View>
+                            </View>
 
-            {/* Learning Card */}
-            <Animated.View
-              style={{
-                opacity: cardAnims[3],
-                transform: [
-                  {
-                    translateY: cardAnims[3].interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [15, 0],
-                    }),
-                  },
-                ],
-              }}>
-              <TouchableOpacity
-                style={[
-                  styles.learningBannerCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                    shadowColor: colors.cardShadow,
-                  },
-                ]}
-                activeOpacity={0.85}
-                onPress={() => handleActionPress('learning')}>
-                <LinearGradient
-                  colors={['#C27322', '#A35D16']}
-                  style={styles.compactIconBg}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}>
-                  <Icon name="school" size={18} color="#FFFFFF" />
-                </LinearGradient>
-                <View style={{ flex: 1, marginLeft: SPACING.md }}>
-                  <Text
-                    style={[
-                      styles.compactCardTitle,
-                      { color: colors.textPrimary },
-                    ]}>
-                    Skill Growth & Playbook
-                  </Text>
-                  <Text
-                    style={[
-                      styles.compactCardDesc,
-                      { color: colors.textSecondary },
-                    ]}>
-                    Actionable strategies to boost your resume callbacks
-                  </Text>
-                </View>
-                <Icon
-                  name="chevron-forward"
-                  size={16}
-                  color={colors.textMuted}
-                />
-              </TouchableOpacity>
-            </Animated.View>
-          </View>
+                            <TouchableOpacity
+                              activeOpacity={0.85}
+                              onPress={() =>
+                                navigation.navigate('CVScoreResult', {
+                                  analysis: scan,
+                                })
+                              }
+                              style={[
+                                styles.featuredPrimaryBtn,
+                                { backgroundColor: colors.primaryStart },
+                              ]}>
+                              <Text style={styles.featuredPrimaryBtnText}>
+                                View Report
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })}
 
-          {/* Recent Activity Section */}
-          <View style={styles.section}>
-            <View style={styles.activityHeaderRow}>
-              <View>
-                <Text
-                  style={[styles.sectionHeading, { color: colors.textPrimary }]}>
-                  Recent Activity
-                </Text>
-                <Text
-                  style={[
-                    styles.sectionSubheading,
-                    { color: colors.textSecondary },
-                  ]}>
-                  Your latest resume evaluations
-                </Text>
-              </View>
-              {recentScans.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => handleActionPress('history')}
-                  style={styles.seeAllBtn}>
-                  <Text
-                    style={[styles.seeAllText, { color: colors.accent }]}>
-                    View All
-                  </Text>
-                  <Icon
-                    name="chevron-forward"
-                    size={13}
-                    color={colors.accent}
-                  />
-                </TouchableOpacity>
+                      {/* Quick New Scan Card at end of strip */}
+                      <View
+                        style={[
+                          styles.featuredCard,
+                          {
+                            backgroundColor: colors.bgCard,
+                            borderColor: colors.border,
+                          },
+                        ]}>
+                        <View style={styles.featuredCardTop}>
+                          <View
+                            style={[
+                              styles.featuredTag,
+                              { backgroundColor: colors.accentTint },
+                            ]}>
+                            <Text
+                              style={[
+                                styles.featuredTagText,
+                                { color: colors.primaryStart },
+                              ]}>
+                              Quick Action
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={styles.featuredBodyRow}>
+                          <View
+                            style={[
+                              styles.scoreTile,
+                              {
+                                backgroundColor: colors.accentTint,
+                                borderColor: colors.accentBorder,
+                              },
+                            ]}>
+                            <Icon
+                              name="cloud-upload-outline"
+                              size={20}
+                              color={colors.primaryStart}
+                            />
+                          </View>
+                          <View style={styles.featuredInfoCol}>
+                            <Text
+                              style={[
+                                styles.featuredCardTitle,
+                                { color: colors.textPrimary },
+                              ]}
+                              numberOfLines={1}>
+                              Scan Updated CV
+                            </Text>
+                            <Text
+                              style={[
+                                styles.featuredCardMeta,
+                                { color: colors.textSecondary },
+                              ]}
+                              numberOfLines={1}>
+                              Instant 4-pillar ATS check
+                            </Text>
+                          </View>
+                        </View>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => handleActionPress('analyze')}
+                          style={[
+                            styles.featuredOutlineBtn,
+                            { borderColor: colors.primaryStart },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.featuredOutlineBtnText,
+                              { color: colors.primaryStart },
+                            ]}>
+                            Analyze Resume
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <View
+                        style={[
+                          styles.featuredCard,
+                          {
+                            backgroundColor: colors.bgCard,
+                            borderColor: colors.border,
+                          },
+                        ]}>
+                        <View style={styles.featuredCardTop}>
+                          <View
+                            style={[
+                              styles.featuredTag,
+                              { backgroundColor: colors.accentTint },
+                            ]}>
+                            <Text
+                              style={[
+                                styles.featuredTagText,
+                                { color: colors.primaryStart },
+                              ]}>
+                              Step 1
+                            </Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.featuredDate,
+                              { color: colors.textMuted },
+                            ]}>
+                            ~30s scan
+                          </Text>
+                        </View>
+                        <View style={styles.featuredBodyRow}>
+                          <View
+                            style={[
+                              styles.scoreTile,
+                              {
+                                backgroundColor: colors.accentTint,
+                                borderColor: colors.accentBorder,
+                              },
+                            ]}>
+                            <Icon
+                              name="document-text-outline"
+                              size={20}
+                              color={colors.primaryStart}
+                            />
+                          </View>
+                          <View style={styles.featuredInfoCol}>
+                            <Text
+                              style={[
+                                styles.featuredCardTitle,
+                                { color: colors.textPrimary },
+                              ]}
+                              numberOfLines={1}>
+                              Benchmark Your CV
+                            </Text>
+                            <Text
+                              style={[
+                                styles.featuredCardMeta,
+                                { color: colors.textSecondary },
+                              ]}
+                              numberOfLines={1}>
+                              ATS score & keyword gaps
+                            </Text>
+                          </View>
+                        </View>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => handleActionPress('analyze')}
+                          style={[
+                            styles.featuredPrimaryBtn,
+                            { backgroundColor: colors.primaryStart },
+                          ]}>
+                          <Text style={styles.featuredPrimaryBtnText}>
+                            Scan Resume
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.featuredCard,
+                          {
+                            backgroundColor: colors.bgCard,
+                            borderColor: colors.border,
+                          },
+                        ]}>
+                        <View style={styles.featuredCardTop}>
+                          <View
+                            style={[
+                              styles.featuredTag,
+                              { backgroundColor: colors.successSoft },
+                            ]}>
+                            <Text
+                              style={[
+                                styles.featuredTagText,
+                                { color: colors.success },
+                              ]}>
+                              Mock Interview
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={styles.featuredBodyRow}>
+                          <View
+                            style={[
+                              styles.scoreTile,
+                              {
+                                backgroundColor: colors.successSoft,
+                                borderColor: colors.successBorder,
+                              },
+                            ]}>
+                            <Icon
+                              name="chatbubbles-outline"
+                              size={20}
+                              color={colors.success}
+                            />
+                          </View>
+                          <View style={styles.featuredInfoCol}>
+                            <Text
+                              style={[
+                                styles.featuredCardTitle,
+                                { color: colors.textPrimary },
+                              ]}
+                              numberOfLines={1}>
+                              10-Round AI Coach
+                            </Text>
+                            <Text
+                              style={[
+                                styles.featuredCardMeta,
+                                { color: colors.textSecondary },
+                              ]}
+                              numberOfLines={1}>
+                              Role-tailored voice Q&A
+                            </Text>
+                          </View>
+                        </View>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => handleActionPress('interview')}
+                          style={[
+                            styles.featuredOutlineBtn,
+                            { borderColor: colors.primaryStart },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.featuredOutlineBtnText,
+                              { color: colors.primaryStart },
+                            ]}>
+                            Start Practice
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  )}
+                </ScrollView>
               )}
             </View>
 
-            {recentScans.length > 0 ? (
-              recentScans.map(scan => (
-                <TouchableOpacity
-                  key={scan.id}
-                  style={[
-                    styles.activityItem,
-                    {
-                      backgroundColor: colors.bgCard,
-                      borderColor: colors.border,
-                      shadowColor: colors.cardShadow,
-                    },
-                  ]}
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    navigation.navigate('CVScoreResult', { analysis: scan })
-                  }>
-                  <View
-                    style={[
-                      styles.activityScoreBadge,
-                      {
-                        backgroundColor: colors.accentSoft,
-                        borderColor: colors.border,
-                      },
-                    ]}>
-                    <Text
+            {/* Explore Things To Do — Wadhwani 2-Column Minimalist Bento Grid */}
+            <View style={styles.exploreSection}>
+              <Text
+                style={[styles.exploreHeading, { color: colors.textPrimary }]}>
+                Explore things to do
+              </Text>
+
+              <View style={styles.bentoGrid}>
+                {exploreItems.map(item => (
+                  <View key={item.key} style={styles.bentoCell}>
+                    <TouchableOpacity
+                      activeOpacity={0.82}
+                      onPress={item.onPress}
                       style={[
-                        styles.activityScoreText,
-                        { color: colors.accent },
+                        styles.bentoCard,
+                        {
+                          backgroundColor: colors.bgCard,
+                          borderColor: colors.border,
+                        },
                       ]}>
-                      {scan.overall_score}
-                    </Text>
+                      {item.topPill && (
+                        <View
+                          style={[
+                            styles.floatingTopPill,
+                            { backgroundColor: item.topPillBg },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.floatingTopPillText,
+                              { color: item.topPillColor },
+                            ]}>
+                            {item.topPill}
+                          </Text>
+                        </View>
+                      )}
+
+                      <View style={styles.bentoCardInner}>
+                        <View style={styles.bentoTextCol}>
+                          <Text
+                            style={[
+                              styles.bentoTitle,
+                              { color: colors.textPrimary },
+                            ]}
+                            numberOfLines={2}>
+                            {item.title}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.bentoDesc,
+                              { color: colors.textSecondary },
+                            ]}
+                            numberOfLines={2}>
+                            {item.desc}
+                          </Text>
+                        </View>
+
+                        <View
+                          style={[
+                            styles.bentoIconWell,
+                            { backgroundColor: item.iconBg },
+                          ]}>
+                          <Icon
+                            name={item.icon}
+                            size={22}
+                            color={item.iconColor}
+                          />
+                        </View>
+                      </View>
+
+                      {item.bottomPill && (
+                        <View
+                          style={[
+                            styles.floatingBottomPill,
+                            { backgroundColor: item.bottomPillBg },
+                          ]}>
+                          <Icon
+                            name="checkmark-circle"
+                            size={11}
+                            color="#FFFFFF"
+                          />
+                          <Text style={styles.floatingBottomPillText}>
+                            {item.bottomPill}
+                          </Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
                   </View>
-                  <View style={styles.activityText}>
-                    <Text
-                      style={[
-                        styles.activityTitle,
-                        { color: colors.textPrimary },
-                      ]}
-                      numberOfLines={1}>
-                      {scan.target_role}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.activityDesc,
-                        { color: colors.textSecondary },
-                      ]}
-                      numberOfLines={1}>
-                      {scan.summary || 'Resume analyzed successfully'}
-                    </Text>
-                  </View>
-                  <View style={styles.activityRight}>
-                    <Text
-                      style={[
-                        styles.activityTime,
-                        { color: colors.textMuted },
-                      ]}>
-                      {formatDate(scan.created_at)}
-                    </Text>
-                    <Icon
-                      name="chevron-forward"
-                      size={15}
-                      color={colors.textMuted}
-                    />
-                  </View>
-                </TouchableOpacity>
-              ))
-            ) : (
-              <TouchableOpacity
-                style={[
-                  styles.emptyActivityCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
-                    shadowColor: colors.cardShadow,
-                  },
-                ]}
-                activeOpacity={0.85}
-                onPress={() => handleActionPress('analyze')}>
-                <View
-                  style={[
-                    styles.emptyIconCircle,
-                    { backgroundColor: colors.accentSoft },
-                  ]}>
-                  <Icon
-                    name="document-text-outline"
-                    size={22}
-                    color={colors.accent}
-                  />
-                </View>
-                <View style={{ flex: 1, marginLeft: SPACING.md }}>
-                  <Text
-                    style={[
-                      styles.emptyCardTitle,
-                      { color: colors.textPrimary },
-                    ]}>
-                    No CV Scans Yet
-                  </Text>
-                  <Text
-                    style={[
-                      styles.emptyCardDesc,
-                      { color: colors.textSecondary },
-                    ]}>
-                    Scan your resume to view your ATS score timeline
-                  </Text>
-                </View>
-                <Icon
-                  name="arrow-forward"
-                  size={16}
-                  color={colors.accent}
-                />
-              </TouchableOpacity>
-            )}
-          </View>
+                ))}
+              </View>
+            </View>
+          </Animated.View>
         </ScrollView>
       </LinearGradient>
 
-      {/* Paywall & Subscription Modal */}
       <PaywallModal
         visible={showPaywall}
         currentCredits={creditsRemaining}
@@ -1023,504 +852,295 @@ const styles = StyleSheet.create({
   gradient: {
     flex: 1,
   },
-  scrollContent: {
-    paddingTop: SPACING.md,
-    paddingBottom: SPACING.xxl + 20,
-  },
-  fixedHeader: {
-    paddingHorizontal: SPACING.lg,
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
-    zIndex: 10,
-  },
-  contentHeader: {
-    paddingHorizontal: SPACING.lg,
-  },
-  headerTopBar: {
+  topBar: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    paddingHorizontal: SPACING.md + 4,
+    paddingBottom: SPACING.sm,
   },
-  brandPill: {
+  brandLockup: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 5,
-    paddingHorizontal: 8,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
+    gap: 8,
   },
-  sparkleIconWrapper: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 6,
+  brandLogo: {
+    width: 26,
+    height: 26,
   },
-  brandPillText: {
-    fontFamily: FONTS.bold,
-    fontSize: 12,
-    letterSpacing: 0.3,
-    marginRight: 6,
-  },
-  activeBadgePill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: RADIUS.full,
-  },
-  activeBadgeText: {
-    fontFamily: FONTS.extraBold,
-    fontSize: 9,
-    letterSpacing: 0.5,
-  },
-  avatarTouchArea: {
-    position: 'relative',
-  },
-  avatarRing: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-    elevation: 3,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-  },
-  avatarImage: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-  },
-  avatarPlaceholder: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarInitial: {
-    fontFamily: FONTS.extraBold,
-    fontSize: 16,
-    color: '#FFFFFF',
-  },
-  onlineDot: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    backgroundColor: '#5B8266',
-    borderWidth: 2,
-  },
-  greetingWrapper: {
-    marginBottom: SPACING.lg,
-  },
-  greetingSubRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  greetingLabel: {
-    fontFamily: FONTS.bold,
-    fontSize: 11,
-    letterSpacing: 1.2,
-  },
-  dateSeparator: {
-    fontFamily: FONTS.medium,
-    marginHorizontal: 6,
-    fontSize: 12,
-  },
-  dateText: {
-    fontFamily: FONTS.medium,
-    fontSize: 12,
-  },
-  userNameHeadline: {
-    fontFamily: FONTS.bold,
-    fontSize: 28,
-    letterSpacing: -0.6,
-    marginBottom: 4,
-  },
-  headlineSub: {
-    fontFamily: FONTS.regular,
-    fontSize: 13,
-  },
-  metricsRow: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    marginBottom: SPACING.lg,
-  },
-  metricCard: {
-    flex: 1,
-    borderRadius: RADIUS.lg,
-    paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.sm + 4,
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-  },
-  metricIconBg: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  metricValue: {
+  brandName: {
     fontFamily: FONTS.bold,
     fontSize: 18,
     letterSpacing: -0.3,
-    marginBottom: 2,
   },
-  metricLabel: {
-    fontFamily: FONTS.medium,
+  topBarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  quotaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  quotaChipText: {
+    fontFamily: FONTS.bold,
     fontSize: 11,
   },
-  spotlightCard: {
-    borderRadius: RADIUS.xl,
-    padding: SPACING.lg,
+  headerCircleBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1,
-    elevation: 3,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  spotlightHeaderRow: {
+  avatarRing: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: 31,
+    height: 31,
+    borderRadius: 16,
+  },
+  avatarPlaceholder: {
+    width: 31,
+    height: 31,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitial: {
+    fontFamily: FONTS.bold,
+    fontSize: 13.5,
+    color: '#FFFFFF',
+  },
+  scrollContent: {
+    paddingTop: SPACING.md,
+  },
+  welcomeBlock: {
+    alignItems: 'center',
+    paddingHorizontal: SPACING.lg,
+    marginBottom: SPACING.lg,
+  },
+  welcomeEyebrow: {
+    fontFamily: FONTS.medium,
+    fontSize: 15,
+    marginBottom: 2,
+  },
+  welcomeName: {
+    fontFamily: FONTS.bold,
+    fontSize: 25,
+    letterSpacing: -0.5,
+    textAlign: 'center',
+  },
+  welcomeMeta: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  carouselSection: {
+    marginBottom: SPACING.lg + 2,
+  },
+  carouselHeaderRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.md + 4,
+    marginBottom: SPACING.sm + 4,
+    gap: 6,
+  },
+  carouselTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 15,
+  },
+  carouselBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
+  },
+  carouselBadgeText: {
+    fontFamily: FONTS.bold,
+    fontSize: 10.5,
+  },
+  carouselList: {
+    paddingHorizontal: SPACING.md + 4,
+    gap: SPACING.sm + 4,
+  },
+  featuredCard: {
+    width: 268,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: SPACING.md,
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.sm,
   },
-  spotlightTag: {
+  featuredCardTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: SPACING.sm + 2,
+  },
+  featuredTag: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: RADIUS.full,
   },
-  spotlightTagText: {
+  featuredTagText: {
     fontFamily: FONTS.bold,
-    fontSize: 10,
-    letterSpacing: 0.8,
+    fontSize: 10.5,
   },
-  spotlightVersion: {
-    fontFamily: FONTS.semiBold,
+  featuredDate: {
+    fontFamily: FONTS.medium,
     fontSize: 11,
   },
-  spotlightTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 18,
-    letterSpacing: -0.3,
-    lineHeight: 24,
-    marginBottom: 6,
-  },
-  spotlightDesc: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-    lineHeight: 18,
+  featuredBodyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm + 4,
     marginBottom: SPACING.md,
   },
-  spotlightActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-  },
-  primaryCtaBtn: {
-    flex: 1.3,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: RADIUS.full,
-  },
-  primaryCtaText: {
-    fontFamily: FONTS.bold,
-    color: '#FFFFFF',
-    fontSize: 13,
-    letterSpacing: 0.2,
-  },
-  secondaryCtaBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: RADIUS.full,
+  scoreTile: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-  },
-  secondaryCtaText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 13,
-    letterSpacing: 0.2,
-  },
-  section: {
-    paddingHorizontal: SPACING.lg,
-    marginTop: SPACING.xl,
-  },
-  sectionTitleRow: {
-    marginBottom: SPACING.md,
-  },
-  sectionHeading: {
-    fontFamily: FONTS.bold,
-    fontSize: 17,
-    letterSpacing: -0.2,
-    marginBottom: 2,
-  },
-  sectionSubheading: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-  },
-  wideFeaturedCard: {
-    flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    marginBottom: SPACING.sm,
-  },
-  featuredIconBg: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
     justifyContent: 'center',
-    alignItems: 'center',
   },
-  featuredCardContent: {
-    flex: 1,
-    marginLeft: SPACING.md,
-    marginRight: SPACING.xs,
-  },
-  featuredBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 3,
-  },
-  featuredCardTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 15,
-    marginRight: 6,
-  },
-  miniBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: RADIUS.full,
-  },
-  miniBadgeText: {
+  scoreTileNum: {
     fontFamily: FONTS.extraBold,
+    fontSize: 17,
+    lineHeight: 19,
+    fontVariant: ['tabular-nums'],
+  },
+  scoreTileUnit: {
+    fontFamily: FONTS.bold,
     fontSize: 9,
     letterSpacing: 0.4,
   },
-  featuredCardDesc: {
+  featuredInfoCol: {
+    flex: 1,
+  },
+  featuredCardTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 14.5,
+    marginBottom: 2,
+  },
+  featuredCardMeta: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+  },
+  featuredPrimaryBtn: {
+    height: 38,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  featuredPrimaryBtnText: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  featuredOutlineBtn: {
+    height: 38,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  featuredOutlineBtnText: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+  },
+  exploreSection: {
+    paddingHorizontal: SPACING.md + 4,
+  },
+  exploreHeading: {
+    fontFamily: FONTS.bold,
+    fontSize: 15.5,
+    marginBottom: SPACING.sm + 4,
+  },
+  bentoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 14,
+  },
+  bentoCell: {
+    width: '48.2%',
+  },
+  bentoCard: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: 13,
+    minHeight: 112,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  floatingTopPill: {
+    position: 'absolute',
+    top: -8,
+    right: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
+  },
+  floatingTopPillText: {
+    fontFamily: FONTS.bold,
+    fontSize: 10,
+  },
+  bentoCardInner: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  bentoTextCol: {
+    flex: 1,
+  },
+  bentoTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 13.5,
+    lineHeight: 18,
+    marginBottom: 4,
+  },
+  bentoDesc: {
     fontFamily: FONTS.regular,
     fontSize: 11,
     lineHeight: 15,
   },
-  splitRow: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    marginBottom: SPACING.sm,
-  },
-  splitCol: {
-    flex: 1,
-  },
-  compactActionCard: {
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-  },
-  compactIconBg: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  compactCardTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 14,
-    marginBottom: 2,
-  },
-  compactCardDesc: {
-    fontFamily: FONTS.regular,
-    fontSize: 11,
-  },
-  learningBannerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-  },
-  activityHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginBottom: SPACING.md,
-  },
-  seeAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingBottom: 2,
-  },
-  seeAllText: {
-    fontFamily: FONTS.bold,
-    fontSize: 12,
-  },
-  activityItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    borderWidth: 1,
-    marginBottom: SPACING.sm,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-  },
-  activityScoreBadge: {
+  bentoIconWell: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    borderWidth: 1,
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  activityScoreText: {
-    fontFamily: FONTS.bold,
-    fontSize: 16,
-  },
-  activityText: {
-    marginLeft: SPACING.md,
-    flex: 1,
-  },
-  activityTitle: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 14,
-    marginBottom: 2,
-  },
-  activityDesc: {
-    fontFamily: FONTS.regular,
-    fontSize: 11,
-  },
-  activityRight: {
-    alignItems: 'flex-end',
-    marginLeft: SPACING.xs,
+  floatingBottomPill: {
+    position: 'absolute',
+    bottom: -9,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 2.5,
+    borderRadius: RADIUS.full,
   },
-  activityTime: {
-    fontFamily: FONTS.medium,
+  floatingBottomPillText: {
+    fontFamily: FONTS.bold,
     fontSize: 10,
-  },
-  emptyActivityCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    borderWidth: 1,
-    elevation: 2,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-  },
-  emptyIconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyCardTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 14,
-    marginBottom: 2,
-  },
-  emptyCardDesc: {
-    fontFamily: FONTS.regular,
-    fontSize: 11,
-  },
-  upgradeBannerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: SPACING.md,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    marginTop: SPACING.md,
-  },
-  upgradeBannerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    marginRight: SPACING.sm,
-  },
-  upgradeBannerIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  upgradeBannerTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 13,
-    marginBottom: 2,
-  },
-  upgradeBannerSubtitle: {
-    fontFamily: FONTS.regular,
-    fontSize: 11,
-    lineHeight: 15,
-  },
-  upgradeBannerBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: RADIUS.md,
-  },
-  upgradeBannerBtnText: {
     color: '#FFFFFF',
-    fontFamily: FONTS.bold,
-    fontSize: 12,
-  },
-  proStatusStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: SPACING.md,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    marginTop: SPACING.md,
-    gap: 6,
-  },
-  proStatusStripText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 12,
   },
 });
 

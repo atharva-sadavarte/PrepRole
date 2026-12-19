@@ -8,17 +8,16 @@ import {
   StatusBar,
   TextInput,
   Animated,
-  Dimensions,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
-import {SPACING, RADIUS, ICON_SIZES, FONTS} from '../lib/theme';
+import {SPACING, RADIUS, FONTS} from '../lib/theme';
+import ScreenHeader from '../components/ScreenHeader';
 import Icon from '../components/Icon';
 import {ExperienceLevel, InterviewMode} from '../types/interview';
-
-const {width} = Dimensions.get('window');
 
 const QUICK_ROLES = [
   'Full Stack Developer',
@@ -40,23 +39,25 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
 
-  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>('fresher');
+  const [experienceLevel, setExperienceLevel] =
+    useState<ExperienceLevel>('fresher');
   const [recordingMode, setRecordingMode] = useState<InterviewMode>('video');
   const [targetRole, setTargetRole] = useState('Full Stack Developer');
+  const [focusedRole, setFocusedRole] = useState(false);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(20)).current;
+  const slideAnim = useRef(new Animated.Value(16)).current;
 
   useEffect(() => {
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 400,
+        duration: 380,
         useNativeDriver: true,
       }),
       Animated.timing(slideAnim, {
         toValue: 0,
-        duration: 400,
+        duration: 380,
         useNativeDriver: true,
       }),
     ]).start();
@@ -71,467 +72,405 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <LinearGradient
         colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
         style={styles.gradient}>
-        {/* Header */}
-        <View
-          style={[
-            styles.header,
-            {
-              paddingTop: Math.max(insets.top, 14) + SPACING.xs,
-              backgroundColor: colors.bgDark,
-              borderBottomColor: colors.border,
-            },
-          ]}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={[
-              styles.backButton,
-              {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
-              },
-            ]}
-            activeOpacity={0.7}>
-            <Icon name="arrow-back" size={20} color={colors.textPrimary} />
-          </TouchableOpacity>
-          <View style={styles.headerTitleWrap}>
-            <Text style={[styles.headerTitle, {color: colors.textPrimary}]}>
-              Interview Coach
-            </Text>
-            <Text style={[styles.headerSubtitle, {color: colors.textSecondary}]}>
-              1m to 1:30s Intro Pitch Drill
-            </Text>
-          </View>
-          <View style={styles.headerRightSpacer} />
-        </View>
+        <ScreenHeader
+          title="90-Second Intro Drill"
+          subtitle="Tell Me About Yourself Studio"
+          onBack={() => navigation.goBack()}
+        />
 
-        <ScrollView
-          style={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
-          contentContainerStyle={[
-            styles.scrollContent,
-            {paddingBottom: Math.max(insets.bottom, 20) + 90},
-          ]}
-          showsVerticalScrollIndicator={false}>
-          <Animated.View
-            style={{
-              opacity: fadeAnim,
-              transform: [{translateY: slideAnim}],
-            }}>
-            {/* Banner card */}
-            <LinearGradient
-              colors={isDark ? ['#2A241E', '#1C1A18'] : ['#3B2E22', '#261D15']}
-              style={[
-                styles.heroBanner,
-                {borderColor: colors.border},
-              ]}>
-              <View style={styles.bannerBadge}>
-                <Icon name="sparkles" size={14} color={colors.primaryStart} />
-                <Text style={[styles.bannerBadgeText, {color: colors.primaryStart}]}>
-                  AI-Powered Intro Scoring
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            style={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}>
+            <Animated.View
+              style={{
+                opacity: fadeAnim,
+                transform: [{translateY: slideAnim}],
+              }}>
+              {/* Soft-tinted Intro Tip Banner */}
+              <View
+                style={[
+                  styles.heroBanner,
+                  {
+                    backgroundColor: colors.accentTint,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <View style={styles.bannerTipRow}>
+                  <Icon
+                    name="bulb-outline"
+                    size={18}
+                    color={colors.primaryStart}
+                  />
+                  <View style={styles.bannerTipTextCol}>
+                    <Text
+                      style={[
+                        styles.bannerTitle,
+                        {color: colors.textPrimary},
+                      ]}>
+                      Master the First 90 Seconds
+                    </Text>
+                    <Text
+                      style={[
+                        styles.bannerDesc,
+                        {color: colors.textSecondary},
+                      ]}>
+                      Practice your opening pitch, get pacing & delivery feedback, and unlock a Gold Standard rewrite.
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Step 1: Experience Level */}
+              <View style={styles.sectionHeader}>
+                <View
+                  style={[styles.stepBadge, {backgroundColor: colors.accentTint}]}>
+                  <Text style={[styles.stepBadgeText, {color: colors.accent}]}>
+                    1
+                  </Text>
+                </View>
+                <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
+                  Experience Level
                 </Text>
               </View>
-              <Text style={[styles.bannerTitle, {color: '#FFFFFF'}]}>
-                Master the "Tell Me About Yourself" Question
+              <Text style={[styles.sectionHint, {color: colors.textSecondary}]}>
+                Scoring adapts to early-career projects or senior impact metrics.
               </Text>
-              <Text style={[styles.bannerDesc, {color: 'rgba(255, 255, 255, 0.80)'}]}>
-                The first 90 seconds set 80% of an interviewer's impression. Practice your pitch, receive an AI score, and get actionable suggestions tailored to your experience.
-              </Text>
-            </LinearGradient>
 
-            {/* STEP 1: Experience Level */}
-            <View style={styles.sectionHeader}>
-              <View style={[styles.stepBadge, {backgroundColor: colors.accentSoft}]}>
-                <Text style={[styles.stepBadgeText, {color: colors.primaryStart}]}>
-                  1
+              <View style={styles.cardsRow}>
+                {[
+                  {
+                    key: 'fresher' as const,
+                    icon: 'school-outline',
+                    title: 'Fresher / Entry',
+                    desc: 'Grads & juniors. Focus on academic foundation, projects & curiosity.',
+                  },
+                  {
+                    key: 'experienced' as const,
+                    icon: 'briefcase-outline',
+                    title: 'Experienced Pro',
+                    desc: 'Industry pros. Focus on business metrics, ownership & leadership.',
+                  },
+                ].map(item => {
+                  const active = experienceLevel === item.key;
+                  return (
+                    <TouchableOpacity
+                      key={item.key}
+                      style={[
+                        styles.optionCard,
+                        {
+                          backgroundColor: colors.bgCard,
+                          borderColor: active
+                            ? colors.primaryStart
+                            : colors.border,
+                        },
+                      ]}
+                      activeOpacity={0.85}
+                      onPress={() => setExperienceLevel(item.key)}>
+                      <View style={styles.optionCardTop}>
+                        <View
+                          style={[
+                            styles.iconCircle,
+                            {
+                              backgroundColor: active
+                                ? colors.accentTint
+                                : colors.bgInput,
+                            },
+                          ]}>
+                          <Icon
+                            name={item.icon}
+                            size={22}
+                            color={
+                              active
+                                ? colors.primaryStart
+                                : colors.textSecondary
+                            }
+                          />
+                        </View>
+                        {active && (
+                          <View
+                            style={[
+                              styles.checkBadge,
+                              {backgroundColor: colors.primaryStart},
+                            ]}>
+                            <Icon name="checkmark" size={12} color="#FFFFFF" />
+                          </View>
+                        )}
+                      </View>
+                      <Text
+                        style={[
+                          styles.optionTitle,
+                          {color: colors.textPrimary},
+                        ]}>
+                        {item.title}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.optionDesc,
+                          {color: colors.textSecondary},
+                        ]}>
+                        {item.desc}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Step 2: Practice Mode */}
+              <View style={[styles.sectionHeader, styles.sectionTopGap]}>
+                <View
+                  style={[styles.stepBadge, {backgroundColor: colors.accentTint}]}>
+                  <Text style={[styles.stepBadgeText, {color: colors.accent}]}>
+                    2
+                  </Text>
+                </View>
+                <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
+                  Practice Mode
                 </Text>
               </View>
-              <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                Select Your Experience Level
+              <Text style={[styles.sectionHint, {color: colors.textSecondary}]}>
+                Full video simulation or quick microphone-only voice drill.
               </Text>
-            </View>
-            <Text style={[styles.sectionHint, {color: colors.textSecondary}]}>
-              The AI adjusts scoring criteria based on your career stage.
-            </Text>
 
-            <View style={styles.cardsRow}>
-              {/* Fresher Option */}
-              <TouchableOpacity
-                style={[
-                  styles.optionCard,
+              <View style={styles.cardsRow}>
+                {[
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor:
-                      experienceLevel === 'fresher'
-                        ? colors.primaryStart
-                        : colors.border,
+                    key: 'video' as const,
+                    icon: 'videocam-outline',
+                    title: 'Video + Audio',
+                    desc: 'Camera eye contact, presence & verbal pitch delivery.',
                   },
-                  experienceLevel === 'fresher' && styles.optionCardActive,
-                ]}
-                activeOpacity={0.85}
-                onPress={() => setExperienceLevel('fresher')}>
-                <View style={styles.optionCardTop}>
-                  <View
-                    style={[
-                      styles.iconCircle,
-                      {
-                        backgroundColor:
-                          experienceLevel === 'fresher'
-                            ? colors.accentSoft
-                            : colors.bgCardLight,
-                      },
-                    ]}>
-                    <Icon
-                      name="school-outline"
-                      size={24}
-                      color={
-                        experienceLevel === 'fresher'
-                          ? colors.primaryStart
-                          : colors.textSecondary
-                      }
-                    />
-                  </View>
-                  {experienceLevel === 'fresher' && (
-                    <View
-                      style={[
-                        styles.checkBadge,
-                        {backgroundColor: colors.primaryStart},
-                      ]}>
-                      <Icon name="checkmark" size={12} color="#FFFFFF" />
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.optionTitle, {color: colors.textPrimary}]}>
-                  Fresher / Entry
-                </Text>
-                <Text style={[styles.optionDesc, {color: colors.textSecondary}]}>
-                  College grad or beginner. Scored on academic foundations, project highlights, technical passion & curiosity.
-                </Text>
-              </TouchableOpacity>
-
-              {/* Experienced Option */}
-              <TouchableOpacity
-                style={[
-                  styles.optionCard,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor:
-                      experienceLevel === 'experienced'
-                        ? colors.primaryStart
-                        : colors.border,
+                    key: 'audio' as const,
+                    icon: 'mic-outline',
+                    title: 'Audio Only',
+                    desc: 'Microphone drill focused on clarity, tone & pacing.',
                   },
-                  experienceLevel === 'experienced' && styles.optionCardActive,
-                ]}
-                activeOpacity={0.85}
-                onPress={() => setExperienceLevel('experienced')}>
-                <View style={styles.optionCardTop}>
-                  <View
-                    style={[
-                      styles.iconCircle,
-                      {
-                        backgroundColor:
-                          experienceLevel === 'experienced'
-                            ? colors.accentSoft
-                            : colors.bgCardLight,
-                      },
-                    ]}>
-                    <Icon
-                      name="briefcase-outline"
-                      size={24}
-                      color={
-                        experienceLevel === 'experienced'
-                          ? colors.primaryStart
-                          : colors.textSecondary
-                      }
-                    />
-                  </View>
-                  {experienceLevel === 'experienced' && (
-                    <View
+                ].map(item => {
+                  const active = recordingMode === item.key;
+                  return (
+                    <TouchableOpacity
+                      key={item.key}
                       style={[
-                        styles.checkBadge,
-                        {backgroundColor: colors.primaryStart},
-                      ]}>
-                      <Icon name="checkmark" size={12} color="#FFFFFF" />
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.optionTitle, {color: colors.textPrimary}]}>
-                  Experienced Pro
-                </Text>
-                <Text style={[styles.optionDesc, {color: colors.textSecondary}]}>
-                  Industry experience. Scored on business metrics, engineering ownership, architecture depth & executive presence.
-                </Text>
-              </TouchableOpacity>
-            </View>
+                        styles.optionCard,
+                        {
+                          backgroundColor: colors.bgCard,
+                          borderColor: active
+                            ? colors.primaryStart
+                            : colors.border,
+                        },
+                      ]}
+                      activeOpacity={0.85}
+                      onPress={() => setRecordingMode(item.key)}>
+                      <View style={styles.optionCardTop}>
+                        <View
+                          style={[
+                            styles.iconCircle,
+                            {
+                              backgroundColor: active
+                                ? colors.accentTint
+                                : colors.bgInput,
+                            },
+                          ]}>
+                          <Icon
+                            name={item.icon}
+                            size={22}
+                            color={
+                              active
+                                ? colors.primaryStart
+                                : colors.textSecondary
+                            }
+                          />
+                        </View>
+                        {active && (
+                          <View
+                            style={[
+                              styles.checkBadge,
+                              {backgroundColor: colors.primaryStart},
+                            ]}>
+                            <Icon name="checkmark" size={12} color="#FFFFFF" />
+                          </View>
+                        )}
+                      </View>
+                      <Text
+                        style={[
+                          styles.optionTitle,
+                          {color: colors.textPrimary},
+                        ]}>
+                        {item.title}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.optionDesc,
+                          {color: colors.textSecondary},
+                        ]}>
+                        {item.desc}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
 
-            {/* STEP 2: Recording Mode */}
-            <View style={[styles.sectionHeader, {marginTop: SPACING.lg}]}>
-              <View style={[styles.stepBadge, {backgroundColor: colors.accentSoft}]}>
-                <Text style={[styles.stepBadgeText, {color: colors.primaryStart}]}>
-                  2
+              {/* Step 3: Target Role */}
+              <View style={[styles.sectionHeader, styles.sectionTopGap]}>
+                <View
+                  style={[styles.stepBadge, {backgroundColor: colors.accentTint}]}>
+                  <Text style={[styles.stepBadgeText, {color: colors.accent}]}>
+                    3
+                  </Text>
+                </View>
+                <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
+                  Target Job Role
                 </Text>
               </View>
-              <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                Choose Practice Mode
-              </Text>
-            </View>
-            <Text style={[styles.sectionHint, {color: colors.textSecondary}]}>
-              Record with video for complete feedback, or audio-only for quick voice drills.
-            </Text>
 
-            <View style={styles.cardsRow}>
-              {/* Video Mode */}
-              <TouchableOpacity
+              <View
                 style={[
-                  styles.optionCard,
+                  styles.inputWrapper,
                   {
                     backgroundColor: colors.bgCard,
-                    borderColor:
-                      recordingMode === 'video'
-                        ? colors.primaryStart
-                        : colors.border,
+                    borderColor: focusedRole
+                      ? colors.primaryStart
+                      : colors.border,
                   },
-                  recordingMode === 'video' && styles.optionCardActive,
-                ]}
-                activeOpacity={0.85}
-                onPress={() => setRecordingMode('video')}>
-                <View style={styles.optionCardTop}>
-                  <View
-                    style={[
-                      styles.iconCircle,
-                      {
-                        backgroundColor:
-                          recordingMode === 'video'
-                            ? colors.accentSoft
-                            : colors.bgCardLight,
-                      },
-                    ]}>
-                    <Icon
-                      name="videocam-outline"
-                      size={24}
-                      color={
-                        recordingMode === 'video'
-                          ? colors.primaryStart
-                          : colors.textSecondary
-                      }
-                    />
-                  </View>
-                  {recordingMode === 'video' && (
-                    <View
-                      style={[
-                        styles.checkBadge,
-                        {backgroundColor: colors.primaryStart},
-                      ]}>
-                      <Icon name="checkmark" size={12} color="#FFFFFF" />
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.optionTitle, {color: colors.textPrimary}]}>
-                  Video + Audio
-                </Text>
-                <Text style={[styles.optionDesc, {color: colors.textSecondary}]}>
-                  Full interview simulation. Practice camera eye contact, posture, and verbal pitch.
-                </Text>
-              </TouchableOpacity>
-
-              {/* Audio Mode */}
-              <TouchableOpacity
-                style={[
-                  styles.optionCard,
-                  {
-                    backgroundColor: colors.bgCard,
-                    borderColor:
-                      recordingMode === 'audio'
-                        ? colors.primaryStart
-                        : colors.border,
-                  },
-                  recordingMode === 'audio' && styles.optionCardActive,
-                ]}
-                activeOpacity={0.85}
-                onPress={() => setRecordingMode('audio')}>
-                <View style={styles.optionCardTop}>
-                  <View
-                    style={[
-                      styles.iconCircle,
-                      {
-                        backgroundColor:
-                          recordingMode === 'audio'
-                            ? colors.accentSoft
-                            : colors.bgCardLight,
-                      },
-                    ]}>
-                    <Icon
-                      name="mic-outline"
-                      size={24}
-                      color={
-                        recordingMode === 'audio'
-                          ? colors.primaryStart
-                          : colors.textSecondary
-                      }
-                    />
-                  </View>
-                  {recordingMode === 'audio' && (
-                    <View
-                      style={[
-                        styles.checkBadge,
-                        {backgroundColor: colors.primaryStart},
-                      ]}>
-                      <Icon name="checkmark" size={12} color="#FFFFFF" />
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.optionTitle, {color: colors.textPrimary}]}>
-                  Audio Only
-                </Text>
-                <Text style={[styles.optionDesc, {color: colors.textSecondary}]}>
-                  Microphone only. Low-pressure elevator pitch focus on verbal clarity, tone, and pacing.
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* STEP 3: Target Role */}
-            <View style={[styles.sectionHeader, {marginTop: SPACING.lg}]}>
-              <View style={[styles.stepBadge, {backgroundColor: colors.accentSoft}]}>
-                <Text style={[styles.stepBadgeText, {color: colors.primaryStart}]}>
-                  3
-                </Text>
+                ]}>
+                <Icon
+                  name="briefcase-outline"
+                  size={18}
+                  color={focusedRole ? colors.primaryStart : colors.textMuted}
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  value={targetRole}
+                  onFocus={() => setFocusedRole(true)}
+                  onBlur={() => setFocusedRole(false)}
+                  onChangeText={setTargetRole}
+                  placeholder="e.g. React Native Engineer"
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.input, {color: colors.textPrimary}]}
+                />
               </View>
-              <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                Target Job Role
-              </Text>
-            </View>
 
-            <View
-              style={[
-                styles.inputWrapper,
-                {backgroundColor: colors.bgInput, borderColor: colors.border},
-              ]}>
-              <Icon
-                name="briefcase"
-                size={18}
-                color={colors.textSecondary}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                value={targetRole}
-                onChangeText={setTargetRole}
-                placeholder="e.g. React Native Engineer"
-                placeholderTextColor={colors.textMuted}
-                style={[styles.input, {color: colors.textPrimary}]}
-              />
-            </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.pillsContainer}>
+                {QUICK_ROLES.map(role => {
+                  const selected = targetRole === role;
+                  return (
+                    <TouchableOpacity
+                      key={role}
+                      style={[
+                        styles.rolePill,
+                        {
+                          backgroundColor: selected
+                            ? colors.primaryStart
+                            : colors.bgCard,
+                          borderColor: selected
+                            ? colors.primaryStart
+                            : colors.border,
+                        },
+                      ]}
+                      activeOpacity={0.75}
+                      onPress={() => setTargetRole(role)}>
+                      <Text
+                        style={[
+                          styles.rolePillText,
+                          {
+                            color: selected ? '#FFFFFF' : colors.textSecondary,
+                            fontFamily: selected ? FONTS.bold : FONTS.medium,
+                          },
+                        ]}>
+                        {role}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
 
-            {/* Quick Role Pills */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.pillsContainer}>
-              {QUICK_ROLES.map(role => (
-                <TouchableOpacity
-                  key={role}
-                  style={[
-                    styles.rolePill,
-                    {
-                      backgroundColor:
-                        targetRole === role ? colors.primaryStart : colors.bgCard,
-                      borderColor:
-                        targetRole === role ? colors.primaryStart : colors.border,
-                    },
-                  ]}
-                  activeOpacity={0.7}
-                  onPress={() => setTargetRole(role)}>
+              {/* Formula Blueprint */}
+              <View
+                style={[
+                  styles.guideCard,
+                  {
+                    backgroundColor: colors.bgCard,
+                    borderColor: colors.border,
+                  },
+                ]}>
+                <View style={styles.guideCardHeader}>
+                  <View
+                    style={[
+                      styles.guideIconWell,
+                      {backgroundColor: colors.accentTint},
+                    ]}>
+                    <Icon
+                      name="timer-outline"
+                      size={16}
+                      color={colors.primaryStart}
+                    />
+                  </View>
                   <Text
-                    style={[
-                      styles.rolePillText,
-                      {
-                        color:
-                          targetRole === role
-                            ? '#FFFFFF'
-                            : colors.textSecondary,
-                      },
-                    ]}>
-                    {role}
+                    style={[styles.guideCardTitle, {color: colors.textPrimary}]}>
+                    60–90 Second Blueprint
                   </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+                </View>
 
-            {/* STEP 4: 60s - 90s Formula Guidelines */}
-            <View
-              style={[
-                styles.guideCard,
-                {
-                  backgroundColor: colors.bgCard,
-                  borderColor: colors.border,
-                },
-              ]}>
-              <View style={styles.guideCardHeader}>
-                <Icon name="timer-outline" size={20} color={colors.primaryStart} />
-                <Text
-                  style={[styles.guideCardTitle, {color: colors.textPrimary}]}>
-                  The 60–90 Second Intro Blueprint
-                </Text>
+                {[
+                  {
+                    title: '1. The Hook (15–20s)',
+                    body: 'Who you are, current background or degree, and core specialty.',
+                  },
+                  {
+                    title: '2. The Impact (35–45s)',
+                    body:
+                      experienceLevel === 'fresher'
+                        ? 'Highlight 1 standout project, tech stack used, and the problem solved.'
+                        : 'Share 1 key career achievement with quantifiable metrics & ownership.',
+                  },
+                  {
+                    title: '3. Forward Pitch (15–20s)',
+                    body: 'Why this role excites you and how you will create immediate value.',
+                  },
+                ].map(step => (
+                  <View key={step.title} style={styles.guideItem}>
+                    <View
+                      style={[
+                        styles.guideItemDot,
+                        {backgroundColor: colors.primaryStart},
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.guideItemText,
+                        {color: colors.textSecondary},
+                      ]}>
+                      <Text
+                        style={[
+                          styles.guideItemLead,
+                          {color: colors.textPrimary},
+                        ]}>
+                        {step.title}:{' '}
+                      </Text>
+                      {step.body}
+                    </Text>
+                  </View>
+                ))}
               </View>
+            </Animated.View>
+          </ScrollView>
+        </KeyboardAvoidingView>
 
-              <View style={styles.guideItem}>
-                <View
-                  style={[
-                    styles.guideItemDot,
-                    {backgroundColor: colors.primaryStart},
-                  ]}
-                />
-                <Text
-                  style={[styles.guideItemText, {color: colors.textSecondary}]}>
-                  <Text style={{color: colors.textPrimary, fontFamily: FONTS.semiBold}}>
-                    1. The Hook (15–20s):{' '}
-                  </Text>
-                  Who you are, your current background or degree, and core specialty.
-                </Text>
-              </View>
-
-              <View style={styles.guideItem}>
-                <View
-                  style={[
-                    styles.guideItemDot,
-                    {backgroundColor: colors.primaryStart},
-                  ]}
-                />
-                <Text
-                  style={[styles.guideItemText, {color: colors.textSecondary}]}>
-                  <Text style={{color: colors.textPrimary, fontFamily: FONTS.semiBold}}>
-                    2. The Impact (35–45s):{' '}
-                  </Text>
-                  {experienceLevel === 'fresher'
-                    ? 'Highlight 1 standout project, tech stack used, and the problem you solved.'
-                    : '1 key career highlight with quantifiable metrics & leadership outcome.'}
-                </Text>
-              </View>
-
-              <View style={styles.guideItem}>
-                <View
-                  style={[
-                    styles.guideItemDot,
-                    {backgroundColor: colors.primaryStart},
-                  ]}
-                />
-                <Text
-                  style={[styles.guideItemText, {color: colors.textSecondary}]}>
-                  <Text style={{color: colors.textPrimary, fontFamily: FONTS.semiBold}}>
-                    3. The Forward Pitch (15–20s):{' '}
-                  </Text>
-                  Why you are excited about this role and how you will create immediate value.
-                </Text>
-              </View>
-            </View>
-          </Animated.View>
-        </ScrollView>
-
-        {/* Bottom Action Footer */}
+        {/* Bottom Footer */}
         <View
           style={[
             styles.footer,
@@ -543,7 +482,7 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
           ]}>
           <TouchableOpacity
             style={styles.startButton}
-            activeOpacity={0.85}
+            activeOpacity={0.88}
             onPress={handleStartDrill}>
             <LinearGradient
               colors={[colors.primaryStart, colors.primaryEnd]}
@@ -552,19 +491,13 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
               end={{x: 1, y: 0}}>
               <Icon
                 name={recordingMode === 'video' ? 'videocam' : 'mic'}
-                size={20}
+                size={19}
                 color="#FFFFFF"
-                style={{marginRight: 8}}
               />
               <Text style={styles.startButtonText}>
                 Enter Recording Studio
               </Text>
-              <Icon
-                name="arrow-forward"
-                size={18}
-                color="#FFFFFF"
-                style={{marginLeft: 6}}
-              />
+              <Icon name="arrow-forward" size={18} color="#FFFFFF" />
             </LinearGradient>
           </TouchableOpacity>
         </View>
@@ -580,77 +513,40 @@ const styles = StyleSheet.create({
   gradient: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  headerTitleWrap: {
-    alignItems: 'center',
+  flex: {
     flex: 1,
-  },
-  headerTitle: {
-    fontFamily: FONTS.bold,
-    fontSize: 18,
-    letterSpacing: -0.3,
-  },
-  headerSubtitle: {
-    fontFamily: FONTS.regular,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  headerRightSpacer: {
-    width: 40,
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    padding: SPACING.md,
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md + 2,
+    paddingBottom: SPACING.xl,
   },
   heroBanner: {
-    padding: SPACING.md,
+    padding: SPACING.md + 2,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     marginBottom: SPACING.lg,
   },
-  bannerBadge: {
+  bannerTipRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(196, 154, 114, 0.12)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
-    marginBottom: 8,
+    alignItems: 'flex-start',
+    gap: 10,
   },
-  bannerBadgeText: {
-    fontFamily: FONTS.semiBold,
-    fontSize: 11,
-    marginLeft: 5,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  bannerTipTextCol: {
+    flex: 1,
   },
   bannerTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 16,
-    lineHeight: 22,
-    marginBottom: 6,
+    fontSize: 15.5,
+    lineHeight: 21,
+    marginBottom: 3,
   },
   bannerDesc: {
     fontFamily: FONTS.regular,
-    fontSize: 13,
+    fontSize: 12.5,
     lineHeight: 18,
   },
   sectionHeader: {
@@ -658,13 +554,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 4,
   },
+  sectionTopGap: {
+    marginTop: SPACING.lg,
+  },
   stepBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 8,
+    marginRight: 9,
   },
   stepBadgeText: {
     fontFamily: FONTS.bold,
@@ -672,27 +571,24 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 15,
+    fontSize: 15.5,
   },
   sectionHint: {
     fontFamily: FONTS.regular,
-    fontSize: 12,
-    marginBottom: SPACING.sm,
-    marginLeft: 30,
+    fontSize: 12.5,
+    marginBottom: SPACING.sm + 4,
+    marginLeft: 33,
   },
   cardsRow: {
     flexDirection: 'row',
-    gap: SPACING.sm,
+    gap: SPACING.sm + 2,
   },
   optionCard: {
     flex: 1,
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     borderWidth: 1.5,
-    padding: SPACING.sm + 2,
-    minHeight: 145,
-  },
-  optionCardActive: {
-    transform: [{scale: 1.01}],
+    padding: SPACING.md - 2,
+    minHeight: 136,
   },
   optionCardTop: {
     flexDirection: 'row',
@@ -701,9 +597,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   iconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -721,20 +617,21 @@ const styles = StyleSheet.create({
   },
   optionDesc: {
     fontFamily: FONTS.regular,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    paddingHorizontal: SPACING.sm,
+    paddingHorizontal: SPACING.sm + 4,
     height: 48,
-    marginBottom: SPACING.xs,
+    marginTop: SPACING.xs,
+    marginBottom: SPACING.xs + 2,
   },
   inputIcon: {
-    marginRight: 8,
+    marginRight: 9,
   },
   input: {
     flex: 1,
@@ -754,50 +651,59 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   rolePillText: {
-    fontFamily: FONTS.medium,
     fontSize: 12,
   },
   guideCard: {
-    padding: SPACING.md,
-    borderRadius: RADIUS.lg,
+    padding: SPACING.md + 2,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     marginTop: SPACING.md,
   },
   guideCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.xs + 2,
+  },
+  guideIconWell: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   guideCardTitle: {
     fontFamily: FONTS.bold,
-    fontSize: 14,
-    marginLeft: 8,
+    fontSize: 14.5,
+    marginLeft: 9,
   },
   guideItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginTop: 8,
+    marginTop: 9,
   },
   guideItemDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
     marginTop: 6,
-    marginRight: 8,
+    marginRight: 9,
   },
   guideItemText: {
     flex: 1,
     fontFamily: FONTS.regular,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  guideItemLead: {
+    fontFamily: FONTS.semiBold,
   },
   footer: {
-    paddingHorizontal: SPACING.md,
-    paddingTop: SPACING.sm,
-    borderTopWidth: 1,
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.sm + 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   startButton: {
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     overflow: 'hidden',
   },
   startButtonGradient: {
@@ -805,6 +711,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     height: 52,
+    gap: 8,
     paddingHorizontal: SPACING.md,
   },
   startButtonText: {

@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useRef} from 'react';
+import React, {useState, useEffect, useRef, useCallback} from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
+import ScreenHeader from '../../components/ScreenHeader';
 import Icon from '../../components/Icon';
 import type {Session} from '@supabase/supabase-js';
 import {
@@ -40,7 +41,6 @@ import {
   startNativeAudioRecording,
   stopNativeAudioRecording,
   cancelNativeAudioRecording,
-  playNativeAudio,
   stopNativeAudio,
   speakQuestionText,
   stopQuestionSpeech,
@@ -67,17 +67,16 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
   const userId = session?.user?.id || 'guest_user';
-  const {journeyId, jobRole, isFirstTimeJobRole} = route.params;
+  const {journeyId, isFirstTimeJobRole} = route.params;
 
-  // Journey state
   const [journey, setJourney] = useState<InterviewJourney | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Active View: 'dashboard' or 'practice'
-  const [activeView, setActiveView] = useState<'dashboard' | 'practice'>('dashboard');
+  const [activeView, setActiveView] = useState<'dashboard' | 'practice'>(
+    'dashboard',
+  );
   const [selectedRound, setSelectedRound] = useState<JourneyRound | null>(null);
 
-  // Practice state
   const [hasPlayedQuestion, setHasPlayedQuestion] = useState(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -85,60 +84,53 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
   const [audioPromptToast, setAudioPromptToast] = useState<string | null>(null);
   const [recordedUri, setRecordedUri] = useState<string | null>(null);
 
-  // Review & Edit Transcript state
   const [showTranscriptModal, setShowTranscriptModal] = useState(false);
   const [transcriptText, setTranscriptText] = useState('');
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [recordedBase64, setRecordedBase64] = useState<string | null>(null);
   const [isSubmittingAttempt, setIsSubmittingAttempt] = useState(false);
 
-  // Warm-up skip eligibility
   const [canSkipWarmup, setCanSkipWarmup] = useState(false);
-
-  // First-time drop-off survey modal
   const [showDropOffModal, setShowDropOffModal] = useState(false);
+  const [showAudioNotDetectedModal, setShowAudioNotDetectedModal] =
+    useState(false);
 
-  // Audio Not Detected modal (Exact Personal Pitch Trainer Rule PT-18)
-  const [showAudioNotDetectedModal, setShowAudioNotDetectedModal] = useState(false);
-
-  // Timer Ref & seconds tracking
   const timerRef = useRef<any>(null);
   const recordingSecondsRef = useRef(0);
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
-  useEffect(() => {
-    loadJourney();
-    checkWarmupEligibility();
-  }, [journeyId]);
-
-  const loadJourney = async () => {
+  const loadJourney = useCallback(async () => {
     setLoading(true);
     const data = await getJourneyById(userId, journeyId);
     if (data) {
       setJourney(data);
     }
     setLoading(false);
-  };
+  }, [userId, journeyId]);
 
-  const checkWarmupEligibility = async () => {
+  const checkWarmupEligibility = useCallback(async () => {
     const eligible = await checkR1Skippable(userId);
     setCanSkipWarmup(eligible);
-  };
+  }, [userId]);
 
-  // Pulse animation for recording
+  useEffect(() => {
+    loadJourney();
+    checkWarmupEligibility();
+  }, [loadJourney, checkWarmupEligibility]);
+
   useEffect(() => {
     let loop: Animated.CompositeAnimation;
     if (isRecording) {
       loop = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
-            toValue: 1.25,
-            duration: 800,
+            toValue: 1.24,
+            duration: 750,
             useNativeDriver: true,
           }),
           Animated.timing(pulseAnim, {
             toValue: 1,
-            duration: 800,
+            duration: 750,
             useNativeDriver: true,
           }),
         ]),
@@ -148,9 +140,8 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
       pulseAnim.setValue(1);
     }
     return () => loop?.stop();
-  }, [isRecording]);
+  }, [isRecording, pulseAnim]);
 
-  // Clean up on unmount
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -160,7 +151,6 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     };
   }, []);
 
-  // Back button handler with drop-off survey guard (Rule IC-3, IC-33)
   const handleBackPress = () => {
     if (activeView === 'practice') {
       if (isRecording) {
@@ -172,7 +162,6 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
       return;
     }
 
-    // Check drop-off condition
     const q1NotAttempted = journey?.rounds[0]?.attemptsCount === 0;
     if (isFirstTimeJobRole && q1NotAttempted) {
       setShowDropOffModal(true);
@@ -183,7 +172,6 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     navigation.goBack();
   };
 
-  // Skip warm-up round (Rule IC-21)
   const handleSkipWarmup = async () => {
     if (!journey) return;
     const updatedRounds = journey.rounds.map(r => {
@@ -204,15 +192,17 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
 
     setJourney(updatedJourney);
     await saveInterviewJourney(updatedJourney);
-    Alert.alert('Warm-up Skipped', 'Round 1 marked as skipped. Round 2 is now unlocked!');
+    Alert.alert(
+      'Warm-up Skipped',
+      'Round 1 marked as skipped. Round 2 is now unlocked!',
+    );
   };
 
-  // Tap on a round in the timeline
   const handleRoundPress = (round: JourneyRound) => {
     if (round.status === 'locked') {
       Alert.alert(
         'Round Locked',
-        'Complete the preceding rounds with a score of 3.0 or higher to unlock this round.',
+        'Complete preceding rounds with a score of 3.0 or higher to unlock this round.',
       );
       return;
     }
@@ -224,12 +214,14 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     setActiveView('practice');
   };
 
-  // Play Question using TTS (Rule IC-23: must play at least once)
   const handlePlayQuestion = async () => {
     if (!selectedRound) return;
     setIsPlayingAudio(true);
     try {
-      await speakQuestionText(selectedRound.question, journey?.language || 'en-US');
+      await speakQuestionText(
+        selectedRound.question,
+        journey?.language || 'en-US',
+      );
       setHasPlayedQuestion(true);
     } catch (e) {
       console.warn('TTS play error:', e);
@@ -239,7 +231,6 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     }
   };
 
-  // Start recording answer (Rule IC-24, IC-25)
   const handleStartRecording = async () => {
     if (!hasPlayedQuestion) {
       Alert.alert(
@@ -251,13 +242,19 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
 
     const hasMic = await requestAudioPermission();
     if (!hasMic) {
-      Alert.alert('Microphone Required', 'Microphone permission is needed to record your response.');
+      Alert.alert(
+        'Microphone Required',
+        'Microphone permission is needed to record your response.',
+      );
       return;
     }
 
     const started = await startNativeAudioRecording();
     if (!started) {
-      Alert.alert('Recording Error', 'Could not initialize microphone recording.');
+      Alert.alert(
+        'Recording Error',
+        'Could not initialize microphone recording.',
+      );
       return;
     }
 
@@ -270,13 +267,11 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
       setRecordingSeconds(sec => {
         const next = sec + 1;
         recordingSecondsRef.current = next;
-        // Prompts at 30s and 105s (Rule IC-25)
         if (next === 30) {
           setAudioPromptToast('Keep going! Elaborate with concrete examples.');
         } else if (next === 105) {
           setAudioPromptToast('Almost done! Wrap up your conclusion.');
         } else if (next >= 120) {
-          // Auto-stop at 120s
           handleStopRecordingInternal();
         }
         return next;
@@ -284,7 +279,6 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     }, 1000);
   };
 
-  // Stop recording & open transcript review (Rule IC-26, IC-27)
   const handleStopRecordingInternal = async (elapsedOverride?: number) => {
     const elapsed = elapsedOverride ?? recordingSecondsRef.current;
     if (timerRef.current) clearInterval(timerRef.current);
@@ -306,7 +300,10 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
 
     try {
       if (b64 && b64.length > 50) {
-        const transcribed = await transcribeUserAudioWithGemini(b64, journey?.language || 'en-US');
+        const transcribed = await transcribeUserAudioWithGemini(
+          b64,
+          journey?.language || 'en-US',
+        );
         if (transcribed && isValidSpokenSpeech(transcribed)) {
           setTranscriptText(transcribed.trim());
         } else {
@@ -329,10 +326,9 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     }
   };
 
-  // Called from manual stop button
-  const handleStopRecording = () => handleStopRecordingInternal(recordingSeconds);
+  const handleStopRecording = () =>
+    handleStopRecordingInternal(recordingSeconds);
 
-  // Reset/Restart take (Exact Personal Pitch Trainer Rule PT-16 / PT-18)
   const handleConfirmRestart = async () => {
     setShowAudioNotDetectedModal(false);
     setShowTranscriptModal(false);
@@ -352,14 +348,17 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     if (!recordedBase64 || isTranscribing) return;
     setIsTranscribing(true);
     try {
-      const transcribed = await transcribeUserAudioWithGemini(recordedBase64, journey?.language || 'en-US');
+      const transcribed = await transcribeUserAudioWithGemini(
+        recordedBase64,
+        journey?.language || 'en-US',
+      );
       if (transcribed && isValidSpokenSpeech(transcribed)) {
         setTranscriptText(transcribed.trim());
       } else {
         setShowTranscriptModal(false);
         setShowAudioNotDetectedModal(true);
       }
-    } catch (e) {
+    } catch {
       setShowTranscriptModal(false);
       setShowAudioNotDetectedModal(true);
     } finally {
@@ -367,7 +366,6 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     }
   };
 
-  // Submit Answer Attempt (Rule IC-27, IC-30, IC-31)
   const handleSubmitAttempt = async () => {
     if (!selectedRound || !journey) return;
     if (!transcriptText.trim() || !isValidSpokenSpeech(transcriptText.trim())) {
@@ -409,7 +407,6 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
 
       await saveInterviewAttempt(userId, attempt);
 
-      // Update round status in journey
       const passed = evaluation.passed;
       const nextRounds = journey.rounds.map(r => {
         if (r.roundNumber === selectedRound.roundNumber) {
@@ -420,8 +417,11 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
             attemptsCount: r.attemptsCount + 1,
           };
         }
-        // Unlock next round if passed and previously locked
-        if (passed && r.roundNumber === selectedRound.roundNumber + 1 && r.status === 'locked') {
+        if (
+          passed &&
+          r.roundNumber === selectedRound.roundNumber + 1 &&
+          r.status === 'locked'
+        ) {
           return {...r, status: 'inProgress' as const};
         }
         return r;
@@ -447,16 +447,18 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
       setShowTranscriptModal(false);
       setActiveView('dashboard');
 
-      // Navigate to Feedback screen
       navigation.navigate('InterviewFeedback', {
         journeyId: journey.id,
         roundNumber: selectedRound.roundNumber,
         attempt,
         jobRole: journey.jobRole,
       });
-    } catch (err) {
+    } catch {
       setIsSubmittingAttempt(false);
-      Alert.alert('Grading Error', 'Failed to score response. Please retry submitting.');
+      Alert.alert(
+        'Grading Error',
+        'Failed to score response. Please retry submitting.',
+      );
     }
   };
 
@@ -477,326 +479,594 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     );
   }
 
+  const closePracticeBtn =
+    activeView === 'practice' ? (
+      <TouchableOpacity
+        onPress={() => setActiveView('dashboard')}
+        style={[
+          styles.headerIconBtn,
+          {backgroundColor: colors.bgCard, borderColor: colors.border},
+        ]}>
+        <Icon name="close" size={18} color={colors.textPrimary} />
+      </TouchableOpacity>
+    ) : undefined;
+
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <LinearGradient
+        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
+        style={styles.gradient}>
+        <ScreenHeader
+          title="Interview Coach"
+          subtitle={
+            activeView === 'dashboard'
+              ? `${journey.jobRole} • Round ${journey.currentRoundNumber}/10`
+              : `Question ${selectedRound?.roundNumber}: ${selectedRound?.levelLabel}`
+          }
+          onBack={handleBackPress}
+          rightSlot={closePracticeBtn}
+        />
 
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            paddingTop: Math.max(insets.top, 16) + SPACING.xs,
-            backgroundColor: colors.bgDark,
-            borderBottomColor: colors.border,
-          },
-        ]}>
-        <TouchableOpacity
-          onPress={handleBackPress}
-          style={[styles.backBtn, {backgroundColor: colors.bgCard, borderColor: colors.border}]}
-          activeOpacity={0.7}>
-          <Icon name="arrow-back" size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
+        {/* ROADMAP VIEW (Wadhwani Interview Coach layout) */}
+        {activeView === 'dashboard' && (() => {
+          const completedCount = journey.rounds.filter(
+            r => r.status === 'completed' || r.status === 'skipped',
+          ).length;
 
-        <View style={styles.headerTitleWrap}>
-          <Text style={[styles.headerTitle, {color: colors.textPrimary}]} numberOfLines={1}>
-            {journey.jobRole}
-          </Text>
-          <Text style={[styles.headerSubtitle, {color: colors.textSecondary}]}>
-            {activeView === 'dashboard'
-              ? `Journey Progress • Round ${journey.currentRoundNumber}/10`
-              : `Round ${selectedRound?.roundNumber}: ${selectedRound?.levelLabel}`}
-          </Text>
-        </View>
-
-        {activeView === 'practice' && (
-          <TouchableOpacity
-            onPress={() => setActiveView('dashboard')}
-            style={[styles.closePracticeBtn, {borderColor: colors.border}]}>
-            <Icon name="close" size={18} color={colors.textPrimary} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* DASHBOARD VIEW: 10 Rounds Timeline */}
-      {activeView === 'dashboard' && (
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={[
-            styles.scrollContent,
-            {paddingBottom: Math.max(insets.bottom, 20) + 40},
-          ]}
-          showsVerticalScrollIndicator={false}>
-          {/* Journey Header Card */}
-          <LinearGradient
-            colors={['#1F2937', '#111827']}
-            style={[styles.journeyStatusCard, {borderColor: colors.border}]}>
-            <View style={styles.statusHeaderRow}>
-              <View>
-                <Text style={styles.statusTitle}>10-Round Interview Roadmap</Text>
-                <Text style={styles.statusSub}>
-                  Pass score: 3.0 / 5.0 • Real Trial at R10
-                </Text>
-              </View>
-              {canSkipWarmup && journey.rounds[0]?.status === 'inProgress' && (
-                <TouchableOpacity
-                  onPress={handleSkipWarmup}
-                  style={styles.skipWarmupBtn}
-                  activeOpacity={0.8}>
-                  <Text style={styles.skipWarmupText}>Skip R1 Warm-up</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </LinearGradient>
-
-          {/* Timeline of 10 rounds */}
-          <View style={styles.timelineContainer}>
-            {journey.rounds.map((round, idx) => {
-              const isLocked = round.status === 'locked';
-              const isPassed = round.status === 'completed';
-              const isFailed = round.status === 'failed';
-              const isSkipped = round.status === 'skipped';
-              const isInProgress = round.status === 'inProgress';
-
-              let badgeColor = colors.border;
-              let badgeText = 'Locked';
-              if (isPassed) {
-                badgeColor = '#10B981';
-                badgeText = `Passed (${round.score?.toFixed(1) || '3.5'})`;
-              } else if (isFailed) {
-                badgeColor = '#EF4444';
-                badgeText = `Needs Retry (${round.score?.toFixed(1) || '2.0'})`;
-              } else if (isSkipped) {
-                badgeColor = '#6B7280';
-                badgeText = 'Skipped';
-              } else if (isInProgress) {
-                badgeColor = colors.primaryStart;
-                badgeText = 'Active';
-              }
-
-              return (
-                <TouchableOpacity
-                  key={round.roundNumber}
-                  disabled={isLocked}
-                  onPress={() => handleRoundPress(round)}
-                  style={[
-                    styles.roundRowCard,
-                    {
-                      backgroundColor: colors.bgCard,
-                      borderColor: isInProgress ? colors.primaryStart : colors.border,
-                      opacity: isLocked ? 0.5 : 1,
-                    },
-                  ]}
-                  activeOpacity={0.8}>
-                  <View style={styles.roundNumCol}>
-                    <View
-                      style={[
-                        styles.roundNumCircle,
-                        {
-                          backgroundColor: isInProgress
-                            ? colors.accentSoft
-                            : isPassed
-                            ? '#D1FAE5'
-                            : colors.border,
-                        },
-                      ]}>
-                      <Text
-                        style={[
-                          styles.roundNumText,
-                          {
-                            color: isInProgress
-                              ? colors.primaryStart
-                              : isPassed
-                              ? '#065F46'
-                              : colors.textSecondary,
-                          },
-                        ]}>
-                        R{round.roundNumber}
-                      </Text>
-                    </View>
-                    {idx < 9 && <View style={[styles.timelineConnector, {backgroundColor: colors.border}]} />}
-                  </View>
-
-                  <View style={styles.roundInfoCol}>
-                    <View style={styles.roundLevelRow}>
-                      <Text style={[styles.levelLabel, {color: colors.primaryStart}]}>
-                        {round.levelLabel.toUpperCase()}
-                      </Text>
-                      <View style={[styles.statusBadge, {borderColor: badgeColor}]}>
-                        <Text style={[styles.statusBadgeText, {color: badgeColor}]}>
-                          {badgeText}
-                        </Text>
-                      </View>
-                    </View>
+          return (
+            <ScrollView
+              style={styles.scroll}
+              contentContainerStyle={[
+                styles.scrollContent,
+                {paddingBottom: Math.max(insets.bottom, 20) + 32},
+              ]}
+              showsVerticalScrollIndicator={false}>
+              {/* Soft-tinted Preparation Summary Banner */}
+              <View
+                style={[
+                  styles.journeyStatusCard,
+                  {
+                    backgroundColor: colors.accentTint,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <View style={styles.statusHeaderRow}>
+                  <View style={styles.statusCopy}>
                     <Text
-                      style={[styles.roundQuestionSnippet, {color: colors.textPrimary}]}
+                      style={[
+                        styles.statusEyebrow,
+                        {color: colors.textSecondary},
+                      ]}>
+                      You are preparing for
+                    </Text>
+                    <Text
+                      style={[
+                        styles.statusTitle,
+                        {color: colors.textPrimary},
+                      ]}
                       numberOfLines={2}>
-                      {round.question}
+                      {journey.jobRole}
                     </Text>
                   </View>
 
-                  <Icon
-                    name={isLocked ? 'lock-closed' : 'chevron-forward'}
-                    size={18}
-                    color={colors.textMuted}
-                  />
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </ScrollView>
-      )}
-
-      {/* PRACTICE VIEW: Answering active round */}
-      {activeView === 'practice' && selectedRound && (
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={[
-            styles.scrollContent,
-            {paddingBottom: Math.max(insets.bottom, 20) + 40},
-          ]}
-          showsVerticalScrollIndicator={false}>
-          {/* Question Card */}
-          <View
-            style={[
-              styles.questionCard,
-              {backgroundColor: colors.bgCard, borderColor: colors.border},
-            ]}>
-            <View style={styles.questionLevelBadge}>
-              <Text style={[styles.questionLevelText, {color: colors.primaryStart}]}>
-                ROUND {selectedRound.roundNumber} • {selectedRound.levelLabel.toUpperCase()}
-              </Text>
-            </View>
-            <Text style={[styles.questionMainText, {color: colors.textPrimary}]}>
-              {selectedRound.question}
-            </Text>
-            {selectedRound.contextHint && (
-              <View
-                style={[
-                  styles.hintBox,
-                  {backgroundColor: isDark ? '#1C1917' : '#FEF3C7', borderColor: '#F59E0B'},
-                ]}>
-                <Icon name="bulb-outline" size={16} color="#D97706" />
-                <Text style={[styles.hintText, {color: isDark ? '#FDE68A' : '#92400E'}]}>
-                  {selectedRound.contextHint}
-                </Text>
-              </View>
-            )}
-
-            {/* Play Question TTS Button */}
-            <TouchableOpacity
-              onPress={handlePlayQuestion}
-              disabled={isPlayingAudio}
-              style={[
-                styles.playQuestionBtn,
-                {
-                  backgroundColor: isPlayingAudio
-                    ? colors.accentSoft
-                    : hasPlayedQuestion
-                    ? colors.accentSoft
-                    : colors.bgDark,
-                  borderColor: isPlayingAudio ? colors.primaryStart : colors.border,
-                },
-              ]}
-              activeOpacity={0.8}>
-              {isPlayingAudio ? (
-                <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
-                  <ActivityIndicator size="small" color={colors.primaryStart} />
-                  <Text style={[styles.playQuestionText, {color: colors.primaryStart}]}>
-                    Speaking question aloud...
-                  </Text>
+                  <View
+                    style={[
+                      styles.progressPillCard,
+                      {
+                        backgroundColor: colors.bgCard,
+                        borderColor: colors.border,
+                      },
+                    ]}>
+                    <View
+                      style={[
+                        styles.progressRingCircle,
+                        {borderColor: colors.primaryStart},
+                      ]}>
+                      <Text
+                        style={[
+                          styles.progressRingNum,
+                          {color: colors.primaryStart},
+                        ]}>
+                        {completedCount}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text
+                        style={[
+                          styles.progressPillSub,
+                          {color: colors.textMuted},
+                        ]}>
+                        Completed
+                      </Text>
+                      <Text
+                        style={[
+                          styles.progressPillMain,
+                          {color: colors.primaryStart},
+                        ]}>
+                        {completedCount}/10 Rounds
+                      </Text>
+                    </View>
+                  </View>
                 </View>
-              ) : (
-                <>
+
+                {canSkipWarmup && journey.rounds[0]?.status === 'inProgress' && (
+                  <TouchableOpacity
+                    onPress={handleSkipWarmup}
+                    style={[
+                      styles.skipWarmupBtn,
+                      {
+                        backgroundColor: colors.bgCard,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    activeOpacity={0.8}>
+                    <Text
+                      style={[
+                        styles.skipWarmupText,
+                        {color: colors.textSecondary},
+                      ]}>
+                      Skip R1 Warm-up
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {/* Vertical Timeline Roadmap */}
+              <View style={styles.timelineContainer}>
+                {journey.rounds.map((round, idx) => {
+                  const isLocked = round.status === 'locked';
+                  const isPassed = round.status === 'completed';
+                  const isFailed = round.status === 'failed';
+                  const isSkipped = round.status === 'skipped';
+                  const isInProgress = round.status === 'inProgress';
+                  const isActionable = isInProgress || isFailed;
+
+                  let levelBg = colors.bgInput;
+                  let levelTextColor = colors.textSecondary;
+                  if (isPassed) {
+                    levelBg = colors.successSoft;
+                    levelTextColor = colors.success;
+                  } else if (isFailed) {
+                    levelBg = colors.errorSoft;
+                    levelTextColor = colors.error;
+                  } else if (isInProgress) {
+                    levelBg = colors.accentTint;
+                    levelTextColor = colors.primaryStart;
+                  }
+
+                  return (
+                    <View key={round.roundNumber} style={styles.timelineRow}>
+                      {/* Left Node & Vertical Connector */}
+                      <View style={styles.roundNumCol}>
+                        {isPassed ? (
+                          <View
+                            style={[
+                              styles.nodeCompleted,
+                              {backgroundColor: colors.success},
+                            ]}>
+                            <Icon name="checkmark" size={14} color="#FFFFFF" />
+                          </View>
+                        ) : isActionable ? (
+                          <View
+                            style={[
+                              styles.nodeActiveRing,
+                              {
+                                borderColor: isFailed
+                                  ? colors.error
+                                  : colors.primaryStart,
+                                backgroundColor: colors.bgCard,
+                              },
+                            ]}>
+                            <View
+                              style={[
+                                styles.nodeActiveDot,
+                                {
+                                  backgroundColor: isFailed
+                                    ? colors.error
+                                    : colors.primaryStart,
+                                },
+                              ]}
+                            />
+                          </View>
+                        ) : (
+                          <View
+                            style={[
+                              styles.nodeMuted,
+                              {
+                                backgroundColor: colors.bgInput,
+                                borderColor: colors.border,
+                              },
+                            ]}>
+                            <Icon
+                              name={
+                                isSkipped
+                                  ? 'play-skip-forward'
+                                  : 'lock-closed'
+                              }
+                              size={12}
+                              color={colors.textMuted}
+                            />
+                          </View>
+                        )}
+                        {idx < 9 && (
+                          <View
+                            style={[
+                              styles.timelineConnector,
+                              {
+                                backgroundColor: isPassed
+                                  ? colors.successBorder
+                                  : colors.border,
+                              },
+                            ]}
+                          />
+                        )}
+                      </View>
+
+                      {/* Right Round Card */}
+                      <View style={styles.roundCardOuter}>
+                        <TouchableOpacity
+                          disabled={isLocked}
+                          onPress={() => handleRoundPress(round)}
+                          style={[
+                            styles.roundRowCard,
+                            {
+                              backgroundColor: colors.bgCard,
+                              borderColor: isActionable
+                                ? isFailed
+                                  ? colors.errorBorder
+                                  : colors.primaryStart
+                                : colors.border,
+                              opacity: isLocked ? 0.62 : 1,
+                            },
+                          ]}
+                          activeOpacity={0.85}>
+                          {isActionable && (
+                            <View
+                              style={[
+                                styles.upNextPill,
+                                {
+                                  backgroundColor: colors.bgCard,
+                                  borderColor: isFailed
+                                    ? colors.errorBorder
+                                    : colors.accentBorder,
+                                },
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.upNextText,
+                                  {
+                                    color: isFailed
+                                      ? colors.error
+                                      : colors.primaryStart,
+                                  },
+                                ]}>
+                                {isFailed ? 'Retry Round' : 'Up Next'}
+                              </Text>
+                            </View>
+                          )}
+
+                          <View style={styles.roundLevelRow}>
+                            <Text
+                              style={[
+                                styles.questionTitleText,
+                                {color: colors.textPrimary},
+                              ]}>
+                              Question {round.roundNumber}
+                            </Text>
+                            <View
+                              style={[
+                                styles.statusBadge,
+                                {backgroundColor: levelBg},
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.statusBadgeText,
+                                  {color: levelTextColor},
+                                ]}>
+                                {round.levelLabel}
+                                {isPassed && round.score
+                                  ? ` • ${round.score.toFixed(1)}`
+                                  : ''}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <Text
+                            style={[
+                              styles.roundQuestionSnippet,
+                              {color: colors.textSecondary},
+                            ]}
+                            numberOfLines={2}>
+                            {round.question}
+                          </Text>
+
+                          {isActionable && (
+                            <TouchableOpacity
+                              onPress={() => handleRoundPress(round)}
+                              activeOpacity={0.85}
+                              style={[
+                                styles.startRoundBtn,
+                                {backgroundColor: colors.primaryStart},
+                              ]}>
+                              <Text style={styles.startRoundBtnText}>
+                                {isFailed ? 'Retry Question' : 'Start'}
+                              </Text>
+                              <Icon
+                                name="arrow-forward"
+                                size={15}
+                                color="#FFFFFF"
+                              />
+                            </TouchableOpacity>
+                          )}
+
+                          {isPassed && (
+                            <TouchableOpacity
+                              onPress={() =>
+                                navigation.navigate('InterviewCoachResult', {
+                                  journeyId: journey.id,
+                                  roundNumber: round.roundNumber,
+                                  jobRole: journey.jobRole,
+                                })
+                              }
+                              style={styles.viewFeedbackLink}>
+                              <Text
+                                style={[
+                                  styles.viewFeedbackText,
+                                  {color: colors.primaryStart},
+                                ]}>
+                                View Feedback
+                              </Text>
+                              <Icon
+                                name="arrow-forward"
+                                size={13}
+                                color={colors.primaryStart}
+                              />
+                            </TouchableOpacity>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          );
+        })()}
+
+        {/* PRACTICE VIEW (Wadhwani Hear & Record layout) */}
+        {activeView === 'practice' && selectedRound && (
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={[
+              styles.scrollContent,
+              {paddingBottom: Math.max(insets.bottom, 20) + 32},
+            ]}
+            showsVerticalScrollIndicator={false}>
+            {/* Hear the question Card */}
+            <View
+              style={[
+                styles.questionCard,
+                {backgroundColor: colors.bgCard, borderColor: colors.border},
+              ]}>
+              <View style={styles.hearHeaderRow}>
+                <Text
+                  style={[styles.hearTitle, {color: colors.textPrimary}]}>
+                  Hear the question
+                </Text>
+                <TouchableOpacity
+                  onPress={handlePlayQuestion}
+                  disabled={isPlayingAudio}
+                  style={[
+                    styles.readQuestionBtn,
+                    {
+                      borderColor: colors.primaryStart,
+                      backgroundColor: isPlayingAudio
+                        ? colors.accentTint
+                        : 'transparent',
+                    },
+                  ]}
+                  activeOpacity={0.8}>
+                  {isPlayingAudio ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.primaryStart}
+                    />
+                  ) : (
+                    <Text
+                      style={[
+                        styles.readQuestionBtnText,
+                        {color: colors.primaryStart},
+                      ]}>
+                      {hasPlayedQuestion ? 'Replay Audio' : 'Read Question'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              <Text
+                style={[styles.questionMainText, {color: colors.textPrimary}]}>
+                {selectedRound.question}
+              </Text>
+
+              {selectedRound.contextHint && (
+                <View
+                  style={[
+                    styles.hintBox,
+                    {
+                      backgroundColor: colors.bgInput,
+                      borderColor: colors.border,
+                    },
+                  ]}>
                   <Icon
-                    name={hasPlayedQuestion ? 'volume-high' : 'volume-medium-outline'}
-                    size={18}
+                    name="bulb-outline"
+                    size={15}
                     color={colors.primaryStart}
                   />
-                  <Text style={[styles.playQuestionText, {color: colors.primaryStart}]}>
-                    {hasPlayedQuestion ? 'Listen Again (Audio Ready)' : 'Play Question (TTS Required)'}
+                  <Text
+                    style={[styles.hintText, {color: colors.textSecondary}]}>
+                    {selectedRound.contextHint}
                   </Text>
-                </>
+                </View>
               )}
-            </TouchableOpacity>
-          </View>
 
-          {/* Recording Interface */}
-          <View
-            style={[
-              styles.recordingCard,
-              {backgroundColor: colors.bgCard, borderColor: colors.border},
-            ]}>
-            <Text style={[styles.recHeaderTitle, {color: colors.textPrimary}]}>
-              Voice Response
-            </Text>
-            <Text style={[styles.recHeaderSub, {color: colors.textSecondary}]}>
-              Limit: 120s • Structured answers score higher
-            </Text>
+              {/* Subtle Waveform Indicator */}
+              <View style={styles.waveRow}>
+                <TouchableOpacity
+                  onPress={handlePlayQuestion}
+                  disabled={isPlayingAudio}
+                  style={[
+                    styles.replayCircleBtn,
+                    {backgroundColor: colors.accentTint},
+                  ]}>
+                  <Icon
+                    name={hasPlayedQuestion ? 'refresh' : 'volume-high-outline'}
+                    size={16}
+                    color={colors.primaryStart}
+                  />
+                </TouchableOpacity>
+                <View style={styles.waveBarsGroup}>
+                  {[10, 18, 26, 14, 24, 30, 16, 28, 20, 12, 24, 18, 26, 14, 10].map(
+                    (h, i) => (
+                      <View
+                        key={i}
+                        style={[
+                          styles.staticWaveBar,
+                          {
+                            height: h,
+                            backgroundColor:
+                              isPlayingAudio || hasPlayedQuestion
+                                ? colors.primaryStart
+                                : colors.borderLight,
+                            opacity: isPlayingAudio ? 1 : 0.65,
+                          },
+                        ]}
+                      />
+                    ),
+                  )}
+                </View>
+              </View>
+            </View>
 
-            {/* Timer Display */}
-            <View style={styles.timerWrap}>
+            {/* Record your answer Card */}
+            <View
+              style={[
+                styles.recordingCard,
+                {backgroundColor: colors.bgCard, borderColor: colors.border},
+              ]}>
+              <Text style={[styles.recHeaderTitle, {color: colors.textPrimary}]}>
+                Record your answer
+              </Text>
               <Text
-                style={[
-                  styles.timerText,
-                  {color: isRecording ? '#EF4444' : colors.textPrimary},
-                ]}>
-                {formatSeconds(recordingSeconds)} / 02:00
+                style={[styles.recHeaderSub, {color: colors.textSecondary}]}>
+                Up to 02:00 • Aim for clear STAR examples
+              </Text>
+
+              {/* Horizontal Timer Progress Track */}
+              <View style={styles.scrubberWrap}>
+                <View style={styles.scrubberTimeRow}>
+                  <Text
+                    style={[
+                      styles.scrubberTimeText,
+                      {color: isRecording ? colors.error : colors.textPrimary},
+                    ]}>
+                    {formatSeconds(recordingSeconds)}
+                  </Text>
+                  <Text
+                    style={[styles.scrubberTimeText, {color: colors.textMuted}]}>
+                    02:00
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.scrubberTrack,
+                    {backgroundColor: colors.bgInput},
+                  ]}>
+                  <View
+                    style={[
+                      styles.scrubberFill,
+                      {
+                        width: `${Math.min(100, (recordingSeconds / 120) * 100)}%`,
+                        backgroundColor: isRecording
+                          ? colors.error
+                          : colors.primaryStart,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+
+              {audioPromptToast && (
+                <View
+                  style={[
+                    styles.toastBox,
+                    {
+                      backgroundColor: colors.accentTint,
+                      borderColor: colors.accentBorder,
+                    },
+                  ]}>
+                  <Icon
+                    name="sparkles"
+                    size={14}
+                    color={colors.primaryStart}
+                  />
+                  <Text
+                    style={[styles.toastText, {color: colors.textPrimary}]}>
+                    {audioPromptToast}
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.recordButtonWrap}>
+                <Animated.View
+                  style={[
+                    styles.pulseRing,
+                    {
+                      transform: [{scale: pulseAnim}],
+                      borderColor: isRecording ? colors.error : 'transparent',
+                    },
+                  ]}
+                />
+                <TouchableOpacity
+                  onPress={
+                    isRecording ? handleStopRecording : handleStartRecording
+                  }
+                  style={[
+                    styles.recordButton,
+                    {
+                      backgroundColor: isRecording
+                        ? colors.error
+                        : hasPlayedQuestion
+                        ? colors.primaryStart
+                        : colors.textMuted,
+                    },
+                  ]}
+                  activeOpacity={0.85}>
+                  <Icon
+                    name={isRecording ? 'stop' : 'mic'}
+                    size={28}
+                    color="#FFFFFF"
+                  />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={[styles.recordHint, {color: colors.textSecondary}]}>
+                {isRecording
+                  ? 'Finish recording'
+                  : hasPlayedQuestion
+                  ? 'Tap microphone to start answering'
+                  : 'Listen to the question above to unlock recording'}
               </Text>
             </View>
+          </ScrollView>
+        )}
+      </LinearGradient>
 
-            {/* Prompt Toast Alert */}
-            {audioPromptToast && (
-              <View style={styles.toastBox}>
-                <Icon name="information-circle" size={16} color="#3B82F6" />
-                <Text style={styles.toastText}>{audioPromptToast}</Text>
-              </View>
-            )}
-
-            {/* Recording Button */}
-            <View style={styles.recordButtonWrap}>
-              <Animated.View
-                style={[
-                  styles.pulseRing,
-                  {
-                    transform: [{scale: pulseAnim}],
-                    borderColor: isRecording ? '#EF4444' : 'transparent',
-                  },
-                ]}
-              />
-              <TouchableOpacity
-                onPress={isRecording ? handleStopRecording : handleStartRecording}
-                style={[
-                  styles.recordButton,
-                  {
-                    backgroundColor: isRecording ? '#EF4444' : colors.primaryStart,
-                  },
-                ]}
-                activeOpacity={0.85}>
-                <Icon
-                  name={isRecording ? 'stop' : 'mic'}
-                  size={32}
-                  color="#FFFFFF"
-                />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={[styles.recordHint, {color: colors.textMuted}]}>
-              {isRecording
-                ? 'Tap stop when you finish your answer.'
-                : hasPlayedQuestion
-                ? 'Tap microphone to start speaking.'
-                : 'Play the question above to unlock recording.'}
-            </Text>
-          </View>
-        </ScrollView>
-      )}
-
-      {/* Review & Edit Transcript Modal (Rule IC-27) */}
+      {/* Review & Edit Transcript Modal */}
       <Modal visible={showTranscriptModal} transparent animationType="slide">
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}>
+          style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.modalSheet,
@@ -811,8 +1081,12 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                 <Text style={[styles.modalTitle, {color: colors.textPrimary}]}>
                   Review & Edit Answer
                 </Text>
-                <Text style={[styles.modalSubtitle, {color: colors.textSecondary}]}>
-                  Verify your response before AI scoring
+                <Text
+                  style={[
+                    styles.modalSubtitle,
+                    {color: colors.textSecondary},
+                  ]}>
+                  Verify your transcript before AI grading
                 </Text>
               </View>
               <TouchableOpacity
@@ -827,56 +1101,56 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                 style={[
                   styles.transcribingBanner,
                   {
-                    backgroundColor: isDark ? '#2E1E3B' : '#F5F3FF',
-                    borderColor: '#A855F7',
+                    backgroundColor: colors.accentTint,
+                    borderColor: colors.accentBorder,
                   },
                 ]}>
-                <ActivityIndicator size="small" color="#A855F7" />
-                <View style={{marginLeft: 10, flex: 1}}>
-                  <Text style={[styles.transcribingTitle, {color: isDark ? '#F3E8FF' : '#581C87'}]}>
-                    Transcribing your speech with AI...
+                <ActivityIndicator size="small" color={colors.primaryStart} />
+                <View style={styles.transcribingCopy}>
+                  <Text
+                    style={[
+                      styles.transcribingTitle,
+                      {color: colors.textPrimary},
+                    ]}>
+                    Transcribing your speech...
                   </Text>
-                  <Text style={[styles.transcribingSub, {color: isDark ? '#D8B4FE' : '#6B21A8'}]}>
-                    Listening to your recording and extracting your exact spoken words.
+                  <Text
+                    style={[
+                      styles.transcribingSub,
+                      {color: colors.textSecondary},
+                    ]}>
+                    Listening to your recording and extracting spoken words.
                   </Text>
                 </View>
               </View>
             ) : null}
 
             {!isTranscribing && !transcriptText.trim() && recordedBase64 ? (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: 10,
-                  paddingHorizontal: 4,
-                }}>
-                <Text style={{fontSize: 12, color: colors.textMuted}}>
+              <View style={styles.retryTranscribeRow}>
+                <Text style={[styles.retryHint, {color: colors.textMuted}]}>
                   Speech didn't appear?
                 </Text>
                 <TouchableOpacity
                   onPress={handleRetryTranscription}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    paddingHorizontal: 12,
-                    paddingVertical: 6,
-                    borderRadius: RADIUS.sm,
-                    backgroundColor: isDark ? '#2E1E3B' : '#F5F3FF',
-                    borderWidth: 1,
-                    borderColor: '#A855F7',
-                  }}
+                  style={[
+                    styles.retryTranscribeBtn,
+                    {
+                      backgroundColor: colors.accentTint,
+                      borderColor: colors.accentBorder,
+                    },
+                  ]}
                   activeOpacity={0.75}>
-                  <Icon name="refresh" size={14} color="#A855F7" />
+                  <Icon
+                    name="refresh"
+                    size={14}
+                    color={colors.primaryStart}
+                  />
                   <Text
-                    style={{
-                      fontSize: 12,
-                      color: '#A855F7',
-                      fontFamily: FONTS.semiBold,
-                    }}>
-                    Retry AI Transcribe
+                    style={[
+                      styles.retryTranscribeText,
+                      {color: colors.primaryStart},
+                    ]}>
+                    Retry Transcribe
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -887,7 +1161,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                 styles.transcriptInput,
                 {
                   color: colors.textPrimary,
-                  backgroundColor: isDark ? '#18181B' : '#F4F4F5',
+                  backgroundColor: colors.bgInput,
                   borderColor: colors.border,
                   opacity: isTranscribing ? 0.6 : 1,
                 },
@@ -896,15 +1170,26 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
               multiline
               value={transcriptText}
               onChangeText={setTranscriptText}
-              placeholder={isTranscribing ? 'Transcribing in progress...' : 'Your answer transcript...'}
+              placeholder={
+                isTranscribing
+                  ? 'Transcribing in progress...'
+                  : 'Your answer transcript...'
+              }
               placeholderTextColor={colors.textMuted}
             />
 
             <View style={styles.modalActionsRow}>
               <TouchableOpacity
-                style={[styles.reRecordBtn, {borderColor: colors.border}]}
+                style={[
+                  styles.reRecordBtn,
+                  {
+                    backgroundColor: colors.bgInput,
+                    borderColor: colors.border,
+                  },
+                ]}
                 onPress={handleConfirmRestart}>
-                <Text style={[styles.reRecordText, {color: colors.textSecondary}]}>
+                <Text
+                  style={[styles.reRecordText, {color: colors.textSecondary}]}>
                   Re-record
                 </Text>
               </TouchableOpacity>
@@ -914,25 +1199,35 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                   styles.submitBtn,
                   {
                     backgroundColor:
-                      isTranscribing || isSubmittingAttempt || !transcriptText.trim()
-                        ? '#6B7280'
+                      isTranscribing ||
+                      isSubmittingAttempt ||
+                      !transcriptText.trim()
+                        ? colors.textMuted
                         : colors.primaryStart,
                   },
                 ]}
                 onPress={handleSubmitAttempt}
-                disabled={isTranscribing || isSubmittingAttempt || !transcriptText.trim()}
+                disabled={
+                  isTranscribing ||
+                  isSubmittingAttempt ||
+                  !transcriptText.trim()
+                }
                 activeOpacity={0.85}>
                 {isSubmittingAttempt ? (
-                  <View style={{flexDirection: 'row', alignItems: 'center', gap: 6}}>
+                  <View style={styles.playInlineRow}>
                     <ActivityIndicator size="small" color="#FFFFFF" />
-                    <Text style={styles.submitBtnText}>Analyzing with AI...</Text>
+                    <Text style={styles.submitBtnText}>Grading...</Text>
                   </View>
                 ) : (
                   <>
                     <Text style={styles.submitBtnText}>
-                      {isTranscribing ? 'Transcribing...' : 'Submit & Get Graded'}
+                      {isTranscribing
+                        ? 'Transcribing...'
+                        : 'Submit & Get Graded'}
                     </Text>
-                    {!isTranscribing && <Icon name="checkmark" size={16} color="#FFFFFF" />}
+                    {!isTranscribing && (
+                      <Icon name="checkmark" size={16} color="#FFFFFF" />
+                    )}
                   </>
                 )}
               </TouchableOpacity>
@@ -941,23 +1236,40 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Audio Not Detected Modal (Exact Personal Pitch Trainer Rule PT-18) */}
-      <Modal visible={showAudioNotDetectedModal} transparent animationType="fade">
-        <View style={styles.promptModalOverlay}>
+      {/* Audio Not Detected Modal */}
+      <Modal
+        visible={showAudioNotDetectedModal}
+        transparent
+        animationType="fade">
+        <View
+          style={[styles.promptModalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.promptModal,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Icon name="mic-off-outline" size={36} color="#EF4444" />
+            <View
+              style={[
+                styles.promptIconCircle,
+                {
+                  backgroundColor: colors.errorSoft,
+                  borderColor: colors.errorBorder,
+                },
+              ]}>
+              <Icon name="mic-off-outline" size={28} color={colors.error} />
+            </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
               Audio Not Detected
             </Text>
-            <Text style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              No clear speech was recognized in your recording. Please ensure your microphone is unobstructed, speak clearly, and record your response again.
+            <Text
+              style={[styles.promptModalBody, {color: colors.textSecondary}]}>
+              No clear speech was recognized in your recording. Please check your microphone and try recording again.
             </Text>
             <TouchableOpacity
-              style={[styles.modalPrimaryBtn, {backgroundColor: colors.primaryStart, width: '100%'}]}
+              style={[
+                styles.modalPrimaryBtn,
+                {backgroundColor: colors.primaryStart},
+              ]}
               onPress={handleConfirmRestart}
               activeOpacity={0.85}>
               <Text style={styles.modalPrimaryBtnText}>Record Again</Text>
@@ -966,31 +1278,51 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
         </View>
       </Modal>
 
-      {/* Drop-off Survey Modal (Rule IC-33) */}
+      {/* Drop-off Survey Modal */}
       <Modal visible={showDropOffModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
+        <View
+          style={[styles.promptModalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
-              styles.surveyModalContent,
+              styles.promptModal,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Icon name="chatbubble-ellipses-outline" size={32} color={colors.primaryStart} />
-            <Text style={[styles.surveyTitle, {color: colors.textPrimary}]}>
-              Leaving before attempting Round 1?
+            <View
+              style={[
+                styles.promptIconCircle,
+                {
+                  backgroundColor: colors.accentTint,
+                  borderColor: colors.accentBorder,
+                },
+              ]}>
+              <Icon
+                name="chatbubble-ellipses-outline"
+                size={26}
+                color={colors.primaryStart}
+              />
+            </View>
+            <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
+              Leaving Before Round 1?
             </Text>
-            <Text style={[styles.surveySub, {color: colors.textSecondary}]}>
-              The first question takes only 60 seconds and builds crucial confidence for {journey.jobRole}.
+            <Text
+              style={[styles.promptModalBody, {color: colors.textSecondary}]}>
+              The warm-up question takes only 60 seconds and builds momentum for {journey.jobRole}.
             </Text>
 
             <View style={styles.surveyBtnCol}>
               <TouchableOpacity
-                style={[styles.surveyPrimaryBtn, {backgroundColor: colors.primaryStart}]}
+                style={[
+                  styles.modalPrimaryBtn,
+                  {backgroundColor: colors.primaryStart},
+                ]}
                 onPress={() => {
                   setShowDropOffModal(false);
                   if (journey.rounds[0]) handleRoundPress(journey.rounds[0]);
                 }}
                 activeOpacity={0.85}>
-                <Text style={styles.surveyPrimaryText}>Try Question 1 Now</Text>
+                <Text style={styles.modalPrimaryBtnText}>
+                  Try Question 1 Now
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -1000,7 +1332,11 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                   setAutoResumeSuppressed(true);
                   navigation.goBack();
                 }}>
-                <Text style={[styles.surveySecondaryText, {color: colors.textMuted}]}>
+                <Text
+                  style={[
+                    styles.surveySecondaryText,
+                    {color: colors.textMuted},
+                  ]}>
                   Exit Anyway
                 </Text>
               </TouchableOpacity>
@@ -1013,168 +1349,394 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: {flex: 1},
-  loadingContainer: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  loadingText: {marginTop: 12, fontSize: 14, fontFamily: FONTS.medium},
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
+  container: {
+    flex: 1,
   },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: RADIUS.md,
+  gradient: {
+    flex: 1,
+  },
+  loadingContainer: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
   },
-  headerTitleWrap: {flex: 1, marginLeft: SPACING.sm},
-  headerTitle: {fontSize: 17, fontFamily: FONTS.bold},
-  headerSubtitle: {fontSize: 12, fontFamily: FONTS.regular},
-  closePracticeBtn: {
-    padding: 6,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    fontFamily: FONTS.medium,
   },
-  scroll: {flex: 1},
-  scrollContent: {padding: SPACING.md},
+  headerIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md + 2,
+  },
   journeyStatusCard: {
-    padding: SPACING.md,
+    padding: SPACING.md + 2,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.lg,
   },
   statusHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
   },
-  statusTitle: {color: '#FFFFFF', fontSize: 16, fontFamily: FONTS.bold},
-  statusSub: {color: '#9CA3AF', fontSize: 12, fontFamily: FONTS.regular, marginTop: 2},
-  skipWarmupBtn: {
-    backgroundColor: '#374151',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADIUS.sm,
+  statusCopy: {
+    flex: 1,
   },
-  skipWarmupText: {color: '#60A5FA', fontSize: 11, fontFamily: FONTS.semiBold},
-  timelineContainer: {marginTop: SPACING.xs},
-  roundRowCard: {
+  statusEyebrow: {
+    fontSize: 11.5,
+    fontFamily: FONTS.medium,
+    marginBottom: 2,
+  },
+  statusTitle: {
+    fontSize: 17,
+    fontFamily: FONTS.bold,
+  },
+  progressPillCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: SPACING.md,
+    gap: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     borderRadius: RADIUS.md,
     borderWidth: 1,
-    marginBottom: SPACING.sm,
   },
-  roundNumCol: {alignItems: 'center', width: 44, marginRight: 10},
-  roundNumCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  progressRingCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  roundNumText: {fontSize: 12, fontFamily: FONTS.bold},
-  timelineConnector: {width: 2, height: 16, marginTop: 4},
-  roundInfoCol: {flex: 1},
-  roundLevelRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2},
-  levelLabel: {fontSize: 10, fontFamily: FONTS.bold, letterSpacing: 0.5},
-  statusBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: RADIUS.sm,
+  progressRingNum: {
+    fontFamily: FONTS.bold,
+    fontSize: 12,
+  },
+  progressPillSub: {
+    fontFamily: FONTS.regular,
+    fontSize: 10,
+  },
+  progressPillMain: {
+    fontFamily: FONTS.bold,
+    fontSize: 11.5,
+  },
+  skipWarmupBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+  },
+  skipWarmupText: {
+    fontSize: 11.5,
+    fontFamily: FONTS.semiBold,
+  },
+  timelineContainer: {
+    marginTop: 2,
+  },
+  timelineRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  roundNumCol: {
+    alignItems: 'center',
+    width: 32,
+    marginRight: 10,
+  },
+  nodeCompleted: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  nodeActiveRing: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  nodeActiveDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  nodeMuted: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  timelineConnector: {
+    width: 2,
+    flex: 1,
+    marginTop: 4,
+  },
+  roundCardOuter: {
+    flex: 1,
+    paddingBottom: SPACING.md,
+  },
+  roundRowCard: {
+    padding: SPACING.md,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    position: 'relative',
+  },
+  upNextPill: {
+    position: 'absolute',
+    top: -10,
+    left: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
   },
-  statusBadgeText: {fontSize: 10, fontFamily: FONTS.medium},
-  roundQuestionSnippet: {fontSize: 13, fontFamily: FONTS.regular, lineHeight: 18},
+  upNextText: {
+    fontSize: 10,
+    fontFamily: FONTS.bold,
+  },
+  roundLevelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 6,
+  },
+  questionTitleText: {
+    fontSize: 14.5,
+    fontFamily: FONTS.bold,
+  },
+  statusBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+  },
+  statusBadgeText: {
+    fontSize: 10.5,
+    fontFamily: FONTS.bold,
+  },
+  roundQuestionSnippet: {
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    lineHeight: 18,
+  },
+  startRoundBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 38,
+    borderRadius: RADIUS.full,
+    marginTop: 12,
+  },
+  startRoundBtnText: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  viewFeedbackLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+    marginTop: 10,
+  },
+  viewFeedbackText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+  },
   questionCard: {
-    padding: SPACING.lg,
+    padding: SPACING.md + 2,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     marginBottom: SPACING.md,
   },
-  questionLevelBadge: {marginBottom: SPACING.xs},
-  questionLevelText: {fontSize: 11, fontFamily: FONTS.bold, letterSpacing: 0.5},
-  questionMainText: {fontSize: 16, fontFamily: FONTS.semiBold, lineHeight: 23, marginBottom: SPACING.md},
+  hearHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: SPACING.sm + 4,
+  },
+  hearTitle: {
+    fontSize: 15.5,
+    fontFamily: FONTS.bold,
+  },
+  readQuestionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADIUS.sm + 2,
+    borderWidth: 1,
+  },
+  readQuestionBtnText: {
+    fontSize: 12,
+    fontFamily: FONTS.semiBold,
+  },
+  playInlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  questionMainText: {
+    fontSize: 16,
+    fontFamily: FONTS.bold,
+    lineHeight: 23,
+    marginBottom: SPACING.md,
+  },
   hintBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    padding: SPACING.sm,
+    padding: SPACING.sm + 2,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     gap: 8,
     marginBottom: SPACING.md,
   },
-  hintText: {flex: 1, fontSize: 12, fontFamily: FONTS.regular, lineHeight: 17},
-  playQuestionBtn: {
+  hintText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: FONTS.regular,
+    lineHeight: 17,
+  },
+  waveRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    gap: 6,
+    gap: 12,
   },
-  playQuestionText: {fontSize: 13, fontFamily: FONTS.semiBold},
+  replayCircleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waveBarsGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 32,
+  },
+  staticWaveBar: {
+    width: 3.5,
+    borderRadius: 2,
+  },
   recordingCard: {
-    padding: SPACING.xl,
+    padding: SPACING.lg,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     alignItems: 'center',
   },
-  recHeaderTitle: {fontSize: 16, fontFamily: FONTS.bold},
-  recHeaderSub: {fontSize: 12, fontFamily: FONTS.regular, marginTop: 2},
-  timerWrap: {marginVertical: SPACING.lg},
-  timerText: {fontSize: 28, fontFamily: FONTS.bold, letterSpacing: 1},
+  recHeaderTitle: {
+    fontSize: 15.5,
+    fontFamily: FONTS.bold,
+  },
+  recHeaderSub: {
+    fontSize: 12,
+    fontFamily: FONTS.regular,
+    marginTop: 2,
+    marginBottom: SPACING.md,
+  },
+  scrubberWrap: {
+    width: '100%',
+    marginBottom: SPACING.md + 4,
+  },
+  scrubberTimeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  scrubberTimeText: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  scrubberTrack: {
+    width: '100%',
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  scrubberFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
   toastBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#EFF6FF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: RADIUS.full,
+    borderWidth: 1,
     gap: 6,
     marginBottom: SPACING.md,
   },
-  toastText: {fontSize: 12, fontFamily: FONTS.medium, color: '#1E40AF'},
+  toastText: {
+    fontSize: 12,
+    fontFamily: FONTS.medium,
+  },
   recordButtonWrap: {
-    width: 90,
-    height: 90,
+    width: 96,
+    height: 96,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: SPACING.md,
   },
   pulseRing: {
     position: 'absolute',
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    borderWidth: 3,
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    borderWidth: 2.5,
   },
   recordButton: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 74,
+    height: 74,
+    borderRadius: 37,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
   },
-  recordHint: {fontSize: 12, fontFamily: FONTS.regular, textAlign: 'center'},
+  recordHint: {
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    textAlign: 'center',
+  },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
     justifyContent: 'flex-end',
   },
   modalSheet: {
     borderTopLeftRadius: RADIUS.xl,
     borderTopRightRadius: RADIUS.xl,
     borderWidth: 1,
+    borderBottomWidth: 0,
     padding: SPACING.lg,
-    maxHeight: '80%',
+    maxHeight: '84%',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1182,8 +1744,15 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: SPACING.md,
   },
-  modalTitle: {fontSize: 17, fontFamily: FONTS.bold},
-  modalSubtitle: {fontSize: 12, fontFamily: FONTS.regular, marginTop: 2},
+  modalTitle: {
+    fontSize: 18,
+    fontFamily: FONTS.bold,
+  },
+  modalSubtitle: {
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    marginTop: 2,
+  },
   transcribingBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1192,8 +1761,44 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: SPACING.md,
   },
-  transcribingTitle: {fontSize: 13, fontFamily: FONTS.bold},
-  transcribingSub: {fontSize: 11, fontFamily: FONTS.regular, marginTop: 2, lineHeight: 15},
+  transcribingCopy: {
+    marginLeft: 10,
+    flex: 1,
+  },
+  transcribingTitle: {
+    fontSize: 13.5,
+    fontFamily: FONTS.bold,
+  },
+  transcribingSub: {
+    fontSize: 12,
+    fontFamily: FONTS.regular,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  retryTranscribeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+    paddingHorizontal: 2,
+  },
+  retryHint: {
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+  },
+  retryTranscribeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  retryTranscribeText: {
+    fontSize: 12,
+    fontFamily: FONTS.semiBold,
+  },
   transcriptInput: {
     minHeight: 140,
     maxHeight: 220,
@@ -1214,76 +1819,87 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: RADIUS.md,
+    height: 48,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
   },
-  reRecordText: {fontSize: 13, fontFamily: FONTS.medium},
+  reRecordText: {
+    fontSize: 13.5,
+    fontFamily: FONTS.semiBold,
+  },
   submitBtn: {
     flex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: RADIUS.md,
+    height: 48,
+    borderRadius: RADIUS.lg,
     gap: 6,
   },
-  submitBtnText: {color: '#FFFFFF', fontSize: 13, fontFamily: FONTS.semiBold},
-  surveyModalContent: {
-    margin: SPACING.lg,
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
-    padding: SPACING.xl,
-    alignItems: 'center',
+  submitBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontFamily: FONTS.bold,
   },
-  surveyTitle: {fontSize: 17, fontFamily: FONTS.bold, marginTop: SPACING.md, textAlign: 'center'},
-  surveySub: {fontSize: 13, fontFamily: FONTS.regular, textAlign: 'center', marginTop: 6, lineHeight: 18},
-  surveyBtnCol: {width: '100%', marginTop: SPACING.lg, gap: 10},
-  surveyPrimaryBtn: {
-    width: '100%',
-    paddingVertical: 12,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-  },
-  surveyPrimaryText: {color: '#FFFFFF', fontSize: 14, fontFamily: FONTS.semiBold},
-  surveySecondaryBtn: {alignItems: 'center', paddingVertical: 8},
-  surveySecondaryText: {fontSize: 13, fontFamily: FONTS.regular},
   promptModalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACING.lg,
   },
   promptModal: {
     width: '100%',
+    maxWidth: 340,
     padding: SPACING.xl,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     alignItems: 'center',
   },
+  promptIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
   promptModalTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontFamily: FONTS.bold,
-    marginTop: SPACING.sm,
+    marginTop: 4,
     textAlign: 'center',
   },
   promptModalBody: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontFamily: FONTS.regular,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
     marginVertical: SPACING.md,
   },
   modalPrimaryBtn: {
-    paddingVertical: 12,
-    borderRadius: RADIUS.md,
+    width: '100%',
+    height: 46,
+    borderRadius: RADIUS.lg,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   modalPrimaryBtnText: {
     color: '#FFFFFF',
+    fontSize: 14,
+    fontFamily: FONTS.bold,
+  },
+  surveyBtnCol: {
+    width: '100%',
+    gap: 8,
+  },
+  surveySecondaryBtn: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  surveySecondaryText: {
     fontSize: 13,
-    fontFamily: FONTS.semiBold,
+    fontFamily: FONTS.medium,
   },
 });
 

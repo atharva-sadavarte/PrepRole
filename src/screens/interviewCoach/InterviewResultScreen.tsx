@@ -1,16 +1,17 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useCallback} from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
   StatusBar,
   ActivityIndicator,
 } from 'react-native';
+import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
+import ScreenHeader from '../../components/ScreenHeader';
 import Icon from '../../components/Icon';
 import {InterviewAttempt} from '../../types/interviewCoach';
 import {getAttemptsForJourney} from '../../services/interviewCoachService';
@@ -37,11 +38,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
   const [attempts, setAttempts] = useState<InterviewAttempt[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadAttempts();
-  }, [journeyId]);
-
-  const loadAttempts = async () => {
+  const loadAttempts = useCallback(async () => {
     setLoading(true);
     const list = await getAttemptsForJourney(journeyId);
     if (roundNumber) {
@@ -50,7 +47,11 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
       setAttempts(list);
     }
     setLoading(false);
-  };
+  }, [journeyId, roundNumber]);
+
+  useEffect(() => {
+    loadAttempts();
+  }, [loadAttempts]);
 
   const formatDate = (isoString: string) => {
     try {
@@ -69,159 +70,202 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <LinearGradient
+        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
+        style={styles.gradient}>
+        <ScreenHeader
+          title="Attempt History"
+          subtitle={`${jobRole}${roundNumber ? ` • Round ${roundNumber}` : ''}`}
+          onBack={() => navigation.goBack()}
+        />
 
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            paddingTop: Math.max(insets.top, 16) + SPACING.xs,
-            backgroundColor: colors.bgDark,
-            borderBottomColor: colors.border,
-          },
-        ]}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={[styles.backBtn, {backgroundColor: colors.bgCard, borderColor: colors.border}]}
-          activeOpacity={0.7}>
-          <Icon name="arrow-back" size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <View style={styles.headerTitleWrap}>
-          <Text style={[styles.headerTitle, {color: colors.textPrimary}]}>
-            Attempt History
-          </Text>
-          <Text style={[styles.headerSubtitle, {color: colors.textSecondary}]}>
-            {jobRole} {roundNumber ? `• Round ${roundNumber}` : ''}
-          </Text>
-        </View>
-      </View>
-
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {paddingBottom: Math.max(insets.bottom, 20) + 40},
-        ]}
-        showsVerticalScrollIndicator={false}>
-        {loading ? (
-          <ActivityIndicator size="small" color={colors.primaryStart} style={{marginTop: 30}} />
-        ) : attempts.length === 0 ? (
-          <View style={[styles.emptyBox, {backgroundColor: colors.bgCard, borderColor: colors.border}]}>
-            <Icon name="time-outline" size={32} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, {color: colors.textPrimary}]}>
-              No attempt history yet
-            </Text>
-            <Text style={[styles.emptySub, {color: colors.textSecondary}]}>
-              Your scored audio recordings and feedback will appear here.
-            </Text>
-          </View>
-        ) : (
-          attempts.map((att, idx) => (
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {paddingBottom: Math.max(insets.bottom, 20) + 32},
+          ]}
+          showsVerticalScrollIndicator={false}>
+          {loading ? (
+            <ActivityIndicator
+              size="small"
+              color={colors.primaryStart}
+              style={styles.loader}
+            />
+          ) : attempts.length === 0 ? (
             <View
-              key={att.id}
               style={[
-                styles.attemptCard,
+                styles.emptyBox,
                 {backgroundColor: colors.bgCard, borderColor: colors.border},
               ]}>
-              <View style={styles.attemptCardTop}>
-                <View>
-                  <Text style={[styles.attemptRoundTitle, {color: colors.textPrimary}]}>
-                    Round {att.roundNumber} Attempt #{attempts.length - idx}
-                  </Text>
-                  <Text style={[styles.attemptDate, {color: colors.textMuted}]}>
-                    {formatDate(att.createdAt)}
-                  </Text>
+              <View
+                style={[
+                  styles.emptyIconCircle,
+                  {backgroundColor: colors.accentTint},
+                ]}>
+                <Icon name="time-outline" size={28} color={colors.accent} />
+              </View>
+              <Text style={[styles.emptyTitle, {color: colors.textPrimary}]}>
+                No attempt history yet
+              </Text>
+              <Text style={[styles.emptySub, {color: colors.textSecondary}]}>
+                Your scored voice recordings and AI feedback will appear here.
+              </Text>
+            </View>
+          ) : (
+            attempts.map((att, idx) => (
+              <View
+                key={att.id}
+                style={[
+                  styles.attemptCard,
+                  {backgroundColor: colors.bgCard, borderColor: colors.border},
+                ]}>
+                <View style={styles.attemptCardTop}>
+                  <View style={styles.attemptTitleCol}>
+                    <Text
+                      style={[
+                        styles.attemptRoundTitle,
+                        {color: colors.textPrimary},
+                      ]}>
+                      Round {att.roundNumber} Attempt #{attempts.length - idx}
+                    </Text>
+                    <Text
+                      style={[styles.attemptDate, {color: colors.textMuted}]}>
+                      {formatDate(att.createdAt)}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.scoreBadge,
+                      {
+                        backgroundColor: att.passed
+                          ? colors.successSoft
+                          : colors.errorSoft,
+                        borderColor: att.passed
+                          ? colors.successBorder
+                          : colors.errorBorder,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.scoreBadgeText,
+                        {color: att.passed ? colors.success : colors.error},
+                      ]}>
+                      {att.score.toFixed(1)} / 5.0
+                    </Text>
+                  </View>
                 </View>
+
+                <Text
+                  style={[
+                    styles.attemptQuestion,
+                    {color: colors.textSecondary},
+                  ]}>
+                  Q: {att.question}
+                </Text>
+
                 <View
                   style={[
-                    styles.scoreBadge,
+                    styles.responseSnippetBox,
                     {
-                      backgroundColor: att.passed ? '#D1FAE5' : '#FEE2E2',
-                      borderColor: att.passed ? '#10B981' : '#EF4444',
+                      backgroundColor: colors.bgInput,
+                      borderColor: colors.border,
                     },
                   ]}>
                   <Text
                     style={[
-                      styles.scoreBadgeText,
-                      {color: att.passed ? '#065F46' : '#991B1B'},
-                    ]}>
-                    {att.score.toFixed(1)} / 5.0
+                      styles.responseSnippetText,
+                      {color: colors.textPrimary},
+                    ]}
+                    numberOfLines={3}>
+                    "{att.userResponseText}"
                   </Text>
                 </View>
-              </View>
 
-              <Text style={[styles.attemptQuestion, {color: colors.textSecondary}]}>
-                Q: {att.question}
-              </Text>
+                <View style={styles.ratingsRow}>
+                  {[
+                    `Structure ${att.ratings.structure.toFixed(1)}`,
+                    `Relevance ${att.ratings.relevance.toFixed(1)}`,
+                    `Delivery ${att.ratings.delivery.toFixed(1)}`,
+                  ].map(pill => (
+                    <View
+                      key={pill}
+                      style={[
+                        styles.ratingPillChip,
+                        {backgroundColor: colors.bgInput},
+                      ]}>
+                      <Text
+                        style={[
+                          styles.ratingPill,
+                          {color: colors.textSecondary},
+                        ]}>
+                        {pill}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
 
-              <View
-                style={[
-                  styles.responseSnippetBox,
-                  {backgroundColor: isDark ? '#18181B' : '#F4F4F5'},
-                ]}>
                 <Text
-                  style={[styles.responseSnippetText, {color: colors.textPrimary}]}
-                  numberOfLines={3}>
-                  "{att.userResponseText}"
+                  style={[
+                    styles.attemptFeedback,
+                    {color: colors.textSecondary},
+                  ]}>
+                  {att.feedback}
                 </Text>
               </View>
-
-              <View style={styles.ratingsRow}>
-                <Text style={[styles.ratingPill, {color: colors.textSecondary}]}>
-                  Structure: {att.ratings.structure.toFixed(1)}
-                </Text>
-                <Text style={[styles.ratingPill, {color: colors.textSecondary}]}>
-                  Relevance: {att.ratings.relevance.toFixed(1)}
-                </Text>
-                <Text style={[styles.ratingPill, {color: colors.textSecondary}]}>
-                  Delivery: {att.ratings.delivery.toFixed(1)}
-                </Text>
-              </View>
-
-              <Text style={[styles.attemptFeedback, {color: colors.textSecondary}]}>
-                {att.feedback}
-              </Text>
-            </View>
-          ))
-        )}
-      </ScrollView>
+            ))
+          )}
+        </ScrollView>
+      </LinearGradient>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {flex: 1},
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
+  container: {
+    flex: 1,
   },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
+  gradient: {
+    flex: 1,
   },
-  headerTitleWrap: {flex: 1, marginLeft: SPACING.sm},
-  headerTitle: {fontSize: 17, fontFamily: FONTS.bold},
-  headerSubtitle: {fontSize: 12, fontFamily: FONTS.regular},
-  scroll: {flex: 1},
-  scrollContent: {padding: SPACING.md},
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md + 2,
+  },
+  loader: {
+    marginTop: 36,
+  },
   emptyBox: {
     padding: SPACING.xl,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     alignItems: 'center',
     marginTop: 20,
   },
-  emptyTitle: {fontSize: 15, fontFamily: FONTS.bold, marginTop: SPACING.sm},
-  emptySub: {fontSize: 12, fontFamily: FONTS.regular, textAlign: 'center', marginTop: 4},
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontFamily: FONTS.bold,
+  },
+  emptySub: {
+    fontSize: 13,
+    fontFamily: FONTS.regular,
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 19,
+  },
   attemptCard: {
-    padding: SPACING.md,
+    padding: SPACING.md + 2,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     marginBottom: SPACING.md,
@@ -230,31 +274,69 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 6,
+    marginBottom: 8,
   },
-  attemptRoundTitle: {fontSize: 14, fontFamily: FONTS.bold},
-  attemptDate: {fontSize: 11, fontFamily: FONTS.regular, marginTop: 2},
+  attemptTitleCol: {
+    flex: 1,
+    marginRight: SPACING.sm,
+  },
+  attemptRoundTitle: {
+    fontSize: 15,
+    fontFamily: FONTS.bold,
+  },
+  attemptDate: {
+    fontSize: 11.5,
+    fontFamily: FONTS.regular,
+    marginTop: 2,
+  },
   scoreBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
   },
-  scoreBadgeText: {fontSize: 12, fontFamily: FONTS.bold},
-  attemptQuestion: {fontSize: 12, fontFamily: FONTS.medium, marginBottom: 8},
-  responseSnippetBox: {
-    padding: SPACING.sm,
-    borderRadius: RADIUS.md,
-    marginBottom: 8,
+  scoreBadgeText: {
+    fontSize: 12,
+    fontFamily: FONTS.bold,
+    fontVariant: ['tabular-nums'],
   },
-  responseSnippetText: {fontSize: 12, fontFamily: FONTS.regular, fontStyle: 'italic', lineHeight: 17},
+  attemptQuestion: {
+    fontSize: 12.5,
+    fontFamily: FONTS.medium,
+    lineHeight: 18,
+    marginBottom: 10,
+  },
+  responseSnippetBox: {
+    padding: SPACING.sm + 4,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  responseSnippetText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.italic,
+    lineHeight: 18,
+  },
   ratingsRow: {
     flexDirection: 'row',
-    gap: 10,
+    flexWrap: 'wrap',
+    gap: 6,
     marginBottom: 8,
   },
-  ratingPill: {fontSize: 11, fontFamily: FONTS.semiBold},
-  attemptFeedback: {fontSize: 12, fontFamily: FONTS.regular, lineHeight: 17},
+  ratingPillChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.sm,
+  },
+  ratingPill: {
+    fontSize: 11,
+    fontFamily: FONTS.semiBold,
+  },
+  attemptFeedback: {
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    lineHeight: 18,
+  },
 });
 
 export default InterviewResultScreen;

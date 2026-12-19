@@ -6,7 +6,6 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
-  Dimensions,
   ActivityIndicator,
   Alert,
   Platform,
@@ -27,8 +26,6 @@ import {
   getLocalizedFallbackPrice,
 } from '../services/purchaseService';
 import { useQuota } from '../context/QuotaContext';
-
-const { width } = Dimensions.get('window');
 
 interface PaywallModalProps {
   visible: boolean;
@@ -52,7 +49,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
   const isCompact = screenHeight < 700;
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { packages: contextPackages, monthlyPrice: contextMonthlyPrice, packPrice: contextPackPrice } = useQuota();
   const [selectedPlan, setSelectedPlan] = useState<PlanType>('monthly');
   const [loading, setLoading] = useState(false);
@@ -203,10 +200,15 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
           ]}>
           {/* Header Bar */}
           <View style={styles.topBar}>
-            <View style={styles.dragIndicator} />
+            <View
+              style={[
+                styles.dragIndicator,
+                { backgroundColor: colors.textMuted },
+              ]}
+            />
             <TouchableOpacity
               onPress={onClose}
-              style={[styles.closeButton, { backgroundColor: isDark ? '#262320' : '#EFECE5' }]}
+              style={[styles.closeButton, { backgroundColor: colors.bgInput }]}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Icon name="close" size={18} color={colors.textSecondary} />
             </TouchableOpacity>
@@ -215,13 +217,17 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
           <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
             {/* Crown / Diamond Badge */}
             <View style={[styles.badgeRow, isCompact && styles.badgeRowCompact]}>
-              <LinearGradient
-                colors={[colors.primaryStart, colors.primaryEnd]}
-                style={[styles.crownBadge, isCompact && styles.crownBadgeCompact]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}>
-                <Icon name="diamond" size={isCompact ? 20 : 24} color="#FFFFFF" />
-              </LinearGradient>
+              <View
+                style={[
+                  styles.crownBadge,
+                  isCompact && styles.crownBadgeCompact,
+                  {
+                    backgroundColor: colors.accentTint,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <Icon name="diamond" size={isCompact ? 20 : 22} color={colors.primaryStart} />
+              </View>
             </View>
 
             {/* Title & Subtitle */}
@@ -239,9 +245,14 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               style={[
                 styles.planCard,
                 {
-                  backgroundColor: isDark ? '#1F1C1A' : '#FAF9F6',
+                  backgroundColor:
+                    selectedPlan === 'monthly'
+                      ? colors.accentTint
+                      : colors.bgInput,
                   borderColor:
-                    selectedPlan === 'monthly' ? colors.primaryStart : colors.border,
+                    selectedPlan === 'monthly'
+                      ? colors.primaryStart
+                      : colors.border,
                   borderWidth: selectedPlan === 'monthly' ? 2 : 1,
                 },
               ]}>
@@ -331,12 +342,17 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               onPress={() => setSelectedPlan('pack')}
               style={[
                 styles.planCard,
+                styles.planCardSecond,
                 {
-                  backgroundColor: isDark ? '#1F1C1A' : '#FAF9F6',
+                  backgroundColor:
+                    selectedPlan === 'pack'
+                      ? colors.accentTint
+                      : colors.bgInput,
                   borderColor:
-                    selectedPlan === 'pack' ? colors.primaryStart : colors.border,
+                    selectedPlan === 'pack'
+                      ? colors.primaryStart
+                      : colors.border,
                   borderWidth: selectedPlan === 'pack' ? 2 : 1,
-                  marginTop: SPACING.md,
                 },
               ]}>
               <View style={styles.planHeader}>
@@ -495,16 +511,16 @@ const styles = StyleSheet.create({
     marginTop: SPACING.xs,
   },
   crownBadge: {
-    width: 52,
-    height: 52,
-    borderRadius: 18,
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 4,
   },
   crownBadgeCompact: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     borderRadius: 14,
   },
   title: {
@@ -535,6 +551,9 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.lg,
     padding: SPACING.md,
     position: 'relative',
+  },
+  planCardSecond: {
+    marginTop: SPACING.md,
   },
   popularTag: {
     position: 'absolute',
@@ -623,13 +642,12 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   ctaButton: {
-    height: 52,
+    height: 50,
     borderRadius: RADIUS.lg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    elevation: 4,
   },
   ctaText: {
     flexShrink: 1,

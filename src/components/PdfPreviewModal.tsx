@@ -1,4 +1,4 @@
-import React, {useEffect, useState, useRef} from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,13 +13,14 @@ import {
   StatusBar,
   Platform,
 } from 'react-native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useTheme} from '../context/ThemeContext';
-import {COLORS, SPACING, RADIUS, ICON_SIZES, FONTS, SHADOWS} from '../lib/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../context/ThemeContext';
+import { SPACING, RADIUS, FONTS, SHADOWS } from '../lib/theme';
+import LinearGradient from './LinearGradient';
 import Icon from './Icon';
-import {renderPdfPages, openSystemPdfViewer, PdfPreviewResult} from '../services/pdfService';
+import { renderPdfPages, openSystemPdfViewer, PdfPreviewResult } from '../services/pdfService';
 
-const {width: SCREEN_WIDTH, height: SCREEN_HEIGHT} = Dimensions.get('window');
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 interface PdfPreviewModalProps {
   visible: boolean;
@@ -41,7 +42,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
   onConfirmFile,
 }) => {
   const insets = useSafeAreaInsets();
-  const {colors, isDark} = useTheme();
+  const { colors } = useTheme();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pages, setPages] = useState<string[]>([]);
@@ -159,13 +160,11 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
         style={[
           styles.overlay,
           {
-            backgroundColor: isDark
-              ? 'rgba(10, 9, 8, 0.96)'
-              : 'rgba(250, 249, 246, 0.97)',
+            backgroundColor: colors.bgDark,
             paddingTop: Math.max(insets.top, StatusBar.currentHeight || 0),
           },
         ]}>
-        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+        <StatusBar barStyle={colors.statusBar} />
 
         {/* Top Stationary Header Bar */}
         <View
@@ -189,12 +188,12 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
             </View>
             <View style={styles.headerInfo}>
               <Text
-                style={[styles.headerTitle, {color: colors.textPrimary}]}
+                style={[styles.headerTitle, { color: colors.textPrimary }]}
                 numberOfLines={1}
                 ellipsizeMode="middle">
                 {fileName}
               </Text>
-              <Text style={[styles.headerMeta, {color: colors.textSecondary}]}>
+              <Text style={[styles.headerMeta, { color: colors.textSecondary }]}>
                 {fileSize ? `${formatFileSize(fileSize)} • ` : ''}
                 {totalPageCount} {totalPageCount === 1 ? 'Page' : 'Pages'}
               </Text>
@@ -206,7 +205,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
               onPress={handleOpenExternal}
               style={[
                 styles.iconBtn,
-                {backgroundColor: colors.bgCard, borderColor: colors.border},
+                { backgroundColor: colors.bgCard, borderColor: colors.border },
               ]}
               activeOpacity={0.7}
               accessibilityLabel="Open in system viewer">
@@ -217,7 +216,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
               onPress={onClose}
               style={[
                 styles.iconBtn,
-                {backgroundColor: colors.bgCard, borderColor: colors.border},
+                { backgroundColor: colors.bgCard, borderColor: colors.border },
               ]}
               activeOpacity={0.7}
               accessibilityLabel="Close preview">
@@ -236,14 +235,13 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                   {
                     backgroundColor: colors.bgCard,
                     borderColor: colors.border,
-                    ...SHADOWS.card,
                   },
                 ]}>
                 <ActivityIndicator size="large" color={colors.accent} />
-                <Text style={[styles.loadingTitle, {color: colors.textPrimary}]}>
+                <Text style={[styles.loadingTitle, { color: colors.textPrimary }]}>
                   Rendering Resume Preview
                 </Text>
-                <Text style={[styles.loadingSub, {color: colors.textSecondary}]}>
+                <Text style={[styles.loadingSub, { color: colors.textSecondary }]}>
                   Generating high-resolution page render directly from device...
                 </Text>
               </View>
@@ -256,7 +254,6 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                   {
                     backgroundColor: colors.bgCard,
                     borderColor: colors.border,
-                    ...SHADOWS.card,
                   },
                 ]}>
                 <View
@@ -268,23 +265,23 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                   ]}>
                   <Icon name="document-text" size={32} color={colors.accent} />
                 </View>
-                <Text style={[styles.errorTitle, {color: colors.textPrimary}]}>
+                <Text style={[styles.errorTitle, { color: colors.textPrimary }]}>
                   Document Ready
                 </Text>
-                <Text style={[styles.errorSub, {color: colors.textSecondary}]}>
+                <Text style={[styles.errorSub, { color: colors.textSecondary }]}>
                   {fileName}
                   {fileSize ? ` (${formatFileSize(fileSize)})` : ''} is attached
                   and ready for AI resume analysis.
                 </Text>
                 <TouchableOpacity
-                  style={[styles.systemViewerBtn, {backgroundColor: colors.accent}]}
+                  style={[styles.systemViewerBtn, { backgroundColor: colors.accent }]}
                   onPress={handleOpenExternal}
                   activeOpacity={0.8}>
                   <Icon
                     name="open-outline"
                     size={16}
                     color="#FFFFFF"
-                    style={{marginRight: 6}}
+                    style={{ marginRight: 6 }}
                   />
                   <Text style={styles.systemViewerBtnText}>
                     Open in Quick Look
@@ -300,35 +297,30 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                   {
                     backgroundColor: colors.bgCard,
                     borderColor: colors.border,
-                    ...SHADOWS.card,
                   },
                 ]}>
                 <View
                   style={[
                     styles.errorIconCircle,
-                    {
-                      backgroundColor: isDark
-                        ? 'rgba(239, 68, 68, 0.12)'
-                        : 'rgba(220, 38, 38, 0.08)',
-                    },
+                    { backgroundColor: colors.errorSoft },
                   ]}>
                   <Icon name="alert-circle-outline" size={32} color={colors.error} />
                 </View>
-                <Text style={[styles.errorTitle, {color: colors.textPrimary}]}>
+                <Text style={[styles.errorTitle, { color: colors.textPrimary }]}>
                   Preview Unavailable
                 </Text>
-                <Text style={[styles.errorSub, {color: colors.textSecondary}]}>
+                <Text style={[styles.errorSub, { color: colors.textSecondary }]}>
                   {error}
                 </Text>
                 <TouchableOpacity
-                  style={[styles.systemViewerBtn, {backgroundColor: colors.accent}]}
+                  style={[styles.systemViewerBtn, { backgroundColor: colors.accent }]}
                   onPress={handleOpenExternal}
                   activeOpacity={0.8}>
                   <Icon
                     name="open-outline"
                     size={16}
                     color="#FFFFFF"
-                    style={{marginRight: 6}}
+                    style={{ marginRight: 6 }}
                   />
                   <Text style={styles.systemViewerBtnText}>
                     Open in System PDF Viewer
@@ -342,13 +334,13 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={[
                 styles.horizontalScrollContent,
-                {minWidth: SCREEN_WIDTH},
+                { minWidth: SCREEN_WIDTH },
               ]}>
               <ScrollView
                 style={styles.scrollArea}
                 contentContainerStyle={[
                   styles.scrollContent,
-                  {minWidth: Math.max(SCREEN_WIDTH, scaledWidth + SPACING.lg * 2)},
+                  { minWidth: Math.max(SCREEN_WIDTH, scaledWidth + SPACING.lg * 2) },
                 ]}
                 showsVerticalScrollIndicator={true}>
                 {pages.map((pageUri, index) => {
@@ -374,7 +366,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                           },
                         ]}>
                         <Image
-                          source={{uri: pageUri}}
+                          source={{ uri: pageUri }}
                           style={styles.pageImage}
                           resizeMode="contain"
                         />
@@ -383,7 +375,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                         <Text
                           style={[
                             styles.pageNumberText,
-                            {color: colors.textSecondary},
+                            { color: colors.textSecondary },
                           ]}>
                           Page {index + 1} of {totalPageCount}
                         </Text>
@@ -442,7 +434,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                 <Text
                   style={[
                     styles.zoomPercentText,
-                    {color: colors.textPrimary},
+                    { color: colors.textPrimary },
                   ]}>
                   {Math.round(zoomLevel * 100)}%
                 </Text>
@@ -497,10 +489,10 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                 name="swap-horizontal-outline"
                 size={16}
                 color={colors.textPrimary}
-                style={{marginRight: 6}}
+                style={{ marginRight: 6 }}
               />
               <Text
-                style={[styles.secondaryBtnText, {color: colors.textPrimary}]}>
+                style={[styles.secondaryBtnText, { color: colors.textPrimary }]}>
                 Change File
               </Text>
             </TouchableOpacity>
@@ -508,9 +500,8 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
 
           <TouchableOpacity
             style={[
-              styles.primaryBtn,
+              styles.primaryBtnWrapper,
               {
-                backgroundColor: colors.accent,
                 flex: onReplaceFile ? 1 : undefined,
                 minWidth: onReplaceFile ? undefined : 180,
               },
@@ -522,19 +513,19 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
               onClose();
             }}
             activeOpacity={0.85}>
-            <Icon
-              name="checkmark-circle-outline"
-              size={18}
-              color={isDark ? '#121110' : '#FFFFFF'}
-              style={{marginRight: 6}}
-            />
-            <Text
-              style={[
-                styles.primaryBtnText,
-                {color: isDark ? '#121110' : '#FFFFFF'},
-              ]}>
-              Looks Good
-            </Text>
+            <LinearGradient
+              colors={[colors.primaryStart, colors.primaryEnd]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.primaryBtn}>
+              <Icon
+                name="checkmark-circle-outline"
+                size={18}
+                color="#FFFFFF"
+                style={{ marginRight: 6 }}
+              />
+              <Text style={styles.primaryBtnText}>Looks Good</Text>
+            </LinearGradient>
           </TouchableOpacity>
         </View>
       </View>
@@ -720,6 +711,10 @@ const styles = StyleSheet.create({
   secondaryBtnText: {
     fontFamily: FONTS.semiBold,
     fontSize: 13,
+  },
+  primaryBtnWrapper: {
+    borderRadius: RADIUS.md,
+    overflow: 'hidden',
   },
   primaryBtn: {
     height: 46,

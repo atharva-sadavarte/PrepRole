@@ -27,7 +27,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
   onClose,
   onContinueToSignIn,
 }) => {
-  const {colors, isDark} = useTheme();
+  const {colors} = useTheme();
   const [loading, setLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(60);
 
@@ -82,9 +82,8 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
             styles.card,
             {
               backgroundColor: colors.bgCard,
-              borderColor: isDark
-                ? 'rgba(255, 255, 255, 0.08)'
-                : colors.border,
+              borderColor: colors.border,
+              shadowColor: colors.cardShadow,
             },
           ]}>
           {/* Header Icon */}
@@ -92,12 +91,8 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
             style={[
               styles.iconCircle,
               {
-                backgroundColor: isDark
-                  ? 'rgba(196, 154, 114, 0.14)'
-                  : 'rgba(166, 124, 82, 0.12)',
-                borderColor: isDark
-                  ? 'rgba(196, 154, 114, 0.28)'
-                  : 'rgba(166, 124, 82, 0.22)',
+                backgroundColor: colors.accentTint,
+                borderColor: colors.accentBorder,
               },
             ]}>
             <Icon

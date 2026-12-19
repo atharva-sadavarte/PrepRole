@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useCallback} from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
+import ScreenHeader from '../../components/ScreenHeader';
 import Icon from '../../components/Icon';
 import type {Session} from '@supabase/supabase-js';
 import {
@@ -21,7 +22,6 @@ import {
   MAX_PERSONAL_PITCHES,
 } from '../../types/pitchTrainer';
 import {
-  getPersonalPitches,
   getPitchDraft,
   getSavedPitches,
   deletePitch,
@@ -33,25 +33,31 @@ interface PersonalPitchTrainerScreenProps {
   session: Session;
 }
 
-export const PersonalPitchTrainerScreen: React.FC<PersonalPitchTrainerScreenProps> = ({
-  navigation,
-  session,
-}) => {
+export const PersonalPitchTrainerScreen: React.FC<
+  PersonalPitchTrainerScreenProps
+> = ({navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
   const userId = session?.user?.id || 'guest_user';
 
-  // State
   const [selectedLanguage, setSelectedLanguage] = useState('en-US');
   const [showLangModal, setShowLangModal] = useState(false);
   const [draftPitch, setDraftPitch] = useState<PersonalPitch | null>(null);
   const [savedPitches, setSavedPitches] = useState<PersonalPitch[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Modals for Create CTA gating
   const [showResumeModal, setShowResumeModal] = useState(false);
   const [showMaxPitchesModal, setShowMaxPitchesModal] = useState(false);
   const [showLangConfirmModal, setShowLangConfirmModal] = useState(false);
+
+  const loadPitches = useCallback(async () => {
+    setLoading(true);
+    const draft = await getPitchDraft(userId);
+    const saved = await getSavedPitches(userId);
+    setDraftPitch(draft);
+    setSavedPitches(saved);
+    setLoading(false);
+  }, [userId]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
@@ -59,39 +65,27 @@ export const PersonalPitchTrainerScreen: React.FC<PersonalPitchTrainerScreenProp
     });
     loadPitches();
     return unsubscribe;
-  }, [navigation]);
+  }, [navigation, loadPitches]);
 
-  const loadPitches = async () => {
-    setLoading(true);
-    const draft = await getPitchDraft(userId);
-    const saved = await getSavedPitches(userId);
-    setDraftPitch(draft);
-    setSavedPitches(saved);
-    setLoading(false);
-  };
-
-  // Rule PT-2, PT-3, PT-4: Create Pitch CTA gating
   const handleCreatePitchPress = () => {
-    // 1. If draft exists: offer Resume or Start New
     if (draftPitch) {
       setShowResumeModal(true);
       return;
     }
 
-    // 2. If 5 or more personal pitches: stop user
     if (savedPitches.length >= MAX_PERSONAL_PITCHES) {
       setShowMaxPitchesModal(true);
       return;
     }
 
-    // 3. If first pitch in this language
-    const pitchesInLang = savedPitches.filter(p => p.language === selectedLanguage);
+    const pitchesInLang = savedPitches.filter(
+      p => p.language === selectedLanguage,
+    );
     if (pitchesInLang.length === 0) {
       setShowLangConfirmModal(true);
       return;
     }
 
-    // Proceed to create screen
     navigation.navigate('PitchTrainerCreate', {
       language: selectedLanguage,
     });
@@ -115,7 +109,6 @@ export const PersonalPitchTrainerScreen: React.FC<PersonalPitchTrainerScreenProp
       await deletePitch(userId, draftPitch.id);
       setDraftPitch(null);
     }
-    // Now check if max reached
     if (savedPitches.length >= MAX_PERSONAL_PITCHES) {
       setShowMaxPitchesModal(true);
       return;
@@ -162,277 +155,386 @@ export const PersonalPitchTrainerScreen: React.FC<PersonalPitchTrainerScreenProp
     }
   };
 
+  const languagePill = (
+    <TouchableOpacity
+      onPress={() => setShowLangModal(true)}
+      style={[
+        styles.langPill,
+        {backgroundColor: colors.bgCard, borderColor: colors.border},
+      ]}
+      activeOpacity={0.75}>
+      <Icon name="globe-outline" size={14} color={colors.primaryStart} />
+      <Text style={[styles.langPillText, {color: colors.textPrimary}]}>
+        {selectedLanguage.split('-')[0].toUpperCase()}
+      </Text>
+      <Icon name="chevron-down" size={12} color={colors.textMuted} />
+    </TouchableOpacity>
+  );
+
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <LinearGradient
+        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
+        style={styles.gradient}>
+        <ScreenHeader
+          title="Personal Pitch Trainer"
+          subtitle="6-Part Elevator Pitch Studio"
+          onBack={() => navigation.goBack()}
+          rightSlot={languagePill}
+        />
 
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            paddingTop: Math.max(insets.top, 16) + SPACING.xs,
-            backgroundColor: colors.bgDark,
-            borderBottomColor: colors.border,
-          },
-        ]}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={[styles.backBtn, {backgroundColor: colors.bgCard, borderColor: colors.border}]}
-          activeOpacity={0.7}>
-          <Icon name="arrow-back" size={20} color={colors.textPrimary} />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleWrap}>
-          <Text style={[styles.headerTitle, {color: colors.textPrimary}]}>
-            Personal Pitch Trainer
-          </Text>
-          <Text style={[styles.headerSubtitle, {color: colors.textSecondary}]}>
-            6-Part Elevator Pitch & AI Video Analysis
-          </Text>
-        </View>
-
-        {/* Language Pill */}
-        <TouchableOpacity
-          onPress={() => setShowLangModal(true)}
-          style={[
-            styles.langPill,
-            {backgroundColor: colors.bgCard, borderColor: colors.border},
-          ]}
-          activeOpacity={0.75}>
-          <Icon name="globe-outline" size={14} color={colors.primaryStart} />
-          <Text style={[styles.langPillText, {color: colors.textPrimary}]}>
-            {selectedLanguage.split('-')[0].toUpperCase()}
-          </Text>
-          <Icon name="chevron-down" size={12} color={colors.textMuted} />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {paddingBottom: Math.max(insets.bottom, 20) + 90},
-        ]}
-        showsVerticalScrollIndicator={false}>
-        {/* Banner */}
-        <LinearGradient
-          colors={['#2E1E3B', '#1E1528', '#140D1C']}
-          style={[styles.heroBanner, {borderColor: colors.border}]}>
-          <View style={styles.bannerBadge}>
-            <Icon name="videocam" size={14} color="#D8B4FE" />
-            <Text style={styles.bannerBadgeText}>Executive Presence & Pitch Scoring</Text>
-          </View>
-          <Text style={[styles.bannerTitle, {color: '#FFFFFF'}]}>
-            Craft & Deliver Your Winning 90-Second Pitch
-          </Text>
-          <Text style={[styles.bannerDesc, {color: 'rgba(255, 255, 255, 0.78)'}]}>
-            Follow the proven 6-part pitch architecture (Intro, Goals, Work Experience, Skills, Achievements, Conclusion) with multi-attribute AI scoring.
-          </Text>
-        </LinearGradient>
-
-        {/* Draft Card (Rule PT-3) */}
-        {draftPitch && (
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}>
+          {/* Soft-tinted Tip Banner */}
           <View
             style={[
-              styles.draftCard,
+              styles.heroBanner,
               {
-                backgroundColor: isDark ? '#1F1B24' : '#FAF5FF',
-                borderColor: '#A855F7',
+                backgroundColor: colors.accentTint,
+                borderColor: colors.accentBorder,
               },
             ]}>
-            <View style={styles.draftTop}>
-              <View style={styles.draftBadge}>
-                <Text style={styles.draftBadgeText}>UNFINISHED DRAFT</Text>
-              </View>
-              <Text style={[styles.draftDate, {color: colors.textMuted}]}>
-                Last edited {formatDate(draftPitch.updatedAt)}
-              </Text>
-            </View>
-            <Text style={[styles.draftRole, {color: colors.textPrimary}]}>
-              Target Role: {draftPitch.jobRole}
-            </Text>
-            <Text style={[styles.draftSub, {color: colors.textSecondary}]}>
-              You have an active recording draft ready to continue.
-            </Text>
-            <View style={styles.draftBtnRow}>
-              <TouchableOpacity
-                style={[styles.draftResumeBtn, {backgroundColor: '#A855F7'}]}
-                onPress={handleResumeDraft}
-                activeOpacity={0.85}>
-                <Icon name="play" size={14} color="#FFFFFF" />
-                <Text style={styles.draftResumeBtnText}>Resume Draft</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.draftDiscardBtn, {borderColor: colors.border}]}
-                onPress={async () => {
-                  await deletePitch(userId, draftPitch.id);
-                  setDraftPitch(null);
-                }}>
-                <Text style={[styles.draftDiscardBtnText, {color: colors.textSecondary}]}>
-                  Discard
+            <View style={styles.bannerTipRow}>
+              <Icon
+                name="videocam-outline"
+                size={18}
+                color={colors.primaryStart}
+              />
+              <View style={styles.bannerTipCol}>
+                <Text style={[styles.bannerTitle, {color: colors.textPrimary}]}>
+                  Craft & Deliver Your 90-Second Pitch
                 </Text>
-              </TouchableOpacity>
+                <Text
+                  style={[styles.bannerDesc, {color: colors.textSecondary}]}>
+                  Structure your narrative across 6 proven pillars and receive AI scoring on delivery, clarity, and impact.
+                </Text>
+              </View>
             </View>
           </View>
-        )}
 
-        {/* Sample Pitch Guidance (Rule PT-5: shown until at least 1 saved pitch) */}
-        {savedPitches.length === 0 && (
-          <View
-            style={[
-              styles.sampleCard,
-              {backgroundColor: colors.bgCard, borderColor: colors.border},
-            ]}>
-            <View style={styles.sampleCardHeader}>
-              <Icon name="bulb" size={20} color="#F59E0B" />
-              <Text style={[styles.sampleCardTitle, {color: colors.textPrimary}]}>
-                The 6-Part Pitch Formula
-              </Text>
-            </View>
-            <Text style={[styles.sampleCardBody, {color: colors.textSecondary}]}>
-              1. <Text style={{fontFamily: FONTS.bold}}>Introduction:</Text> Who you are and your focus.{'\n'}
-              2. <Text style={{fontFamily: FONTS.bold}}>Goals:</Text> Your target role and ambition.{'\n'}
-              3. <Text style={{fontFamily: FONTS.bold}}>Work Experience:</Text> Past roles or relevant projects.{'\n'}
-              4. <Text style={{fontFamily: FONTS.bold}}>Skills:</Text> Top 3 core technologies and strengths.{'\n'}
-              5. <Text style={{fontFamily: FONTS.bold}}>Achievements:</Text> Quantified results or impact.{'\n'}
-              6. <Text style={{fontFamily: FONTS.bold}}>Conclusion:</Text> High-energy closing and call to action.
-            </Text>
-          </View>
-        )}
-
-        {/* Saved Pitches List (Rule PT-2: max 5 pitches) */}
-        <View style={styles.savedSection}>
-          <View style={styles.savedSectionHeader}>
-            <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-              Saved Pitches
-            </Text>
-            <Text style={[styles.limitCounter, {color: colors.textMuted}]}>
-              {savedPitches.length} / {MAX_PERSONAL_PITCHES} Slots Used
-            </Text>
-          </View>
-
-          {loading ? (
-            <ActivityIndicator size="small" color={colors.primaryStart} style={{marginTop: 20}} />
-          ) : savedPitches.length === 0 ? (
+          {/* Draft Card */}
+          {draftPitch && (
             <View
               style={[
-                styles.emptyBox,
+                styles.draftCard,
+                {
+                  backgroundColor: colors.accentTint,
+                  borderColor: colors.accentBorder,
+                },
+              ]}>
+              <View style={styles.draftTop}>
+                <View
+                  style={[
+                    styles.draftBadge,
+                    {backgroundColor: colors.primaryStart},
+                  ]}>
+                  <Text style={styles.draftBadgeText}>UNFINISHED DRAFT</Text>
+                </View>
+                <Text style={[styles.draftDate, {color: colors.textMuted}]}>
+                  Updated {formatDate(draftPitch.updatedAt)}
+                </Text>
+              </View>
+              <Text style={[styles.draftRole, {color: colors.textPrimary}]}>
+                Target Role: {draftPitch.jobRole}
+              </Text>
+              <Text style={[styles.draftSub, {color: colors.textSecondary}]}>
+                You have an active pitch draft ready to record.
+              </Text>
+              <View style={styles.draftBtnRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.draftResumeBtn,
+                    {backgroundColor: colors.primaryStart},
+                  ]}
+                  onPress={handleResumeDraft}
+                  activeOpacity={0.85}>
+                  <Icon name="play" size={14} color="#FFFFFF" />
+                  <Text style={styles.draftResumeBtnText}>Resume Draft</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.draftDiscardBtn,
+                    {
+                      backgroundColor: colors.bgCard,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                  onPress={async () => {
+                    await deletePitch(userId, draftPitch.id);
+                    setDraftPitch(null);
+                  }}>
+                  <Text
+                    style={[
+                      styles.draftDiscardBtnText,
+                      {color: colors.textSecondary},
+                    ]}>
+                    Discard
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {/* 6-Part Formula Blueprint (when no saved pitches) */}
+          {savedPitches.length === 0 && (
+            <View
+              style={[
+                styles.sampleCard,
                 {backgroundColor: colors.bgCard, borderColor: colors.border},
               ]}>
-              <Icon name="mic-outline" size={36} color={colors.textMuted} />
-              <Text style={[styles.emptyTitle, {color: colors.textPrimary}]}>
-                No saved pitches yet
-              </Text>
-              <Text style={[styles.emptySub, {color: colors.textSecondary}]}>
-                Tap "Create Pitch" below to record your personal elevator pitch and receive comprehensive AI feedback.
-              </Text>
-            </View>
-          ) : (
-            savedPitches.map(pitch => (
-              <View
-                key={pitch.id}
-                style={[
-                  styles.pitchCard,
-                  {backgroundColor: colors.bgCard, borderColor: colors.border},
-                ]}>
-                <View style={styles.pitchCardTop}>
-                  <View style={{flex: 1}}>
-                    <Text style={[styles.pitchRole, {color: colors.textPrimary}]}>
-                      {pitch.jobRole}
-                    </Text>
-                    <Text style={[styles.pitchDate, {color: colors.textMuted}]}>
-                      {formatDate(pitch.createdAt)} • {pitch.durationSeconds}s duration
-                    </Text>
-                  </View>
-
-                  {/* Emoji Band & Score */}
+              <View style={styles.sampleCardHeader}>
+                <View
+                  style={[
+                    styles.sampleIconWell,
+                    {backgroundColor: colors.warningSoft},
+                  ]}>
+                  <Icon name="bulb-outline" size={16} color={colors.warning} />
+                </View>
+                <Text
+                  style={[styles.sampleCardTitle, {color: colors.textPrimary}]}>
+                  The 6-Part Pitch Architecture
+                </Text>
+              </View>
+              {[
+                {num: '1', label: 'Introduction', desc: 'Who you are and your core focus.'},
+                {num: '2', label: 'Goals', desc: 'Your target role and career direction.'},
+                {num: '3', label: 'Work Experience', desc: 'Relevant roles and standout projects.'},
+                {num: '4', label: 'Skills', desc: 'Top 3 technical and leadership strengths.'},
+                {num: '5', label: 'Achievements', desc: 'Quantified outcomes and impact.'},
+                {num: '6', label: 'Conclusion', desc: 'Confident closing and call to action.'},
+              ].map(part => (
+                <View key={part.num} style={styles.formulaRow}>
                   <View
                     style={[
-                      styles.scoreBandPill,
-                      {
-                        backgroundColor: isDark ? '#1C1917' : '#FEF3C7',
-                        borderColor: '#F59E0B',
-                      },
+                      styles.formulaNum,
+                      {backgroundColor: colors.accentTint},
                     ]}>
-                    <Text style={styles.scoreBandEmoji}>
-                      {pitch.analysis?.scoreBandEmoji || '🌟'}
-                    </Text>
-                    <Text style={[styles.scoreBandScore, {color: isDark ? '#FDE68A' : '#92400E'}]}>
-                      {pitch.analysis?.overallRating.toFixed(1) || '4.0'} / 5
+                    <Text
+                      style={[
+                        styles.formulaNumText,
+                        {color: colors.primaryStart},
+                      ]}>
+                      {part.num}
                     </Text>
                   </View>
-                </View>
-
-                <View style={styles.pitchCardBottom}>
-                  <Text style={[styles.bandLabelText, {color: colors.textSecondary}]}>
-                    {pitch.analysis?.scoreBandLabel || 'Executive Ready'}
+                  <Text
+                    style={[styles.formulaText, {color: colors.textSecondary}]}>
+                    <Text
+                      style={[styles.formulaBold, {color: colors.textPrimary}]}>
+                      {part.label}:{' '}
+                    </Text>
+                    {part.desc}
                   </Text>
-                  <View style={styles.pitchBtnGroup}>
-                    <TouchableOpacity
-                      onPress={() => handleDeletePitch(pitch.id)}
-                      hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-                      <Icon name="trash-outline" size={18} color="#EF4444" />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.viewPitchBtn, {backgroundColor: colors.primaryStart}]}
-                      onPress={() => handleViewPitch(pitch)}
-                      activeOpacity={0.8}>
-                      <Text style={styles.viewPitchBtnText}>View</Text>
-                      <Icon name="arrow-forward" size={13} color="#FFFFFF" />
-                    </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Saved Pitches List */}
+          <View style={styles.savedSection}>
+            <View style={styles.savedSectionHeader}>
+              <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
+                Saved Pitches
+              </Text>
+              <Text style={[styles.limitCounter, {color: colors.textMuted}]}>
+                {savedPitches.length} / {MAX_PERSONAL_PITCHES} Slots
+              </Text>
+            </View>
+
+            {loading ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.primaryStart}
+                style={styles.loader}
+              />
+            ) : savedPitches.length === 0 ? (
+              <View
+                style={[
+                  styles.emptyBox,
+                  {backgroundColor: colors.bgCard, borderColor: colors.border},
+                ]}>
+                <View
+                  style={[
+                    styles.emptyIconCircle,
+                    {backgroundColor: colors.accentTint},
+                  ]}>
+                  <Icon name="mic-outline" size={28} color={colors.accent} />
+                </View>
+                <Text style={[styles.emptyTitle, {color: colors.textPrimary}]}>
+                  No saved pitches yet
+                </Text>
+                <Text
+                  style={[styles.emptySub, {color: colors.textSecondary}]}>
+                  Tap "Create Pitch" below to script and record your personal elevator pitch.
+                </Text>
+              </View>
+            ) : (
+              savedPitches.map(pitch => (
+                <View
+                  key={pitch.id}
+                  style={[
+                    styles.pitchCard,
+                    {
+                      backgroundColor: colors.bgCard,
+                      borderColor: colors.border,
+                    },
+                  ]}>
+                  <View style={styles.pitchCardTop}>
+                    <View style={styles.pitchInfoCol}>
+                      <Text
+                        style={[
+                          styles.pitchRole,
+                          {color: colors.textPrimary},
+                        ]}>
+                        {pitch.jobRole}
+                      </Text>
+                      <Text
+                        style={[styles.pitchDate, {color: colors.textMuted}]}>
+                        {formatDate(pitch.createdAt)} • {pitch.durationSeconds}s
+                        duration
+                      </Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.scoreBandPill,
+                        {
+                          backgroundColor: colors.warningSoft,
+                          borderColor: colors.warningBorder,
+                        },
+                      ]}>
+                      <Text style={styles.scoreBandEmoji}>
+                        {pitch.analysis?.scoreBandEmoji || '🌟'}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.scoreBandScore,
+                          {color: colors.warning},
+                        ]}>
+                        {pitch.analysis?.overallRating.toFixed(1) || '4.0'} / 5
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.pitchCardBottom,
+                      {borderTopColor: colors.border},
+                    ]}>
+                    <Text
+                      style={[
+                        styles.bandLabelText,
+                        {color: colors.textSecondary},
+                      ]}>
+                      {pitch.analysis?.scoreBandLabel || 'Executive Ready'}
+                    </Text>
+                    <View style={styles.pitchBtnGroup}>
+                      <TouchableOpacity
+                        onPress={() => handleDeletePitch(pitch.id)}
+                        style={[
+                          styles.deleteIconBtn,
+                          {backgroundColor: colors.errorSoft},
+                        ]}
+                        hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+                        <Icon
+                          name="trash-outline"
+                          size={16}
+                          color={colors.error}
+                        />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.viewPitchBtn,
+                          {backgroundColor: colors.primaryStart},
+                        ]}
+                        onPress={() => handleViewPitch(pitch)}
+                        activeOpacity={0.82}>
+                        <Text style={styles.viewPitchBtnText}>View</Text>
+                        <Icon name="arrow-forward" size={13} color="#FFFFFF" />
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 </View>
-              </View>
-            ))
-          )}
+              ))
+            )}
+          </View>
+        </ScrollView>
+
+        {/* Docked Bottom CTA */}
+        <View
+          style={[
+            styles.bottomBar,
+            {
+              backgroundColor: colors.bgDark,
+              borderTopColor: colors.border,
+              paddingBottom: Math.max(insets.bottom, 14),
+            },
+          ]}>
+          <TouchableOpacity
+            style={styles.createCtaWrapper}
+            onPress={handleCreatePitchPress}
+            activeOpacity={0.88}>
+            <LinearGradient
+              colors={[colors.primaryStart, colors.primaryEnd]}
+              start={{x: 0, y: 0}}
+              end={{x: 1, y: 0}}
+              style={styles.createCtaBtn}>
+              <Icon name="add-circle" size={20} color="#FFFFFF" />
+              <Text style={styles.createCtaText}>Create Pitch</Text>
+            </LinearGradient>
+          </TouchableOpacity>
         </View>
-      </ScrollView>
+      </LinearGradient>
 
-      {/* Floating Create Pitch CTA Bar */}
-      <View
-        style={[
-          styles.floatingBar,
-          {
-            backgroundColor: colors.bgDark,
-            borderTopColor: colors.border,
-            paddingBottom: Math.max(insets.bottom, 14),
-          },
-        ]}>
-        <TouchableOpacity
-          style={[styles.createCtaBtn, {backgroundColor: colors.primaryStart}]}
-          onPress={handleCreatePitchPress}
-          activeOpacity={0.85}>
-          <Icon name="add-circle" size={20} color="#FFFFFF" />
-          <Text style={styles.createCtaText}>Create Pitch</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Modal 1: Resume Draft Modal (Rule PT-3) */}
+      {/* Modal 1: Resume Draft */}
       <Modal visible={showResumeModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.promptModal,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Icon name="document-text-outline" size={32} color="#A855F7" />
+            <View
+              style={[
+                styles.promptIconCircle,
+                {
+                  backgroundColor: colors.accentTint,
+                  borderColor: colors.accentBorder,
+                },
+              ]}>
+              <Icon
+                name="document-text-outline"
+                size={26}
+                color={colors.primaryStart}
+              />
+            </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
               Existing Draft Found
             </Text>
-            <Text style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              You have an unfinished draft for "{draftPitch?.jobRole}". Would you like to resume where you left off or start a brand new pitch? (Starting new will delete the draft).
+            <Text
+              style={[styles.promptModalBody, {color: colors.textSecondary}]}>
+              You have an unfinished draft for "{draftPitch?.jobRole}". Resume where you left off or discard it to start fresh?
             </Text>
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
-                style={[styles.modalSecondaryBtn, {borderColor: colors.border}]}
+                style={[
+                  styles.modalSecondaryBtn,
+                  {backgroundColor: colors.bgInput, borderColor: colors.border},
+                ]}
                 onPress={handleStartNewDiscardDraft}>
-                <Text style={[styles.modalSecondaryBtnText, {color: '#EF4444'}]}>
+                <Text
+                  style={[styles.modalSecondaryBtnText, {color: colors.error}]}>
                   Start New
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalPrimaryBtn, {backgroundColor: colors.primaryStart}]}
+                style={[
+                  styles.modalPrimaryBtn,
+                  {backgroundColor: colors.primaryStart},
+                ]}
                 onPress={handleResumeDraft}>
                 <Text style={styles.modalPrimaryBtnText}>Resume Draft</Text>
               </TouchableOpacity>
@@ -441,23 +543,40 @@ export const PersonalPitchTrainerScreen: React.FC<PersonalPitchTrainerScreenProp
         </View>
       </Modal>
 
-      {/* Modal 2: Max Pitches Modal (Rule PT-2) */}
+      {/* Modal 2: Max Pitches */}
       <Modal visible={showMaxPitchesModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.promptModal,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Icon name="alert-circle-outline" size={36} color="#EF4444" />
+            <View
+              style={[
+                styles.promptIconCircle,
+                {
+                  backgroundColor: colors.errorSoft,
+                  borderColor: colors.errorBorder,
+                },
+              ]}>
+              <Icon
+                name="alert-circle-outline"
+                size={28}
+                color={colors.error}
+              />
+            </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
               Maximum Pitches Reached (5/5)
             </Text>
-            <Text style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              You have stored 5 personal pitches. To record a new pitch, please delete an older pitch from your list above.
+            <Text
+              style={[styles.promptModalBody, {color: colors.textSecondary}]}>
+              You have stored 5 personal pitches. Please delete an older pitch from your list to create a new one.
             </Text>
             <TouchableOpacity
-              style={[styles.modalPrimaryBtn, {backgroundColor: colors.primaryStart, width: '100%'}]}
+              style={[
+                styles.modalPrimaryBtnFull,
+                {backgroundColor: colors.primaryStart},
+              ]}
               onPress={() => setShowMaxPitchesModal(false)}>
               <Text style={styles.modalPrimaryBtnText}>Understood</Text>
             </TouchableOpacity>
@@ -465,31 +584,55 @@ export const PersonalPitchTrainerScreen: React.FC<PersonalPitchTrainerScreenProp
         </View>
       </Modal>
 
-      {/* Modal 3: Language Confirm Modal (Rule PT-4) */}
+      {/* Modal 3: Language Confirm */}
       <Modal visible={showLangConfirmModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.promptModal,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Icon name="globe-outline" size={32} color={colors.primaryStart} />
+            <View
+              style={[
+                styles.promptIconCircle,
+                {
+                  backgroundColor: colors.accentTint,
+                  borderColor: colors.accentBorder,
+                },
+              ]}>
+              <Icon
+                name="globe-outline"
+                size={26}
+                color={colors.primaryStart}
+              />
+            </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
               Confirm Pitch Language
             </Text>
-            <Text style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              Your pitch audio transcription and AI analysis will be processed in {selectedLanguage}. You can change languages at any time.
+            <Text
+              style={[styles.promptModalBody, {color: colors.textSecondary}]}>
+              Speech transcription and AI feedback will be processed in {selectedLanguage}. You can switch languages anytime.
             </Text>
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
-                style={[styles.modalSecondaryBtn, {borderColor: colors.border}]}
+                style={[
+                  styles.modalSecondaryBtn,
+                  {backgroundColor: colors.bgInput, borderColor: colors.border},
+                ]}
                 onPress={() => setShowLangConfirmModal(false)}>
-                <Text style={[styles.modalSecondaryBtnText, {color: colors.textSecondary}]}>
+                <Text
+                  style={[
+                    styles.modalSecondaryBtnText,
+                    {color: colors.textSecondary},
+                  ]}>
                   Change
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalPrimaryBtn, {backgroundColor: colors.primaryStart}]}
+                style={[
+                  styles.modalPrimaryBtn,
+                  {backgroundColor: colors.primaryStart},
+                ]}
                 onPress={() => {
                   setShowLangConfirmModal(false);
                   navigation.navigate('PitchTrainerCreate', {
@@ -506,7 +649,7 @@ export const PersonalPitchTrainerScreen: React.FC<PersonalPitchTrainerScreenProp
       {/* Language Picker Modal */}
       <Modal visible={showLangModal} transparent animationType="fade">
         <TouchableOpacity
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}
           activeOpacity={1}
           onPress={() => setShowLangModal(false)}>
           <View
@@ -517,38 +660,45 @@ export const PersonalPitchTrainerScreen: React.FC<PersonalPitchTrainerScreenProp
             <Text style={[styles.modalTitle, {color: colors.textPrimary}]}>
               Pitch Language
             </Text>
-            {AVAILABLE_LANGUAGES.map(lang => (
-              <TouchableOpacity
-                key={lang.code}
-                style={[
-                  styles.langItem,
-                  {borderColor: colors.border},
-                  selectedLanguage === lang.code && {
-                    backgroundColor: colors.accentSoft,
-                    borderColor: colors.primaryStart,
-                  },
-                ]}
-                onPress={() => {
-                  setSelectedLanguage(lang.code);
-                  setShowLangModal(false);
-                }}>
-                <Text
+            {AVAILABLE_LANGUAGES.map(lang => {
+              const selected = selectedLanguage === lang.code;
+              return (
+                <TouchableOpacity
+                  key={lang.code}
                   style={[
-                    styles.langItemText,
-                    {
-                      color:
-                        selectedLanguage === lang.code
+                    styles.langItem,
+                    {borderColor: colors.border},
+                    selected && {
+                      backgroundColor: colors.accentTint,
+                      borderColor: colors.primaryStart,
+                    },
+                  ]}
+                  onPress={() => {
+                    setSelectedLanguage(lang.code);
+                    setShowLangModal(false);
+                  }}>
+                  <Text
+                    style={[
+                      styles.langItemText,
+                      {
+                        color: selected
                           ? colors.primaryStart
                           : colors.textPrimary,
-                    },
-                  ]}>
-                  {lang.label}
-                </Text>
-                {selectedLanguage === lang.code && (
-                  <Icon name="checkmark" size={18} color={colors.primaryStart} />
-                )}
-              </TouchableOpacity>
-            ))}
+                        fontFamily: selected ? FONTS.bold : FONTS.medium,
+                      },
+                    ]}>
+                    {lang.label}
+                  </Text>
+                  {selected && (
+                    <Icon
+                      name="checkmark"
+                      size={18}
+                      color={colors.primaryStart}
+                    />
+                  )}
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </TouchableOpacity>
       </Modal>
@@ -557,25 +707,12 @@ export const PersonalPitchTrainerScreen: React.FC<PersonalPitchTrainerScreenProp
 };
 
 const styles = StyleSheet.create({
-  container: {flex: 1},
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.sm,
-    borderBottomWidth: 1,
+  container: {
+    flex: 1,
   },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
+  gradient: {
+    flex: 1,
   },
-  headerTitleWrap: {flex: 1, marginLeft: SPACING.sm},
-  headerTitle: {fontSize: 17, fontFamily: FONTS.bold},
-  headerSubtitle: {fontSize: 12, fontFamily: FONTS.regular},
   langPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -585,175 +722,336 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 4,
   },
-  langPillText: {fontSize: 12, fontFamily: FONTS.semiBold},
-  scroll: {flex: 1},
-  scrollContent: {padding: SPACING.md},
+  langPillText: {
+    fontSize: 12,
+    fontFamily: FONTS.bold,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: SPACING.md + 4,
+    paddingTop: SPACING.md + 2,
+    paddingBottom: SPACING.xl,
+  },
   heroBanner: {
-    padding: SPACING.lg,
+    padding: SPACING.md + 2,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.md + 2,
   },
-  bannerBadge: {
+  bannerTipRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: SPACING.xs,
+    alignItems: 'flex-start',
+    gap: 10,
   },
-  bannerBadgeText: {fontSize: 12, fontFamily: FONTS.semiBold, color: '#D8B4FE'},
-  bannerTitle: {fontSize: 20, fontFamily: FONTS.bold, marginBottom: SPACING.xs},
-  bannerDesc: {fontSize: 13, fontFamily: FONTS.regular, lineHeight: 18},
+  bannerTipCol: {
+    flex: 1,
+  },
+  bannerTitle: {
+    fontSize: 15.5,
+    fontFamily: FONTS.bold,
+    marginBottom: 3,
+  },
+  bannerDesc: {
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    lineHeight: 18,
+  },
   draftCard: {
-    padding: SPACING.md,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1.5,
-    marginBottom: SPACING.md,
+    padding: SPACING.md + 2,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    marginBottom: SPACING.md + 2,
   },
   draftTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   draftBadge: {
-    backgroundColor: '#9333EA',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: RADIUS.sm,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
   },
-  draftBadgeText: {color: '#FFFFFF', fontSize: 10, fontFamily: FONTS.bold},
-  draftDate: {fontSize: 11, fontFamily: FONTS.regular},
-  draftRole: {fontSize: 15, fontFamily: FONTS.bold, marginBottom: 2},
-  draftSub: {fontSize: 12, fontFamily: FONTS.regular, marginBottom: SPACING.sm},
-  draftBtnRow: {flexDirection: 'row', gap: 10},
+  draftBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontFamily: FONTS.bold,
+    letterSpacing: 0.5,
+  },
+  draftDate: {
+    fontSize: 11.5,
+    fontFamily: FONTS.medium,
+  },
+  draftRole: {
+    fontSize: 15.5,
+    fontFamily: FONTS.bold,
+    marginBottom: 3,
+  },
+  draftSub: {
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    marginBottom: SPACING.md - 2,
+  },
+  draftBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
   draftResumeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 15,
+    height: 40,
     borderRadius: RADIUS.md,
     gap: 6,
   },
-  draftResumeBtnText: {color: '#FFFFFF', fontSize: 12, fontFamily: FONTS.semiBold},
+  draftResumeBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontFamily: FONTS.bold,
+  },
   draftDiscardBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    height: 40,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     justifyContent: 'center',
   },
-  draftDiscardBtnText: {fontSize: 12, fontFamily: FONTS.medium},
+  draftDiscardBtnText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.semiBold,
+  },
   sampleCard: {
-    padding: SPACING.md,
+    padding: SPACING.md + 2,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.md + 2,
   },
-  sampleCardHeader: {flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8},
-  sampleCardTitle: {fontSize: 14, fontFamily: FONTS.bold},
-  sampleCardBody: {fontSize: 12, fontFamily: FONTS.regular, lineHeight: 18},
-  savedSection: {marginTop: SPACING.xs},
+  sampleCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginBottom: 12,
+  },
+  sampleIconWell: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sampleCardTitle: {
+    fontSize: 15,
+    fontFamily: FONTS.bold,
+  },
+  formulaRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+    marginBottom: 8,
+  },
+  formulaNum: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  formulaNumText: {
+    fontSize: 10.5,
+    fontFamily: FONTS.bold,
+  },
+  formulaText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    lineHeight: 18,
+  },
+  formulaBold: {
+    fontFamily: FONTS.bold,
+  },
+  savedSection: {
+    marginTop: 4,
+  },
   savedSectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.sm + 2,
   },
-  sectionTitle: {fontSize: 16, fontFamily: FONTS.bold},
-  limitCounter: {fontSize: 12, fontFamily: FONTS.medium},
+  sectionTitle: {
+    fontSize: 16.5,
+    fontFamily: FONTS.bold,
+  },
+  limitCounter: {
+    fontSize: 12,
+    fontFamily: FONTS.semiBold,
+  },
+  loader: {
+    marginTop: 24,
+  },
   emptyBox: {
     padding: SPACING.xl,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 6,
   },
-  emptyTitle: {fontSize: 15, fontFamily: FONTS.bold, marginTop: SPACING.sm},
-  emptySub: {fontSize: 12, fontFamily: FONTS.regular, textAlign: 'center', marginTop: 4, lineHeight: 17},
-  pitchCard: {
-    padding: SPACING.md,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: SPACING.sm,
+  },
+  emptyTitle: {
+    fontSize: 15.5,
+    fontFamily: FONTS.bold,
+  },
+  emptySub: {
+    fontSize: 12.5,
+    fontFamily: FONTS.regular,
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  pitchCard: {
+    padding: SPACING.md + 2,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    marginBottom: SPACING.sm + 2,
   },
   pitchCardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  pitchRole: {fontSize: 15, fontFamily: FONTS.bold},
-  pitchDate: {fontSize: 11, fontFamily: FONTS.regular, marginTop: 2},
+  pitchInfoCol: {
+    flex: 1,
+    marginRight: SPACING.sm,
+  },
+  pitchRole: {
+    fontSize: 15.5,
+    fontFamily: FONTS.bold,
+  },
+  pitchDate: {
+    fontSize: 11.5,
+    fontFamily: FONTS.regular,
+    marginTop: 2,
+  },
   scoreBandPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: RADIUS.full,
     borderWidth: 1,
-    gap: 4,
+    gap: 5,
   },
-  scoreBandEmoji: {fontSize: 14},
-  scoreBandScore: {fontSize: 12, fontFamily: FONTS.bold},
+  scoreBandEmoji: {
+    fontSize: 14,
+  },
+  scoreBandScore: {
+    fontSize: 12,
+    fontFamily: FONTS.bold,
+    fontVariant: ['tabular-nums'],
+  },
   pitchCardBottom: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  bandLabelText: {fontSize: 12, fontFamily: FONTS.regular},
-  pitchBtnGroup: {flexDirection: 'row', alignItems: 'center', gap: 12},
+  bandLabelText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.medium,
+  },
+  pitchBtnGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  deleteIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   viewPitchBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 13,
     paddingVertical: 6,
     borderRadius: RADIUS.full,
     gap: 4,
   },
-  viewPitchBtnText: {color: '#FFFFFF', fontSize: 11, fontFamily: FONTS.semiBold},
-  floatingBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+  viewPitchBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontFamily: FONTS.bold,
+  },
+  bottomBar: {
     paddingTop: 10,
-    paddingHorizontal: SPACING.md,
-    borderTopWidth: 1,
+    paddingHorizontal: SPACING.md + 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  createCtaWrapper: {
+    borderRadius: RADIUS.lg,
+    overflow: 'hidden',
   },
   createCtaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: RADIUS.lg,
+    height: 52,
     gap: 8,
   },
-  createCtaText: {color: '#FFFFFF', fontSize: 15, fontFamily: FONTS.bold},
+  createCtaText: {
+    color: '#FFFFFF',
+    fontSize: 15.5,
+    fontFamily: FONTS.bold,
+  },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACING.lg,
   },
   promptModal: {
     width: '100%',
+    maxWidth: 340,
     padding: SPACING.xl,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
     alignItems: 'center',
   },
+  promptIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
   promptModalTitle: {
-    fontSize: 17,
+    fontSize: 17.5,
     fontFamily: FONTS.bold,
-    marginTop: SPACING.sm,
+    marginTop: 4,
     textAlign: 'center',
   },
   promptModalBody: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontFamily: FONTS.regular,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
     marginVertical: SPACING.md,
   },
   modalBtnRow: {
@@ -763,26 +1061,46 @@ const styles = StyleSheet.create({
   },
   modalSecondaryBtn: {
     flex: 1,
-    paddingVertical: 12,
+    height: 46,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  modalSecondaryBtnText: {fontSize: 13, fontFamily: FONTS.medium},
+  modalSecondaryBtnText: {
+    fontSize: 13.5,
+    fontFamily: FONTS.semiBold,
+  },
   modalPrimaryBtn: {
     flex: 1,
-    paddingVertical: 12,
+    height: 46,
     borderRadius: RADIUS.md,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  modalPrimaryBtnText: {color: '#FFFFFF', fontSize: 13, fontFamily: FONTS.semiBold},
+  modalPrimaryBtnFull: {
+    width: '100%',
+    height: 46,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalPrimaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontFamily: FONTS.bold,
+  },
   langModalContent: {
     width: '100%',
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     padding: SPACING.lg,
   },
-  modalTitle: {fontSize: 17, fontFamily: FONTS.bold, marginBottom: 12},
+  modalTitle: {
+    fontSize: 18,
+    fontFamily: FONTS.bold,
+    marginBottom: 8,
+  },
   langItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -792,7 +1110,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginTop: 8,
   },
-  langItemText: {fontSize: 14},
+  langItemText: {
+    fontSize: 14,
+  },
 });
 
 export default PersonalPitchTrainerScreen;
