@@ -1,5 +1,7 @@
 export type RoundLevel = 'warmup' | 'easy' | 'medium' | 'hard';
 
+export type ExperienceTrack = 'fresher' | 'experienced' | 'leadership';
+
 export type RoundStatus = 'locked' | 'inProgress' | 'completed' | 'failed' | 'skipped';
 
 export interface JourneyRound {
@@ -34,6 +36,8 @@ export interface InterviewAttemptRatings {
   structure: number; // 1 to 5
   relevance: number; // 1 to 5
   delivery: number;  // 1 to 5
+  pacingWpm?: number;
+  fillerWords?: {word: string; count: number}[];
 }
 
 export interface InterviewAttempt {
@@ -65,6 +69,8 @@ export interface InterviewJourney {
   jobRole: string; // AI normalized final_title
   language: string;
   learnerCountry: string;
+  experienceTrack?: ExperienceTrack;
+  usedResumeContext?: boolean;
   status: 'inProgress' | 'completed';
   currentRoundNumber: number; // 1 to 10
   rounds: JourneyRound[];
@@ -89,11 +95,6 @@ export const ROUND_SKELETON_CONFIG: {
   {roundNumber: 10, level: 'hard', levelLabel: 'Real Interview'},
 ];
 
-export const AVAILABLE_LANGUAGES = [
-  {code: 'en-US', label: 'English (US)'},
-  {code: 'en-IN', label: 'English (India)'},
-  {code: 'hi-IN', label: 'Hindi'},
-  {code: 'es-ES', label: 'Spanish'},
-  {code: 'fr-FR', label: 'French'},
-  {code: 'de-DE', label: 'German'},
-];
+import {SUPPORTED_LANGUAGES} from '../i18n/languages';
+
+export const AVAILABLE_LANGUAGES = SUPPORTED_LANGUAGES;

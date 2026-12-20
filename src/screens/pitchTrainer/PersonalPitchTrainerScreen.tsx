@@ -29,7 +29,10 @@ import {
   getSavedPitches,
   deletePitch,
 } from '../../services/pitchTrainerService';
-import {AVAILABLE_LANGUAGES} from '../../types/interviewCoach';
+import {useLanguage} from '../../context/LanguageContext';
+import LanguagePickerModal from '../../components/LanguagePickerModal';
+import {localizePitchSections, localizeScoreTier} from '../../i18n/helpers';
+import {findLanguageOption} from '../../i18n/languages';
 
 interface PersonalPitchTrainerScreenProps {
   navigation: any;
@@ -41,10 +44,20 @@ export const PersonalPitchTrainerScreen: React.FC<
 > = ({navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {
+    language: appLanguage,
+    setLanguage: setAppLanguage,
+    t,
+  } = useLanguage();
+  const localizedSections = localizePitchSections(t);
   const userId = session?.user?.id || 'guest_user';
 
-  const [selectedLanguage, setSelectedLanguage] = useState('en-US');
+  const [selectedLanguage, setSelectedLanguage] = useState(appLanguage);
   const [showLangModal, setShowLangModal] = useState(false);
+
+  useEffect(() => {
+    setSelectedLanguage(appLanguage);
+  }, [appLanguage]);
   const [draftPitch, setDraftPitch] = useState<PersonalPitch | null>(null);
   const [savedPitches, setSavedPitches] = useState<PersonalPitch[]>([]);
   const [loading, setLoading] = useState(true);
@@ -123,12 +136,12 @@ export const PersonalPitchTrainerScreen: React.FC<
 
   const handleDeletePitch = (pitchId: string) => {
     Alert.alert(
-      'Delete Pitch',
-      'Are you sure you want to delete this saved pitch? This cannot be undone.',
+      t('pitch.deleteTitle'),
+      t('pitch.deleteConfirm'),
       [
-        {text: 'Cancel', style: 'cancel'},
+        {text: t('common.cancel'), style: 'cancel'},
         {
-          text: 'Delete',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: async () => {
             await deletePitch(userId, pitchId);
@@ -174,7 +187,7 @@ export const PersonalPitchTrainerScreen: React.FC<
       activeOpacity={0.75}>
       <Icon name="globe-outline" size={14} color={colors.primaryStart} />
       <Text style={[styles.langPillText, {color: colors.textPrimary}]}>
-        {selectedLanguage.split('-')[0].toUpperCase()}
+        {findLanguageOption(selectedLanguage).shortCode}
       </Text>
       <Icon name="chevron-down" size={12} color={colors.textMuted} />
     </TouchableOpacity>
@@ -185,8 +198,8 @@ export const PersonalPitchTrainerScreen: React.FC<
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Personal Pitch Trainer"
-          subtitle="6-Part Elevator Pitch Studio"
+          title={t('pitch.hubTitle')}
+          subtitle={t('pitch.hubSub')}
           onBack={() => navigation.goBack()}
           rightSlot={languagePill}
         />
@@ -212,11 +225,11 @@ export const PersonalPitchTrainerScreen: React.FC<
               />
               <View style={styles.bannerTipCol}>
                 <Text style={[styles.bannerTitle, {color: colors.textPrimary}]}>
-                  Craft & Deliver Your 90-Second Pitch
+                  {t('pitch.heroTitle')}
                 </Text>
                 <Text
                   style={[styles.bannerDesc, {color: colors.textSecondary}]}>
-                  Structure your narrative across 6 proven pillars and receive AI scoring on delivery, clarity, and impact.
+                  {t('pitch.heroDesc')}
                 </Text>
               </View>
             </View>
@@ -238,17 +251,21 @@ export const PersonalPitchTrainerScreen: React.FC<
                     styles.draftBadge,
                     {backgroundColor: colors.primaryStart},
                   ]}>
-                  <Text style={styles.draftBadgeText}>UNFINISHED DRAFT</Text>
+                  <Text style={styles.draftBadgeText}>
+                    {t('pitch.unfinishedDraft')}
+                  </Text>
                 </View>
                 <Text style={[styles.draftDate, {color: colors.textMuted}]}>
-                  Updated {formatDate(draftPitch.updatedAt)}
+                  {t('pitch.updatedDate', {
+                    date: formatDate(draftPitch.updatedAt),
+                  })}
                 </Text>
               </View>
               <Text style={[styles.draftRole, {color: colors.textPrimary}]}>
-                Target Role: {draftPitch.jobRole}
+                {t('pitch.targetRoleLine', {role: draftPitch.jobRole})}
               </Text>
               <Text style={[styles.draftSub, {color: colors.textSecondary}]}>
-                You have an active pitch draft ready to record.
+                {t('pitch.draftFoundMsg')}
               </Text>
               <View style={styles.draftBtnRow}>
                 <TouchableOpacity
@@ -259,7 +276,9 @@ export const PersonalPitchTrainerScreen: React.FC<
                   onPress={handleResumeDraft}
                   activeOpacity={0.85}>
                   <Icon name="play" size={14} color="#FFFFFF" />
-                  <Text style={styles.draftResumeBtnText}>Resume Draft</Text>
+                  <Text style={styles.draftResumeBtnText}>
+                    {t('pitch.resumeDraft')}
+                  </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[
@@ -278,7 +297,7 @@ export const PersonalPitchTrainerScreen: React.FC<
                       styles.draftDiscardBtnText,
                       {color: colors.textSecondary},
                     ]}>
-                    Discard
+                    {t('common.discard')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -302,18 +321,11 @@ export const PersonalPitchTrainerScreen: React.FC<
                 </View>
                 <Text
                   style={[styles.sampleCardTitle, {color: colors.textPrimary}]}>
-                  The 6-Part Pitch Architecture
+                  {t('pitch.architectureTitle')}
                 </Text>
               </View>
-              {[
-                {num: '1', label: 'Introduction', desc: 'Who you are and your core focus.'},
-                {num: '2', label: 'Goals', desc: 'Your target role and career direction.'},
-                {num: '3', label: 'Work Experience', desc: 'Relevant roles and standout projects.'},
-                {num: '4', label: 'Skills', desc: 'Top 3 technical and leadership strengths.'},
-                {num: '5', label: 'Achievements', desc: 'Quantified outcomes and impact.'},
-                {num: '6', label: 'Conclusion', desc: 'Confident closing and call to action.'},
-              ].map(part => (
-                <View key={part.num} style={styles.formulaRow}>
+              {localizedSections.map((sec, idx) => (
+                <View key={sec.key} style={styles.formulaRow}>
                   <View
                     style={[
                       styles.formulaNum,
@@ -324,16 +336,16 @@ export const PersonalPitchTrainerScreen: React.FC<
                         styles.formulaNumText,
                         {color: colors.primaryStart},
                       ]}>
-                      {part.num}
+                      {idx + 1}
                     </Text>
                   </View>
                   <Text
                     style={[styles.formulaText, {color: colors.textSecondary}]}>
                     <Text
                       style={[styles.formulaBold, {color: colors.textPrimary}]}>
-                      {part.label}:{' '}
+                      {sec.title}:{' '}
                     </Text>
-                    {part.desc}
+                    {sec.promptGuidance}
                   </Text>
                 </View>
               ))}
@@ -344,10 +356,13 @@ export const PersonalPitchTrainerScreen: React.FC<
           <View style={styles.savedSection}>
             <View style={styles.savedSectionHeader}>
               <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                Saved Pitches
+                {t('pitch.savedPitches')}
               </Text>
               <Text style={[styles.limitCounter, {color: colors.textMuted}]}>
-                {savedPitches.length} / {MAX_PERSONAL_PITCHES} Slots
+                {t('pitch.slotsCount', {
+                  count: savedPitches.length,
+                  max: MAX_PERSONAL_PITCHES,
+                })}
               </Text>
             </View>
 
@@ -372,11 +387,11 @@ export const PersonalPitchTrainerScreen: React.FC<
                   <Icon name="mic-outline" size={28} color={colors.accent} />
                 </View>
                 <Text style={[styles.emptyTitle, {color: colors.textPrimary}]}>
-                  No saved pitches yet
+                  {t('pitch.noPitchesTitle')}
                 </Text>
                 <Text
                   style={[styles.emptySub, {color: colors.textSecondary}]}>
-                  Tap "Create Pitch" below to script and record your personal elevator pitch.
+                  {t('pitch.noPitchesSub')}
                 </Text>
               </View>
             ) : (
@@ -402,8 +417,8 @@ export const PersonalPitchTrainerScreen: React.FC<
                       </Text>
                       <Text
                         style={[styles.pitchDate, {color: colors.textMuted}]}>
-                        {formatDate(pitch.createdAt)} • {pitch.durationSeconds}s
-                        duration
+                        {formatDate(pitch.createdAt)} •{' '}
+                        {t('pitch.durationSec', {sec: pitch.durationSeconds})}
                       </Text>
                     </View>
 
@@ -438,7 +453,10 @@ export const PersonalPitchTrainerScreen: React.FC<
                         styles.bandLabelText,
                         {color: colors.textSecondary},
                       ]}>
-                      {pitch.analysis?.scoreBandLabel || 'Executive Ready'}
+                      {localizeScoreTier(
+                        pitch.analysis?.scoreBandLabel || 'Executive Ready',
+                        t,
+                      )}
                     </Text>
                     <View style={styles.pitchBtnGroup}>
                       <TouchableOpacity
@@ -461,7 +479,9 @@ export const PersonalPitchTrainerScreen: React.FC<
                         ]}
                         onPress={() => handleViewPitch(pitch)}
                         activeOpacity={0.82}>
-                        <Text style={styles.viewPitchBtnText}>View</Text>
+                        <Text style={styles.viewPitchBtnText}>
+                          {t('common.view')}
+                        </Text>
                         <Icon name="arrow-forward" size={13} color="#FFFFFF" />
                       </TouchableOpacity>
                     </View>
@@ -492,7 +512,7 @@ export const PersonalPitchTrainerScreen: React.FC<
               end={{x: 1, y: 0}}
               style={styles.createCtaBtn}>
               <Icon name="add-circle" size={20} color="#FFFFFF" />
-              <Text style={styles.createCtaText}>Create Pitch</Text>
+              <Text style={styles.createCtaText}>{t('pitch.createPitch')}</Text>
             </LinearGradient>
           </TouchableOpacity>
         </View>
@@ -521,11 +541,13 @@ export const PersonalPitchTrainerScreen: React.FC<
               />
             </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
-              Existing Draft Found
+              {t('pitch.draftFoundTitle')}
             </Text>
             <Text
               style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              You have an unfinished draft for "{draftPitch?.jobRole}". Resume where you left off or discard it to start fresh?
+              {t('pitch.resumeDraftQuestion', {
+                role: draftPitch?.jobRole || '',
+              })}
             </Text>
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
@@ -536,7 +558,7 @@ export const PersonalPitchTrainerScreen: React.FC<
                 onPress={handleStartNewDiscardDraft}>
                 <Text
                   style={[styles.modalSecondaryBtnText, {color: colors.error}]}>
-                  Start New
+                  {t('pitch.startNew')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -545,7 +567,9 @@ export const PersonalPitchTrainerScreen: React.FC<
                   {backgroundColor: colors.primaryStart},
                 ]}
                 onPress={handleResumeDraft}>
-                <Text style={styles.modalPrimaryBtnText}>Resume Draft</Text>
+                <Text style={styles.modalPrimaryBtnText}>
+                  {t('pitch.resumeDraft')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -575,11 +599,11 @@ export const PersonalPitchTrainerScreen: React.FC<
               />
             </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
-              Maximum Pitches Reached (5/5)
+              {t('pitch.maxReachedTitle')}
             </Text>
             <Text
               style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              You have stored 5 personal pitches. Please delete an older pitch from your list to create a new one.
+              {t('pitch.maxReachedMsg')}
             </Text>
             <TouchableOpacity
               style={[
@@ -587,7 +611,9 @@ export const PersonalPitchTrainerScreen: React.FC<
                 {backgroundColor: colors.primaryStart},
               ]}
               onPress={() => setShowMaxPitchesModal(false)}>
-              <Text style={styles.modalPrimaryBtnText}>Understood</Text>
+              <Text style={styles.modalPrimaryBtnText}>
+                {t('common.understood')}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -616,11 +642,13 @@ export const PersonalPitchTrainerScreen: React.FC<
               />
             </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
-              Confirm Pitch Language
+              {t('pitch.confirmLangTitle')}
             </Text>
             <Text
               style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              Speech transcription and AI feedback will be processed in {selectedLanguage}. You can switch languages anytime.
+              {t('pitch.langConfirmDesc', {
+                lang: findLanguageOption(selectedLanguage).label,
+              })}
             </Text>
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
@@ -634,7 +662,7 @@ export const PersonalPitchTrainerScreen: React.FC<
                     styles.modalSecondaryBtnText,
                     {color: colors.textSecondary},
                   ]}>
-                  Change
+                  {t('common.change')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -648,69 +676,25 @@ export const PersonalPitchTrainerScreen: React.FC<
                     language: selectedLanguage,
                   });
                 }}>
-                <Text style={styles.modalPrimaryBtnText}>Confirm & Start</Text>
+                <Text style={styles.modalPrimaryBtnText}>
+                  {t('pitch.confirmStart')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* Language Picker Modal */}
-      <Modal visible={showLangModal} transparent animationType="fade">
-        <TouchableOpacity
-          style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}
-          activeOpacity={1}
-          onPress={() => setShowLangModal(false)}>
-          <View
-            style={[
-              styles.langModalContent,
-              {backgroundColor: colors.bgCard, borderColor: colors.border},
-            ]}>
-            <Text style={[styles.modalTitle, {color: colors.textPrimary}]}>
-              Pitch Language
-            </Text>
-            {AVAILABLE_LANGUAGES.map(lang => {
-              const selected = selectedLanguage === lang.code;
-              return (
-                <TouchableOpacity
-                  key={lang.code}
-                  style={[
-                    styles.langItem,
-                    {borderColor: colors.border},
-                    selected && {
-                      backgroundColor: colors.accentTint,
-                      borderColor: colors.primaryStart,
-                    },
-                  ]}
-                  onPress={() => {
-                    setSelectedLanguage(lang.code);
-                    setShowLangModal(false);
-                  }}>
-                  <Text
-                    style={[
-                      styles.langItemText,
-                      {
-                        color: selected
-                          ? colors.primaryStart
-                          : colors.textPrimary,
-                        fontFamily: selected ? FONTS.bold : FONTS.medium,
-                      },
-                    ]}>
-                    {lang.label}
-                  </Text>
-                  {selected && (
-                    <Icon
-                      name="checkmark"
-                      size={18}
-                      color={colors.primaryStart}
-                    />
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </TouchableOpacity>
-      </Modal>
+      <LanguagePickerModal
+        visible={showLangModal}
+        selectedCode={selectedLanguage}
+        subtitle={t('lang.subtitle')}
+        onSelect={code => {
+          setSelectedLanguage(code);
+          setAppLanguage(code);
+        }}
+        onClose={() => setShowLangModal(false)}
+      />
     </View>
   );
 };

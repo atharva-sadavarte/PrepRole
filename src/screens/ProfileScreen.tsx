@@ -21,6 +21,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
+import LanguagePickerModal from '../components/LanguagePickerModal';
 import { SPACING, RADIUS, ICON_SIZES, FONTS } from '../lib/theme';
 import { getUserAnalyses } from '../services/resumeService';
 import {
@@ -48,6 +50,13 @@ interface ProfileScreenProps {
 const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
   const insets = useSafeAreaInsets();
   const { colors, isDark, themeSetting, setThemeSetting } = useTheme();
+  const {
+    language: appLanguage,
+    languageOption,
+    setLanguage: setAppLanguage,
+    t,
+  } = useLanguage();
+  const [showLanguageModal, setShowLanguageModal] = useState(false);
   const {
     isPro,
     creditsRemaining,
@@ -94,7 +103,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
 
   const user = session.user;
   const userName =
-    user.user_metadata?.full_name || user.user_metadata?.name || 'User';
+    user.user_metadata?.full_name || user.user_metadata?.name || t('common.user');
   const userAvatar = user.user_metadata?.avatar_url;
   const userEmail = user.email;
 
@@ -201,21 +210,21 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
       await refreshQuota();
       if (info?.entitlements?.active?.pro) {
         Alert.alert(
-          'Subscription Restored',
-          'Your PrepRole Pro membership has been successfully restored! You now have unlimited scans.',
+          t('profile.subRestoredTitle'),
+          t('profile.subRestoredMsg'),
         );
       } else {
         Alert.alert(
-          'No Active Subscription',
+          t('profile.noActiveSubTitle'),
           Platform.OS === 'ios'
-            ? 'No active Pro subscriptions were found for this Apple App Store account.'
-            : 'No active Pro subscriptions were found for this Google Play account.',
+            ? t('profile.noActiveSubIos')
+            : t('profile.noActiveSubAndroid'),
         );
       }
     } catch (err: any) {
       Alert.alert(
-        'Restore Error',
-        err?.message || 'Could not restore purchases.',
+        t('profile.restoreErrorTitle'),
+        err?.message || t('profile.restoreErrorMsg'),
       );
     }
   };
@@ -223,7 +232,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
   const statItems = [
     {
       icon: 'analytics-outline',
-      label: 'Total Scans',
+      label: t('profile.totalScans'),
       value: totalScans.toString(),
       unit: '',
       tint: colors.accentTint,
@@ -231,7 +240,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
     },
     {
       icon: 'trophy-outline',
-      label: 'Best Score',
+      label: t('profile.bestScore'),
       value: bestScore > 0 ? bestScore.toString() : '—',
       unit: bestScore > 0 ? '/100' : '',
       tint: colors.warningSoft,
@@ -239,7 +248,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
     },
     {
       icon: 'trending-up-outline',
-      label: 'Avg Score',
+      label: t('profile.avgScore'),
       value: avgScore > 0 ? avgScore.toString() : '—',
       unit: avgScore > 0 ? '/100' : '',
       tint: colors.successSoft,
@@ -250,12 +259,12 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
   const accountMenuItems = [
     {
       icon: 'lock-closed-outline',
-      label: 'Change / Reset Password',
+      label: t('profile.changePassword'),
       onPress: () => setShowResetModal(true),
     },
     {
       icon: 'refresh-outline',
-      label: 'Restore Purchases',
+      label: t('profile.restorePurchases'),
       onPress: handleRestorePurchases,
     },
   ];
@@ -263,25 +272,28 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
   const supportMenuItems = [
     {
       icon: 'shield-checkmark-outline',
-      label: 'Privacy Policy',
+      label: t('auth.privacyPolicy'),
       onPress: () => setLegalModalType('privacy'),
     },
     {
       icon: 'document-text-outline',
-      label: 'Terms of Service',
+      label: t('auth.termsOfService'),
       onPress: () => setLegalModalType('terms'),
     },
     {
       icon: 'help-circle-outline',
-      label: 'Help & Support',
+      label: t('profile.helpSupport'),
       onPress: () => {
         Alert.alert(
-          'Help & Support',
-          `Have questions, feedback, or need help?\n\nReach out to developer Atharva Sadavarte at ${LEGAL_CONFIG.supportEmail}`,
+          t('profile.helpSupport'),
+          t('profile.helpSupportMsg', {
+            dev: 'Atharva Sadavarte',
+            email: LEGAL_CONFIG.supportEmail,
+          }),
           [
-            { text: 'Cancel', style: 'cancel' },
+            { text: t('common.cancel'), style: 'cancel' },
             {
-              text: 'Email Support',
+              text: t('profile.emailSupport'),
               onPress: () =>
                 Linking.openURL(
                   `mailto:${LEGAL_CONFIG.supportEmail}?subject=PrepRole%20Support`,
@@ -303,8 +315,8 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Profile"
-          subtitle="Account, subscription & preferences"
+          title={t('profile.title')}
+          subtitle={t('profile.subtitle')}
         />
 
         <ScrollView
@@ -446,10 +458,12 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                       },
                     ]}>
                     {isPro
-                      ? 'Active Membership • Unlimited Scans'
+                      ? t('profile.activeUnlimited')
                       : creditsRemaining === 0
-                        ? '0 scans left • Upgrade for unlimited'
-                        : `${creditsRemaining} free scans remaining`}
+                      ? t('profile.scansLeftUpgrade')
+                      : t('profile.scansRemaining', {
+                          count: creditsRemaining,
+                        })}
                   </Text>
                 </View>
               </View>
@@ -467,7 +481,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                     styles.tierPillText,
                     { color: isPro ? colors.primaryStart : colors.accent },
                   ]}>
-                  {isPro ? 'PRO ACTIVE' : 'FREE PLAN'}
+                  {isPro ? t('profile.proActiveBadge') : t('profile.freePlanBadge')}
                 </Text>
               </View>
             </View>
@@ -475,8 +489,8 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
             <Text
               style={[styles.planBenefitsText, { color: colors.textSecondary }]}>
               {isPro
-                ? 'You have unlimited access to ATS resume benchmarks, keyword diagnostics, and AI interview coaching.'
-                : 'Upgrade to Pro for unlimited ATS resume evaluations, target role diagnostics, and tailored bullet rewrites.'}
+                ? t('profile.proUnlimitedDesc')
+                : t('profile.freeUpgradeDesc')}
             </Text>
 
             {isPro ? (
@@ -500,7 +514,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                     styles.manageSubButtonText,
                     { color: colors.textPrimary },
                   ]}>
-                  Subscription Details
+                  {t('dashboard.subDetails')}
                 </Text>
               </TouchableOpacity>
             ) : (
@@ -517,15 +531,16 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                 ]}>
                 <Icon name="diamond" size={16} color="#FFFFFF" />
                 <Text style={styles.upgradeCtaText}>
-                  Upgrade to Pro — {displayPrice}/mo
+                  {t('profile.upgradePro')} — {displayPrice}
+                  {t('paywall.perMonth')}
                 </Text>
               </TouchableOpacity>
             )}
           </View>
 
-          {/* Appearance Section */}
+          {/* Appearance & Language Section */}
           <Text style={[styles.groupLabel, { color: colors.textMuted }]}>
-            APPEARANCE
+            {t('profile.appearanceSection')}
           </Text>
           <View
             style={[
@@ -547,11 +562,19 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                 [
                   {
                     key: 'system',
-                    label: 'System',
+                    label: t('profile.themeSystem'),
                     icon: 'phone-portrait-outline',
                   },
-                  { key: 'dark', label: 'Dark', icon: 'moon-outline' },
-                  { key: 'light', label: 'Light', icon: 'sunny-outline' },
+                  {
+                    key: 'dark',
+                    label: t('profile.themeDark'),
+                    icon: 'moon-outline',
+                  },
+                  {
+                    key: 'light',
+                    label: t('profile.themeLight'),
+                    icon: 'sunny-outline',
+                  },
                 ] as const
               ).map(item => {
                 const active = themeSetting === item.key;
@@ -585,11 +608,48 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                 );
               })}
             </View>
+
+            <TouchableOpacity
+              onPress={() => setShowLanguageModal(true)}
+              activeOpacity={0.75}
+              style={[styles.languageSelectorRow, { borderTopColor: colors.border }]}>
+              <View style={styles.menuLeft}>
+                <View
+                  style={[
+                    styles.menuIconWell,
+                    { backgroundColor: colors.accentTint },
+                  ]}>
+                  <Icon
+                    name="language-outline"
+                    size={18}
+                    color={colors.primaryStart}
+                  />
+                </View>
+                <View>
+                  <Text
+                    style={[styles.menuLabel, { color: colors.textPrimary }]}>
+                    {t('profile.appLanguage')}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.languageValueSub,
+                      { color: colors.textSecondary },
+                    ]}>
+                    {languageOption.label}
+                  </Text>
+                </View>
+              </View>
+              <Icon
+                name="chevron-forward"
+                size={17}
+                color={colors.textMuted}
+              />
+            </TouchableOpacity>
           </View>
 
           {/* Account & Tools Group */}
           <Text style={[styles.groupLabel, { color: colors.textMuted }]}>
-            ACCOUNT & TOOLS
+            {t('profile.accountToolsSection')}
           </Text>
           <View
             style={[
@@ -640,7 +700,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
 
           {/* Legal & Support Group */}
           <Text style={[styles.groupLabel, { color: colors.textMuted }]}>
-            LEGAL & SUPPORT
+            {t('profile.legalSupportSection')}
           </Text>
           <View
             style={[
@@ -706,12 +766,12 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
               color={colors.error}
             />
             <Text style={[styles.signOutText, { color: colors.error }]}>
-              Sign Out
+              {t('profile.signOut')}
             </Text>
           </TouchableOpacity>
 
           <Text style={[styles.versionText, { color: colors.textMuted }]}>
-            PrepRole v1.0.0
+            {t('profile.version')}
           </Text>
         </ScrollView>
       </WadhwaniBackdrop>
@@ -754,10 +814,10 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
             </View>
 
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
-              Sign Out
+              {t('profile.signOut')}
             </Text>
             <Text style={[styles.modalMessage, { color: colors.textSecondary }]}>
-              Are you sure you want to sign out of PrepRole? Your resume scans and coaching progress stay saved.
+              {t('profile.signOutConfirm')}
             </Text>
 
             <View style={styles.modalActionRow}>
@@ -777,7 +837,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                     styles.modalCancelText,
                     { color: colors.textPrimary },
                   ]}>
-                  Cancel
+                  {t('common.cancel')}
                 </Text>
               </TouchableOpacity>
 
@@ -789,7 +849,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                 {isSigningOut ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.modalConfirmText}>Sign Out</Text>
+                  <Text style={styles.modalConfirmText}>{t('profile.signOut')}</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -813,8 +873,8 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
         onSuccess={() => {
           setShowResetModal(false);
           Alert.alert(
-            'Password Updated',
-            'Your account password has been updated successfully.',
+            t('forgot.doneTitle'),
+            t('profile.passwordUpdatedMsg'),
           );
         }}
       />
@@ -826,6 +886,14 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
           onClose={() => setLegalModalType(null)}
         />
       )}
+
+      <LanguagePickerModal
+        visible={showLanguageModal}
+        selectedCode={appLanguage}
+        subtitle={t('profile.appLanguageSub')}
+        onSelect={setAppLanguage}
+        onClose={() => setShowLanguageModal(false)}
+      />
     </View>
   );
 };
@@ -1034,6 +1102,20 @@ const styles = StyleSheet.create({
   },
   themeOptionText: {
     fontSize: 12.5,
+  },
+  languageSelectorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: SPACING.md,
+    marginTop: SPACING.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: SPACING.xs + 2,
+    paddingBottom: SPACING.xs,
+  },
+  languageValueSub: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
   },
   groupedCard: {
     borderRadius: RADIUS.lg,

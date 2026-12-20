@@ -26,8 +26,10 @@ import type {Session} from '@supabase/supabase-js';
 import {
   InterviewJourney,
   SocraticMessage,
-  AVAILABLE_LANGUAGES,
+  ExperienceTrack,
 } from '../../types/interviewCoach';
+import {useLanguage} from '../../context/LanguageContext';
+import LanguagePickerModal from '../../components/LanguagePickerModal';
 import {
   validateJobRoleSocratic,
   generate10RoundQuestions,
@@ -38,6 +40,13 @@ import {
   deleteInterviewJourney,
   setAutoResumeSuppressed,
 } from '../../services/interviewCoachService';
+import {getUserAnalyses} from '../../services/resumeService';
+import {ResumeAnalysisRecord} from '../../types/resume';
+import {
+  suggestRolesFromInterests,
+  RoleSuggestionItem,
+} from '../../services/readinessService';
+import {findLanguageOption} from '../../i18n/languages';
 
 const QUICK_COACH_ROLES = [
   'Software Engineer',
@@ -65,7 +74,8 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
   const {colors, isDark} = useTheme();
   const userId = session?.user?.id || 'guest_user';
 
-  const [selectedLanguage, setSelectedLanguage] = useState('en-US');
+  const {language: appLanguage, setLanguage: setAppLanguage, t} = useLanguage();
+  const [selectedLanguage, setSelectedLanguage] = useState(appLanguage);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
 
   const [inputText, setInputText] = useState('');
@@ -73,8 +83,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
     {
       id: 'welcome',
       role: 'assistant',
-      content:
-        'Hello! What role are you preparing for? Type any basic role (e.g. Software Engineer, Data Analyst) or tap a quick role below.',
+      content: t('coach.welcomeChat'),
       timestamp: new Date().toISOString(),
     },
   ]);
@@ -91,14 +100,32 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
     'ongoing',
   );
   const [loadingJourneys, setLoadingJourneys] = useState(true);
+  const [experienceTrack, setExperienceTrack] =
+    useState<ExperienceTrack>('fresher');
+  const [latestScan, setLatestScan] = useState<ResumeAnalysisRecord | null>(
+    null,
+  );
+  const [useResumeContext, setUseResumeContext] = useState(true);
+  const [projectFocusInput, setProjectFocusInput] = useState('');
+  const [showRoleMatcherModal, setShowRoleMatcherModal] = useState(false);
+  const [matcherBackground, setMatcherBackground] = useState('');
+  const [matcherInterests, setMatcherInterests] = useState('');
+  const [matchingRolesLoading, setMatchingRolesLoading] = useState(false);
+  const [matchedRoles, setMatchedRoles] = useState<RoleSuggestionItem[]>([]);
 
   const chatScrollRef = useRef<any>(null);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   const loadJourneysAndCheckResume = useCallback(async () => {
     setLoadingJourneys(true);
-    const list = await getUserJourneys(userId);
+    const [list, scans] = await Promise.all([
+      getUserJourneys(userId),
+      getUserAnalyses(userId).catch(() => []),
+    ]);
     setJourneys(list);
+    if (scans && scans.length > 0) {
+      setLatestScan(scans[0]);
+    }
     setLoadingJourneys(false);
 
     const shouldResume = route?.params?.resumeOngoingFromMenu ?? true;
@@ -114,6 +141,15 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
   }, [userId, route?.params?.resumeOngoingFromMenu, navigation]);
 
   useEffect(() => {
+    setSelectedLanguage(appLanguage);
+    setChatMessages(prev =>
+      prev.length === 1 && prev[0].id.startsWith('welcome')
+        ? [{...prev[0], content: t('coach.welcomeChat')}]
+        : prev,
+    );
+  }, [appLanguage, t]);
+
+  useEffect(() => {
     Animated.timing(fadeAnim, {
       toValue: 1,
       duration: 350,
@@ -126,24 +162,25 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
   const handleLanguageChange = (code: string) => {
     if (chatMessages.length <= 1) {
       setSelectedLanguage(code);
+      setAppLanguage(code);
     } else {
       Alert.alert(
-        'Switch Language',
-        'Changing the language will reset your current role chat. Do you wish to continue?',
+        t('lang.switchTitle'),
+        t('lang.switchCoachMsg'),
         [
-          {text: 'Cancel', style: 'cancel'},
+          {text: t('common.cancel'), style: 'cancel'},
           {
-            text: 'Change & Reset',
+            text: t('lang.changeAndReset'),
             style: 'destructive',
             onPress: () => {
               setSelectedLanguage(code);
+              setAppLanguage(code);
               setConfirmedRole(null);
               setChatMessages([
                 {
                   id: `welcome-${Date.now()}`,
                   role: 'assistant',
-                  content:
-                    'Language updated! What job role are you targeting for your interview preparation?',
+                  content: t('lang.updatedCoachMsg'),
                   timestamp: new Date().toISOString(),
                 },
               ]);
@@ -200,7 +237,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
           finalTitle: result.final_title,
           jobDescription:
             result.jobDescription ||
-            `Comprehensive 10-round preparation for ${result.final_title}.`,
+          t('coach.journeyRoleHint', {role: result.final_title}),
           existingJourneyId: existing?.id,
         });
       }
@@ -221,10 +258,18 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
     setIsGeneratingJourney(true);
 
     try {
+      const cvActive = Boolean(useResumeContext && latestScan);
       const rounds = await generate10RoundQuestions(
         confirmedRole.finalTitle,
         selectedLanguage,
         'India',
+        {
+          experienceTrack,
+          resumeSummary: cvActive ? latestScan?.summary : undefined,
+          matchedSkills: cvActive ? latestScan?.skills_matched : undefined,
+          missingSkills: cvActive ? latestScan?.skills_missing : undefined,
+          projectFocus: projectFocusInput.trim() || undefined,
+        },
       );
 
       const newJourney: InterviewJourney = {
@@ -233,6 +278,8 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
         jobRole: confirmedRole.finalTitle,
         language: selectedLanguage,
         learnerCountry: 'India',
+        experienceTrack,
+        usedResumeContext: cvActive,
         status: 'inProgress',
         currentRoundNumber: 1,
         rounds,
@@ -252,9 +299,24 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
     } catch {
       setIsGeneratingJourney(false);
       Alert.alert(
-        'Generation Failed',
-        'Could not generate interview questions at this time. Please try again.',
+        t('coach.genFailedTitle'),
+        t('coach.genFailedMsg'),
       );
+    }
+  };
+
+  const handleFindMatchingRoles = async () => {
+    setMatchingRolesLoading(true);
+    try {
+      const suggestions = await suggestRolesFromInterests(
+        matcherBackground,
+        matcherInterests,
+        experienceTrack === 'fresher' ? 'fresher' : 'experienced',
+        selectedLanguage,
+      );
+      setMatchedRoles(suggestions);
+    } finally {
+      setMatchingRolesLoading(false);
     }
   };
 
@@ -266,14 +328,14 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
   };
 
   const handleDeleteJourney = (journeyId: string) => {
-    Alert.alert(
-      'Delete Journey',
-      'Are you sure you want to delete this interview journey and its history?',
-      [
-        {text: 'Cancel', style: 'cancel'},
-        {
-          text: 'Delete',
-          style: 'destructive',
+      Alert.alert(
+        t('coach.deleteJourneyTitle'),
+        t('coach.deleteJourneyMsg'),
+        [
+          {text: t('common.cancel'), style: 'cancel'},
+          {
+            text: t('common.delete'),
+            style: 'destructive',
           onPress: async () => {
             await deleteInterviewJourney(userId, journeyId);
             loadJourneysAndCheckResume();
@@ -304,7 +366,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
       activeOpacity={0.75}>
       <Icon name="globe-outline" size={14} color={colors.primaryStart} />
       <Text style={[styles.langPillText, {color: colors.textPrimary}]}>
-        {selectedLanguage.split('-')[0].toUpperCase()}
+        {findLanguageOption(selectedLanguage).shortCode}
       </Text>
       <Icon name="chevron-down" size={12} color={colors.textMuted} />
     </TouchableOpacity>
@@ -315,8 +377,8 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Interview Coach"
-          subtitle="10-Round Progressive AI Journey"
+          title={t('coach.title')}
+          subtitle={t('coach.subtitle')}
           onBack={() => {
             setAutoResumeSuppressed(true);
             navigation.goBack();
@@ -353,7 +415,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                 />
                 <Text
                   style={[styles.tipBannerText, {color: colors.textPrimary}]}>
-                  10 progressive rounds tailored to your target role, with voice grading and model answers.
+                  {t('coach.tellRoleSub')}
                 </Text>
               </View>
 
@@ -382,16 +444,81 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                   <View style={styles.cardTitleCol}>
                     <Text
                       style={[styles.cardTitle, {color: colors.textPrimary}]}>
-                      Target Role Finder
+                      {t('coach.matcherTitle')}
                     </Text>
                     <Text
                       style={[
                         styles.cardSubtitle,
                         {color: colors.textSecondary},
                       ]}>
-                      Tell the AI Coach what role you are targeting
+                      {t('coach.tellRole')}
                     </Text>
                   </View>
+                  <TouchableOpacity
+                    onPress={() => setShowRoleMatcherModal(true)}
+                    activeOpacity={0.75}
+                    style={[
+                      styles.finderHelpBtn,
+                      {
+                        backgroundColor: colors.accentTint,
+                        borderColor: colors.accentBorder,
+                      },
+                    ]}>
+                    <Icon
+                      name="compass-outline"
+                      size={13}
+                      color={colors.primaryStart}
+                    />
+                    <Text
+                      style={[
+                        styles.finderHelpText,
+                        {color: colors.primaryStart},
+                      ]}>
+                      {t('coach.helpMePick')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Experience Track Selector (Student / Experienced / Lead) */}
+                <View style={styles.trackRow}>
+                  {(
+                    [
+                      {key: 'fresher', label: t('coach.trackFresher')},
+                      {key: 'experienced', label: t('coach.trackExperienced')},
+                      {key: 'leadership', label: t('coach.trackLeadership')},
+                    ] as const
+                  ).map(trackItem => {
+                    const selected = experienceTrack === trackItem.key;
+                    return (
+                      <TouchableOpacity
+                        key={trackItem.key}
+                        activeOpacity={0.8}
+                        onPress={() => setExperienceTrack(trackItem.key)}
+                        style={[
+                          styles.trackChip,
+                          {
+                            backgroundColor: selected
+                              ? colors.primaryStart
+                              : colors.bgInput,
+                            borderColor: selected
+                              ? colors.primaryStart
+                              : colors.border,
+                          },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.trackChipText,
+                            {
+                              color: selected
+                                ? '#FFFFFF'
+                                : colors.textSecondary,
+                            },
+                          ]}>
+                          {trackItem.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
                 {!confirmedRole && (
@@ -490,7 +617,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                             styles.typingText,
                             {color: colors.textSecondary},
                           ]}>
-                          AI Coach is thinking...
+                          {t('coach.aiThinking')}
                         </Text>
                       </View>
                     )}
@@ -506,7 +633,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                     ]}>
                     <TextInput
                       style={[styles.chatInput, {color: colors.textPrimary}]}
-                      placeholder="e.g. Software Engineer, Data Analyst..."
+                      placeholder={t('coach.roleInputPlaceholder')}
                       placeholderTextColor={colors.textMuted}
                       value={inputText}
                       onChangeText={setInputText}
@@ -564,6 +691,65 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                       </View>
                     </View>
 
+                    {!confirmedRole.existingJourneyId && (
+                      <View style={styles.personalizeOptionsBlock}>
+                        {latestScan && (
+                          <TouchableOpacity
+                            onPress={() => setUseResumeContext(prev => !prev)}
+                            activeOpacity={0.8}
+                            style={[
+                              styles.cvContextChip,
+                              {
+                                backgroundColor: useResumeContext
+                                  ? colors.accentTint
+                                  : colors.bgCard,
+                                borderColor: useResumeContext
+                                  ? colors.primaryStart
+                                  : colors.border,
+                              },
+                            ]}>
+                            <Icon
+                              name={
+                                useResumeContext
+                                  ? 'checkbox'
+                                  : 'square-outline'
+                              }
+                              size={16}
+                              color={
+                                useResumeContext
+                                  ? colors.primaryStart
+                                  : colors.textMuted
+                              }
+                            />
+                            <Text
+                              style={[
+                                styles.cvContextChipText,
+                                {color: colors.textPrimary},
+                              ]}
+                              numberOfLines={1}>
+                              {t('coach.tailorWithCvRole', {
+                                role: latestScan.target_role,
+                              })}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                        <TextInput
+                          value={projectFocusInput}
+                          onChangeText={setProjectFocusInput}
+                          placeholder={t('coach.optionalProject')}
+                          placeholderTextColor={colors.textMuted}
+                          style={[
+                            styles.projectFocusInput,
+                            {
+                              backgroundColor: colors.bgCard,
+                              borderColor: colors.border,
+                              color: colors.textPrimary,
+                            },
+                          ]}
+                        />
+                      </View>
+                    )}
+
                     {confirmedRole.existingJourneyId ? (
                       <View style={styles.confirmedBtnRow}>
                         <TouchableOpacity
@@ -580,7 +766,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                           activeOpacity={0.85}>
                           <Icon name="play" size={16} color="#FFFFFF" />
                           <Text style={styles.primaryActionBtnText}>
-                            Resume Journey
+                            {t('coach.resumeJourney')}
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -600,7 +786,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                             <>
                               <Icon name="sparkles" size={16} color="#FFFFFF" />
                               <Text style={styles.primaryActionBtnText}>
-                                Generate & Start
+                                {t('coach.generateStart')}
                               </Text>
                             </>
                           )}
@@ -620,7 +806,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                               styles.secondaryActionBtnText,
                               {color: colors.textSecondary},
                             ]}>
-                            Change
+                            {t('common.change')}
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -633,7 +819,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
               <View style={styles.recentSection}>
                 <Text
                   style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                  Your Journeys
+                  {t('coach.yourJourneys')}
                 </Text>
                 <View
                   style={[
@@ -644,11 +830,15 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                     [
                       {
                         key: 'ongoing',
-                        label: `Ongoing (${ongoingJourneys.length})`,
+                        label: t('coach.tabOngoing', {
+                          count: ongoingJourneys.length,
+                        }),
                       },
                       {
                         key: 'completed',
-                        label: `Completed (${completedJourneys.length})`,
+                        label: t('coach.tabCompleted', {
+                          count: completedJourneys.length,
+                        }),
                       },
                     ] as const
                   ).map(tab => {
@@ -707,7 +897,9 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                     </View>
                     <Text
                       style={[styles.emptyTitle, {color: colors.textPrimary}]}>
-                      No {activeTab} journeys
+                      {activeTab === 'ongoing'
+                        ? t('coach.emptyOngoingTitle')
+                        : t('coach.emptyCompletedTitle')}
                     </Text>
                     <Text
                       style={[
@@ -715,8 +907,8 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                         {color: colors.textSecondary},
                       ]}>
                       {activeTab === 'ongoing'
-                        ? 'Enter a target role in the Coach chat above to generate your 10-round plan.'
-                        : 'Pass all 10 progressive rounds to graduate a journey.'}
+                        ? t('coach.emptyOngoing')
+                        : t('coach.emptyCompleted')}
                     </Text>
                   </View>
                 ) : (
@@ -751,9 +943,23 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                                 styles.journeyMeta,
                                 {color: colors.textSecondary},
                               ]}>
-                              Round {j.currentRoundNumber}/10 •{' '}
-                              {j.rounds[j.currentRoundNumber - 1]?.levelLabel ||
-                                'Warm-up'}
+                              {t('coach.roundCounter', {
+                                current: j.currentRoundNumber,
+                              })}{' '}
+                              •{' '}
+                              {(() => {
+                                const r = j.rounds[j.currentRoundNumber - 1];
+                                if (!r) return t('coach.levelWarmup');
+                                if (r.roundNumber === 10)
+                                  return t('coach.levelReal');
+                                if (r.level === 'warmup')
+                                  return t('coach.levelWarmup');
+                                if (r.level === 'easy')
+                                  return t('coach.levelEasy');
+                                if (r.level === 'medium')
+                                  return t('coach.levelMedium');
+                                return t('coach.levelHard');
+                              })()}
                             </Text>
                           </View>
                           <TouchableOpacity
@@ -793,7 +999,10 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                               styles.progressText,
                               {color: colors.textMuted},
                             ]}>
-                            {passedCount}/10 rounds ({progressPct}%)
+                            {t('coach.roundsCompletedPct', {
+                              count: passedCount,
+                              pct: progressPct,
+                            })}
                           </Text>
                           <TouchableOpacity
                             style={[
@@ -803,7 +1012,9 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                             onPress={() => handleResumeJourney(j)}
                             activeOpacity={0.82}>
                             <Text style={styles.resumeBtnText}>
-                              {j.status === 'completed' ? 'Review' : 'Resume'}
+                              {j.status === 'completed'
+                                ? t('common.review')
+                                : t('common.resume')}
                             </Text>
                             <Icon
                               name="arrow-forward"
@@ -822,61 +1033,121 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
         </KeyboardAvoidingView>
       </WadhwaniBackdrop>
 
-      {/* Language Picker Modal */}
-      <Modal visible={showLanguageModal} transparent animationType="fade">
-        <TouchableOpacity
-          style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}
-          activeOpacity={1}
-          onPress={() => setShowLanguageModal(false)}>
+      <LanguagePickerModal
+        visible={showLanguageModal}
+        selectedCode={selectedLanguage}
+        subtitle={t('lang.subtitle')}
+        onSelect={handleLanguageChange}
+        onClose={() => setShowLanguageModal(false)}
+      />
+
+      {/* Role Explorer Modal for Students / Switchers */}
+      <Modal visible={showRoleMatcherModal} transparent animationType="fade">
+        <View style={[styles.modalOverlay, {backgroundColor: colors.overlay}]}>
           <View
             style={[
               styles.langModalContent,
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
-            <Text style={[styles.modalTitle, {color: colors.textPrimary}]}>
-              Select Language
-            </Text>
+            <View style={styles.matcherHeaderRow}>
+              <Text style={[styles.modalTitle, {color: colors.textPrimary}]}>
+                {t('coach.matcherTitle')}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setShowRoleMatcherModal(false)}
+                hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+                <Icon name="close" size={20} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
             <Text style={[styles.modalSub, {color: colors.textSecondary}]}>
-              Questions, spoken audio, and AI feedback will use this language.
+              {t('coach.matcherSub')}
             </Text>
-            {AVAILABLE_LANGUAGES.map(lang => {
-              const selected = selectedLanguage === lang.code;
-              return (
-                <TouchableOpacity
-                  key={lang.code}
-                  style={[
-                    styles.langItem,
-                    {borderColor: colors.border},
-                    selected && {
-                      backgroundColor: colors.accentTint,
-                      borderColor: colors.primaryStart,
-                    },
-                  ]}
-                  onPress={() => handleLanguageChange(lang.code)}>
+            <TextInput
+              value={matcherBackground}
+              onChangeText={setMatcherBackground}
+              placeholder={t('coach.matcherBgPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.matcherInput,
+                {
+                  backgroundColor: colors.bgInput,
+                  borderColor: colors.border,
+                  color: colors.textPrimary,
+                },
+              ]}
+            />
+            <TextInput
+              value={matcherInterests}
+              onChangeText={setMatcherInterests}
+              placeholder={t('coach.matcherIntPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.matcherInput,
+                {
+                  backgroundColor: colors.bgInput,
+                  borderColor: colors.border,
+                  color: colors.textPrimary,
+                },
+              ]}
+            />
+            <TouchableOpacity
+              onPress={handleFindMatchingRoles}
+              disabled={matchingRolesLoading}
+              activeOpacity={0.85}
+              style={[
+                styles.matcherFindBtn,
+                {backgroundColor: colors.primaryStart},
+              ]}>
+              {matchingRolesLoading ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.matcherFindBtnText}>
+                  {t('coach.suggestRolesBtn')}
+                </Text>
+              )}
+            </TouchableOpacity>
+
+            {matchedRoles.map(item => (
+              <TouchableOpacity
+                key={item.role}
+                activeOpacity={0.8}
+                onPress={() => {
+                  setShowRoleMatcherModal(false);
+                  submitRoleInput(item.role);
+                }}
+                style={[
+                  styles.matcherResultCard,
+                  {
+                    backgroundColor: colors.bgInput,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <View style={styles.matcherResultTop}>
                   <Text
                     style={[
-                      styles.langItemText,
-                      {
-                        color: selected
-                          ? colors.primaryStart
-                          : colors.textPrimary,
-                        fontFamily: selected ? FONTS.bold : FONTS.medium,
-                      },
+                      styles.matcherRoleTitle,
+                      {color: colors.primaryStart},
                     ]}>
-                    {lang.label}
+                    {item.role}
                   </Text>
-                  {selected && (
-                    <Icon
-                      name="checkmark"
-                      size={18}
-                      color={colors.primaryStart}
-                    />
-                  )}
-                </TouchableOpacity>
-              );
-            })}
+                  <Icon
+                    name="arrow-forward-circle"
+                    size={18}
+                    color={colors.primaryStart}
+                  />
+                </View>
+                <Text
+                  style={[styles.matcherFitText, {color: colors.textPrimary}]}>
+                  {item.fitReason}
+                </Text>
+                <Text
+                  style={[styles.matcherFocusText, {color: colors.textMuted}]}>
+                  {t('coach.matcherFocus', {focus: item.starterFocus})}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
-        </TouchableOpacity>
+        </View>
       </Modal>
     </View>
   );
@@ -953,6 +1224,113 @@ const styles = StyleSheet.create({
   cardSubtitle: {
     fontSize: 12,
     fontFamily: FONTS.regular,
+  },
+  finderHelpBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  finderHelpText: {
+    fontFamily: FONTS.bold,
+    fontSize: 11,
+  },
+  trackRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: SPACING.sm + 2,
+  },
+  trackChip: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  trackChipText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11,
+  },
+  personalizeOptionsBlock: {
+    gap: 8,
+    marginBottom: SPACING.sm + 4,
+  },
+  cvContextChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+  },
+  cvContextChipText: {
+    flex: 1,
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+  },
+  projectFocusInput: {
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontFamily: FONTS.regular,
+    fontSize: 12.5,
+  },
+  matcherHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  matcherInput: {
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontFamily: FONTS.regular,
+    fontSize: 13,
+    marginBottom: 8,
+  },
+  matcherFindBtn: {
+    height: 40,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  matcherFindBtnText: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  matcherResultCard: {
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    padding: 10,
+    marginBottom: 8,
+  },
+  matcherResultTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 2,
+  },
+  matcherRoleTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 14,
+  },
+  matcherFitText: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    marginBottom: 2,
+  },
+  matcherFocusText: {
+    fontFamily: FONTS.medium,
+    fontSize: 11,
   },
   quickRolesRow: {
     gap: 8,

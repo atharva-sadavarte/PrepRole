@@ -180,4 +180,25 @@ describe('Interview Coach 10-Round Question Progression', () => {
     expect(sanitized[1].question).toBe('What is React Native state?');
     expect(sanitized[9].question).toBe('How would you architect a bank app?');
   });
+
+  test('sanitize10RoundQuestions preserves localized Round 1 questions for non-English languages', () => {
+    const hindiRounds = [
+      {
+        roundNumber: 1,
+        question: 'अपने बारे में और अपनी पृष्ठभूमि के बारे में बताएं।',
+        contextHint: 'संक्षेप में परिचय दें।',
+        sampleAnswer: 'मेरा नाम...',
+      },
+      ...Array.from({length: 9}, (_, idx) => ({
+        roundNumber: idx + 2,
+        question: `प्रश्न ${idx + 2}`,
+        contextHint: `संकेत ${idx + 2}`,
+      })),
+    ];
+
+    const sanitized = sanitize10RoundQuestions(hindiRounds, 'Data Engineer', 'hi-IN');
+    expect(sanitized[0].question).toBe(
+      'अपने बारे में और अपनी पृष्ठभूमि के बारे में बताएं।',
+    );
+  });
 });

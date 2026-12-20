@@ -19,6 +19,8 @@ import WadhwaniBackdrop, {
 } from '../../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
+import {useLanguage} from '../../context/LanguageContext';
+import {localizeRoundLevel} from '../../i18n/helpers';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
 import ScreenHeader from '../../components/ScreenHeader';
 import Icon from '../../components/Icon';
@@ -36,8 +38,10 @@ import {
   gradeInterviewAttempt,
   setAutoResumeSuppressed,
   transcribeUserAudioWithGemini,
+  translateJourneyRoundsIfNeeded,
   isValidSpokenSpeech,
 } from '../../services/interviewCoachService';
+import {recordDailyPracticeActivity} from '../../services/readinessService';
 import {
   requestAudioPermission,
   startNativeAudioRecording,
@@ -69,6 +73,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {language: appLanguage, t} = useLanguage();
   const userId = session?.user?.id || 'guest_user';
   const {journeyId, isFirstTimeJobRole} = route.params;
 
@@ -109,10 +114,20 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     setLoading(true);
     const data = await getJourneyById(userId, journeyId);
     if (data) {
-      setJourney(data);
+      const localized = await translateJourneyRoundsIfNeeded(
+        data,
+        appLanguage,
+      );
+      setJourney(localized);
+      setSelectedRound(prev =>
+        prev
+          ? localized.rounds.find(r => r.roundNumber === prev.roundNumber) ||
+            prev
+          : null,
+      );
     }
     setLoading(false);
-  }, [userId, journeyId]);
+  }, [userId, journeyId, appLanguage]);
 
   const checkWarmupEligibility = useCallback(async () => {
     const eligible = await checkR1Skippable(userId);
@@ -199,16 +214,16 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     setJourney(updatedJourney);
     await saveInterviewJourney(updatedJourney);
     Alert.alert(
-      'Warm-up Skipped',
-      'Round 1 marked as skipped. Round 2 is now unlocked!',
+      t('coach.warmupSkippedTitle'),
+      t('coach.warmupSkippedMsg'),
     );
   };
 
   const handleRoundPress = (round: JourneyRound) => {
     if (round.status === 'locked') {
       Alert.alert(
-        'Round Locked',
-        'Complete preceding rounds with a score of 3.0 or higher to unlock this round.',
+        t('coach.roundLockedTitle'),
+        t('coach.roundLockedMsg'),
       );
       return;
     }
@@ -226,7 +241,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     try {
       await speakQuestionText(
         selectedRound.question,
-        journey?.language || 'en-US',
+        appLanguage || journey?.language || 'en-IN',
       );
       setHasPlayedQuestion(true);
     } catch (e) {
@@ -240,8 +255,8 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
   const handleStartRecording = async () => {
     if (!hasPlayedQuestion) {
       Alert.alert(
-        'Listen to Question First',
-        'Please listen to the interview question by tapping "Play Question" before starting your response.',
+        t('coach.listenFirst'),
+        t('coach.listenFirstAlertMsg'),
       );
       return;
     }
@@ -249,8 +264,8 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     const hasMic = await requestAudioPermission();
     if (!hasMic) {
       Alert.alert(
-        'Microphone Required',
-        'Microphone permission is needed to record your response.',
+        t('pitch.micRequiredTitle'),
+        t('drills.micNeededMsg'),
       );
       return;
     }
@@ -258,8 +273,8 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     const started = await startNativeAudioRecording();
     if (!started) {
       Alert.alert(
-        'Recording Error',
-        'Could not initialize microphone recording.',
+        t('pitch.recordingErrorTitle'),
+        t('coach.micInitErr'),
       );
       return;
     }
@@ -275,9 +290,9 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
       setRecordingSeconds(next);
 
       if (next === 30) {
-        setAudioPromptToast('Keep going! Elaborate with concrete examples.');
+        setAudioPromptToast(t('coach.keepGoingHint'));
       } else if (next === 105) {
-        setAudioPromptToast('Almost done! Wrap up your conclusion.');
+        setAudioPromptToast(t('coach.almostDoneHint'));
       } else if (next >= 120) {
         handleStopRecordingInternal(next);
       }
@@ -316,7 +331,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
       if (b64 && b64.length > 50) {
         const transcribed = await transcribeUserAudioWithGemini(
           b64,
-          journey?.language || 'en-US',
+          appLanguage || journey?.language || 'en-IN',
         );
         if (transcribed && isValidSpokenSpeech(transcribed)) {
           setAudioNotDetectedReason(null);
@@ -368,7 +383,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     try {
       const transcribed = await transcribeUserAudioWithGemini(
         recordedBase64,
-        journey?.language || 'en-US',
+        appLanguage || journey?.language || 'en-IN',
       );
       if (transcribed && isValidSpokenSpeech(transcribed)) {
         setTranscriptText(transcribed.trim());
@@ -402,6 +417,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
         transcriptText.trim(),
         recordingSeconds || 60,
         recordedBase64 || undefined,
+        appLanguage || journey.language || 'en-IN',
       );
 
       const attempt: InterviewAttempt = {
@@ -424,6 +440,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
       };
 
       await saveInterviewAttempt(userId, attempt);
+      recordDailyPracticeActivity(userId);
 
       const passed = evaluation.passed;
       const nextRounds = journey.rounds.map(r => {
@@ -474,8 +491,8 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     } catch {
       setIsSubmittingAttempt(false);
       Alert.alert(
-        'Grading Error',
-        'Failed to score response. Please retry submitting.',
+        t('coach.gradingErrorTitle'),
+        t('coach.gradingErrorMsg'),
       );
     }
   };
@@ -491,7 +508,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
       <View style={[styles.loadingContainer, {backgroundColor: colors.bgDark}]}>
         <ActivityIndicator size="large" color={colors.primaryStart} />
         <Text style={[styles.loadingText, {color: colors.textSecondary}]}>
-          Loading Interview Journey...
+          {t('coach.sessionLoading')}
         </Text>
       </View>
     );
@@ -520,11 +537,20 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Interview Coach"
+          title={t('coach.title')}
           subtitle={
             activeView === 'dashboard'
-              ? `${journey.jobRole} • Round ${journey.currentRoundNumber}/10`
-              : `Question ${selectedRound?.roundNumber}: ${selectedRound?.levelLabel}`
+              ? `${journey.jobRole} • ${t('coach.roundCounter', {
+                  current: journey.currentRoundNumber,
+                })}`
+              : t('coach.questionHeader', {
+                  num: selectedRound?.roundNumber || 1,
+                  level: localizeRoundLevel(
+                    selectedRound?.level,
+                    selectedRound?.roundNumber,
+                    t,
+                  ),
+                })
           }
           onBack={handleBackPress}
           rightSlot={closePracticeBtn}
@@ -560,7 +586,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                         styles.statusEyebrow,
                         {color: colors.textSecondary},
                       ]}>
-                      You are preparing for
+                      {t('coach.preparingFor')}
                     </Text>
                     <Text
                       style={[
@@ -600,14 +626,14 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                           styles.progressPillSub,
                           {color: colors.textMuted},
                         ]}>
-                        Completed
+                        {t('history.statusCompleted')}
                       </Text>
                       <Text
                         style={[
                           styles.progressPillMain,
                           {color: colors.primaryStart},
                         ]}>
-                        {completedCount}/10 Rounds
+                        {t('coach.completedRoundsRatio', {count: completedCount})}
                       </Text>
                     </View>
                   </View>
@@ -629,7 +655,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                         styles.skipWarmupText,
                         {color: colors.textSecondary},
                       ]}>
-                      Skip R1 Warm-up
+                      {t('coach.skipWarmup')}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -763,7 +789,9 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                                     color: '#FFFFFF',
                                   },
                                 ]}>
-                                {isFailed ? 'Retry Round' : 'Up Next'}
+                                {isFailed
+                                  ? t('coach.retryRound')
+                                  : t('coach.upNext')}
                               </Text>
                             </View>
                           )}
@@ -774,7 +802,9 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                                 styles.questionTitleText,
                                 {color: colors.textPrimary},
                               ]}>
-                              Question {round.roundNumber}
+                              {t('coach.questionNumOnly', {
+                                num: round.roundNumber,
+                              })}
                             </Text>
                             <View
                               style={[
@@ -786,7 +816,11 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                                   styles.statusBadgeText,
                                   {color: levelTextColor},
                                 ]}>
-                                {round.levelLabel}
+                                {localizeRoundLevel(
+                                  round.level,
+                                  round.roundNumber,
+                                  t,
+                                )}
                                 {isPassed && round.score
                                   ? ` • ${round.score.toFixed(1)}`
                                   : ''}
@@ -812,7 +846,9 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                                 {backgroundColor: colors.primaryStart},
                               ]}>
                               <Text style={styles.startRoundBtnText}>
-                                {isFailed ? 'Retry Question' : 'Start'}
+                                {isFailed
+                                  ? t('coach.retryQuestion')
+                                  : t('common.start')}
                               </Text>
                               <Icon
                                 name="arrow-forward"
@@ -837,7 +873,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                                   styles.viewFeedbackText,
                                   {color: colors.primaryStart},
                                 ]}>
-                                View Feedback
+                                {t('common.review')}
                               </Text>
                               <Icon
                                 name="arrow-forward"
@@ -875,7 +911,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
               <View style={styles.hearHeaderRow}>
                 <Text
                   style={[styles.hearTitle, {color: colors.textPrimary}]}>
-                  Hear the question
+                  {t('coach.hearQuestion')}
                 </Text>
                 <TouchableOpacity
                   onPress={handlePlayQuestion}
@@ -901,7 +937,9 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                         styles.readQuestionBtnText,
                         {color: colors.primaryStart},
                       ]}>
-                      {hasPlayedQuestion ? 'Replay Audio' : 'Read Question'}
+                      {hasPlayedQuestion
+                        ? t('coach.replayAudio')
+                        : t('coach.readQuestion')}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -979,11 +1017,11 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                 {backgroundColor: cardSurface, borderColor: cardBorder},
               ]}>
               <Text style={[styles.recHeaderTitle, {color: colors.textPrimary}]}>
-                Record your answer
+                {t('coach.recordAnswer')}
               </Text>
               <Text
                 style={[styles.recHeaderSub, {color: colors.textSecondary}]}>
-                Up to 02:00 • Aim for clear STAR examples
+                {t('coach.recordSubHint')}
               </Text>
 
               {/* Horizontal Timer Progress Track */}
@@ -1076,10 +1114,10 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
 
               <Text style={[styles.recordHint, {color: colors.textSecondary}]}>
                 {isRecording
-                  ? 'Finish recording'
+                  ? t('common.finish')
                   : hasPlayedQuestion
-                  ? 'Tap microphone to start answering'
-                  : 'Listen to the question above to unlock recording'}
+                  ? t('coach.tapMicAnswer')
+                  : t('coach.listenFirstHint')}
               </Text>
             </View>
           </ScrollView>
@@ -1103,14 +1141,14 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
             <View style={styles.modalHeader}>
               <View>
                 <Text style={[styles.modalTitle, {color: colors.textPrimary}]}>
-                  Review & Edit Answer
+                  {t('coach.reviewEditAnswer')}
                 </Text>
                 <Text
                   style={[
                     styles.modalSubtitle,
                     {color: colors.textSecondary},
                   ]}>
-                  Verify your transcript before AI grading
+                  {t('coach.verifyTranscriptHint')}
                 </Text>
               </View>
               <TouchableOpacity
@@ -1136,14 +1174,14 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                       styles.transcribingTitle,
                       {color: colors.textPrimary},
                     ]}>
-                    Transcribing your speech...
+                    {t('coach.transcribingTitle')}
                   </Text>
                   <Text
                     style={[
                       styles.transcribingSub,
                       {color: colors.textSecondary},
                     ]}>
-                    Listening to your recording and extracting spoken words.
+                    {t('coach.transcribingSub')}
                   </Text>
                 </View>
               </View>
@@ -1152,7 +1190,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
             {!isTranscribing && !transcriptText.trim() && recordedBase64 ? (
               <View style={styles.retryTranscribeRow}>
                 <Text style={[styles.retryHint, {color: colors.textMuted}]}>
-                  Speech didn't appear?
+                  {t('coach.speechMissingHint')}
                 </Text>
                 <TouchableOpacity
                   onPress={handleRetryTranscription}
@@ -1174,7 +1212,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                       styles.retryTranscribeText,
                       {color: colors.primaryStart},
                     ]}>
-                    Retry Transcribe
+                    {t('coach.retryTranscribe')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -1196,8 +1234,8 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
               onChangeText={setTranscriptText}
               placeholder={
                 isTranscribing
-                  ? 'Transcribing in progress...'
-                  : 'Your answer transcript...'
+                  ? t('coach.transcribingShort')
+                  : t('coach.transcriptPlaceholder')
               }
               placeholderTextColor={colors.textMuted}
             />
@@ -1214,7 +1252,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                 onPress={handleConfirmRestart}>
                 <Text
                   style={[styles.reRecordText, {color: colors.textSecondary}]}>
-                  Re-record
+                  {t('coach.reRecord')}
                 </Text>
               </TouchableOpacity>
 
@@ -1240,14 +1278,14 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                 {isSubmittingAttempt ? (
                   <View style={styles.playInlineRow}>
                     <ActivityIndicator size="small" color="#FFFFFF" />
-                    <Text style={styles.submitBtnText}>Grading...</Text>
+                    <Text style={styles.submitBtnText}>{t('coach.grading')}</Text>
                   </View>
                 ) : (
                   <>
                     <Text style={styles.submitBtnText}>
                       {isTranscribing
-                        ? 'Transcribing...'
-                        : 'Submit & Get Graded'}
+                        ? t('coach.transcribingShort')
+                        : t('coach.submitGetGraded')}
                     </Text>
                     {!isTranscribing && (
                       <Icon name="checkmark" size={16} color="#FFFFFF" />
@@ -1283,12 +1321,11 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
               <Icon name="mic-off-outline" size={28} color={colors.error} />
             </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
-              Audio Not Detected
+              {t('coach.audioNotDetected')}
             </Text>
             <Text
               style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              {audioNotDetectedReason ||
-                'No clear speech was recognized in your recording. Please check your microphone and try recording again.'}
+              {audioNotDetectedReason || t('coach.noClearSpeech')}
             </Text>
             <TouchableOpacity
               style={[
@@ -1297,7 +1334,9 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
               ]}
               onPress={handleConfirmRestart}
               activeOpacity={0.85}>
-              <Text style={styles.modalPrimaryBtnText}>Record Again</Text>
+              <Text style={styles.modalPrimaryBtnText}>
+                {t('coach.recordAgain')}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1327,11 +1366,11 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
               />
             </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
-              Leaving Before Round 1?
+              {t('coach.leavingBeforeR1')}
             </Text>
             <Text
               style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              The warm-up question takes only 60 seconds and builds momentum for {journey.jobRole}.
+              {t('coach.warmupHint', {role: journey.jobRole})}
             </Text>
 
             <View style={styles.surveyBtnCol}>
@@ -1346,7 +1385,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                 }}
                 activeOpacity={0.85}>
                 <Text style={styles.modalPrimaryBtnText}>
-                  Try Question 1 Now
+                  {t('coach.tryQ1Now')}
                 </Text>
               </TouchableOpacity>
 
@@ -1362,7 +1401,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                     styles.surveySecondaryText,
                     {color: colors.textMuted},
                   ]}>
-                  Exit Anyway
+                  {t('coach.exitAnyway')}
                 </Text>
               </TouchableOpacity>
             </View>

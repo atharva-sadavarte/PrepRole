@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { SPACING, RADIUS, FONTS, SHADOWS } from '../lib/theme';
 import LinearGradient from './LinearGradient';
 import Icon from './Icon';
@@ -43,6 +44,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pages, setPages] = useState<string[]>([]);
@@ -117,13 +119,13 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
             setPageHeights(result.pageHeights || []);
             setTotalPageCount(result.pageCount || result.pageUris.length);
           } else {
-            setError('No preview pages could be rendered.');
+            setError(t('pdf.noPagesRendered'));
           }
         }
       } catch (err: any) {
         console.warn('In-app PDF rendering error:', err);
         if (isMounted) {
-          setError(err?.message || 'Could not render PDF preview in-app.');
+          setError(err?.message || t('pdf.previewUnavailableMsg'));
         }
       } finally {
         if (isMounted) {
@@ -137,7 +139,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [visible, fileUri, fadeAnim]);
+  }, [visible, fileUri, fadeAnim, t]);
 
   const handleOpenExternal = async () => {
     if (!fileUri) return;
@@ -195,7 +197,10 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
               </Text>
               <Text style={[styles.headerMeta, { color: colors.textSecondary }]}>
                 {fileSize ? `${formatFileSize(fileSize)} • ` : ''}
-                {totalPageCount} {totalPageCount === 1 ? 'Page' : 'Pages'}
+                {totalPageCount}{' '}
+                {totalPageCount === 1
+                  ? t('pdf.pageSingular')
+                  : t('pdf.pagePlural')}
               </Text>
             </View>
           </View>
@@ -239,10 +244,10 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                 ]}>
                 <ActivityIndicator size="large" color={colors.accent} />
                 <Text style={[styles.loadingTitle, { color: colors.textPrimary }]}>
-                  Rendering Resume Preview
+                  {t('pdf.renderingTitle')}
                 </Text>
                 <Text style={[styles.loadingSub, { color: colors.textSecondary }]}>
-                  Generating high-resolution page render directly from device...
+                  {t('pdf.renderingSub')}
                 </Text>
               </View>
             </View>
@@ -266,12 +271,13 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                   <Icon name="document-text" size={32} color={colors.accent} />
                 </View>
                 <Text style={[styles.errorTitle, { color: colors.textPrimary }]}>
-                  Document Ready
+                  {t('pdf.documentReady')}
                 </Text>
                 <Text style={[styles.errorSub, { color: colors.textSecondary }]}>
-                  {fileName}
-                  {fileSize ? ` (${formatFileSize(fileSize)})` : ''} is attached
-                  and ready for AI resume analysis.
+                  {t('pdf.iosReadyDesc', {
+                    name: fileName,
+                    size: fileSize ? ` (${formatFileSize(fileSize)})` : '',
+                  })}
                 </Text>
                 <TouchableOpacity
                   style={[styles.systemViewerBtn, { backgroundColor: colors.accent }]}
@@ -284,7 +290,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                     style={{ marginRight: 6 }}
                   />
                   <Text style={styles.systemViewerBtnText}>
-                    Open in Quick Look
+                    {t('pdf.openQuickLook')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -307,7 +313,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                   <Icon name="alert-circle-outline" size={32} color={colors.error} />
                 </View>
                 <Text style={[styles.errorTitle, { color: colors.textPrimary }]}>
-                  Preview Unavailable
+                  {t('pdf.previewUnavailable')}
                 </Text>
                 <Text style={[styles.errorSub, { color: colors.textSecondary }]}>
                   {error}
@@ -323,7 +329,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                     style={{ marginRight: 6 }}
                   />
                   <Text style={styles.systemViewerBtnText}>
-                    Open in System PDF Viewer
+                    {t('pdf.openSystem')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -377,7 +383,10 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                             styles.pageNumberText,
                             { color: colors.textSecondary },
                           ]}>
-                          Page {index + 1} of {totalPageCount}
+                          {t('pdf.pageOfTotal', {
+                            current: index + 1,
+                            total: totalPageCount,
+                          })}
                         </Text>
                       </View>
                     </TouchableOpacity>
@@ -493,7 +502,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
               />
               <Text
                 style={[styles.secondaryBtnText, { color: colors.textPrimary }]}>
-                Change File
+                {t('pdf.changeFile')}
               </Text>
             </TouchableOpacity>
           )}
@@ -524,7 +533,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                 color="#FFFFFF"
                 style={{ marginRight: 6 }}
               />
-              <Text style={styles.primaryBtnText}>Looks Good</Text>
+              <Text style={styles.primaryBtnText}>{t('pdf.looksGood')}</Text>
             </LinearGradient>
           </TouchableOpacity>
         </View>

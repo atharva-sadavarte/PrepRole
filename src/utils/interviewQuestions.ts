@@ -120,29 +120,36 @@ export function getFallback10RoundQuestions(jobRole: string): JourneyRound[] {
 }
 
 /**
- * Ensures that Round 1 is always a classic "Tell me about yourself" question,
- * and ensures that each round matches the 1-10 difficulty progression.
+ * Ensures Round 1 is a "Tell me about yourself" warm-up in English mode while preserving
+ * AI-translated Round 1 questions in non-English languages, and enforces 1-10 difficulty.
  */
 export function sanitize10RoundQuestions(
   rawQuestions: any[],
   jobRole: string,
+  language: string = 'en-US',
 ): JourneyRound[] {
   if (!Array.isArray(rawQuestions) || rawQuestions.length !== 10) {
     return getFallback10RoundQuestions(jobRole);
   }
 
+  const isEnglish = !language || language.toLowerCase().startsWith('en');
+
   return rawQuestions.map((q: any, index: number) => {
     const skeleton = ROUND_SKELETON_CONFIG[index];
     let questionText = typeof q.question === 'string' ? q.question.trim() : '';
 
-    // Enforce "Tell me about yourself" for Round 1 Warm-up
+    // Enforce "Tell me about yourself" for Round 1 Warm-up (English regex only when English)
     if (index === 0) {
-      if (
-        !questionText ||
-        !/tell me about yourself|introduce yourself|walk me through your background|walk me through your resume/i.test(
-          questionText,
-        )
-      ) {
+      if (isEnglish) {
+        if (
+          !questionText ||
+          !/tell me about yourself|introduce yourself|walk me through your background|walk me through your resume/i.test(
+            questionText,
+          )
+        ) {
+          questionText = `Tell me about yourself, your background, and why you are interested in this position as a ${jobRole}.`;
+        }
+      } else if (!questionText) {
         questionText = `Tell me about yourself, your background, and why you are interested in this position as a ${jobRole}.`;
       }
     }

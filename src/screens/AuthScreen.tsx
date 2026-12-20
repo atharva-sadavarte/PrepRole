@@ -22,6 +22,7 @@ import {
 } from '@react-native-google-signin/google-signin';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { SPACING, RADIUS, FONTS } from '../lib/theme';
 import Icon from '../components/Icon';
 import ForgotPasswordModal from '../components/ForgotPasswordModal';
@@ -52,6 +53,7 @@ type FocusField = 'name' | 'email' | 'password' | 'confirm' | null;
 const AuthScreen = () => {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
+  const { t } = useLanguage();
 
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [focusedField, setFocusedField] = useState<FocusField>(null);
@@ -99,17 +101,17 @@ const AuthScreen = () => {
     const cleanPassword = password;
 
     if (!cleanEmail) {
-      Alert.alert('Required', 'Please enter your email address.');
+      Alert.alert(t('auth.required'), t('auth.enterEmail'));
       return;
     }
 
     if (!isValidEmail(cleanEmail)) {
-      Alert.alert('Invalid Email', 'Please enter a valid email address.');
+      Alert.alert(t('auth.invalidEmail'), t('auth.enterValidEmail'));
       return;
     }
 
     if (!cleanPassword) {
-      Alert.alert('Required', 'Please enter your password.');
+      Alert.alert(t('auth.required'), t('auth.enterPassword'));
       return;
     }
 
@@ -123,31 +125,34 @@ const AuthScreen = () => {
             setUnconfirmedEmail(cleanEmail);
             setShowVerificationModal(true);
           } else {
-            Alert.alert('Sign In Failed', result.message || 'Could not sign in.');
+            Alert.alert(
+              t('auth.signInFailed'),
+              result.message || t('auth.signInErrorTitle'),
+            );
           }
         }
       } catch (err: any) {
-        Alert.alert('Error', err?.message || 'Failed to sign in.');
+        Alert.alert(t('common.error'), err?.message || t('auth.signInErrorTitle'));
       } finally {
         setEmailLoading(false);
       }
     } else {
       const cleanName = fullName.trim();
       if (!cleanName) {
-        Alert.alert('Required', 'Please enter your full name.');
+        Alert.alert(t('auth.required'), t('auth.enterFullName'));
         return;
       }
 
       if (!isValidPassword(cleanPassword)) {
         Alert.alert(
-          'Password Too Short',
-          'Password must be at least 6 characters long.',
+          t('auth.passwordTooShort'),
+          t('auth.passwordMinLength'),
         );
         return;
       }
 
       if (cleanPassword !== confirmPassword) {
-        Alert.alert('Password Mismatch', 'Passwords do not match.');
+        Alert.alert(t('auth.passwordMismatch'), t('auth.passwordsDontMatch'));
         return;
       }
 
@@ -162,25 +167,25 @@ const AuthScreen = () => {
         if (!result.success) {
           if (result.isAlreadyRegistered) {
             Alert.alert(
-              'Account Exists',
+              t('auth.accountExists'),
               result.message,
               [
-                { text: 'Cancel', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                  text: 'Switch to Sign In',
+                  text: t('auth.switchToSignIn'),
                   onPress: () => handleSwitchMode('signin'),
                 },
               ],
             );
           } else {
-            Alert.alert('Registration Failed', result.message);
+            Alert.alert(t('auth.regFailed'), result.message);
           }
         } else if (result.requiresConfirmation) {
           setUnconfirmedEmail(cleanEmail);
           setShowVerificationModal(true);
         }
       } catch (err: any) {
-        Alert.alert('Error', err?.message || 'Failed to create account.');
+        Alert.alert(t('common.error'), err?.message || t('auth.regFailed'));
       } finally {
         setEmailLoading(false);
       }
@@ -190,8 +195,8 @@ const AuthScreen = () => {
   const handleGoogleSignIn = async () => {
     if (Platform.OS === 'ios' && !GOOGLE_IOS_CLIENT_ID) {
       Alert.alert(
-        'Google Sign-In Unavailable on iOS',
-        'iOS OAuth Client ID is not configured yet. Please sign in with your email and password.',
+        t('auth.iosGoogleUnavailableTitle'),
+        t('auth.iosGoogleUnavailableMsg'),
       );
       return;
     }
@@ -219,7 +224,7 @@ const AuthScreen = () => {
       });
 
       if (error) {
-        Alert.alert('Authentication Failed', error.message);
+        Alert.alert(t('auth.authFailedTitle'), error.message);
       }
     } catch (error: any) {
       if (
@@ -228,17 +233,17 @@ const AuthScreen = () => {
       ) {
         if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
           Alert.alert(
-            'Google Play Services Required',
-            'Google Play Services is not available or needs to be updated on your device.',
+            t('auth.playServicesTitle'),
+            t('auth.playServicesMsg'),
           );
         } else if (String(error.code) === '10') {
           Alert.alert(
-            'Google Play Config Error (10)',
-            'DEVELOPER_ERROR (Code 10):\n\nThe SHA-1 fingerprint for this build has not been added to Google Cloud Console for package "com.preprole".',
+            t('auth.googleConfigErrTitle'),
+            t('auth.googleConfigErrMsg'),
           );
         } else {
           Alert.alert(
-            'Sign-In Failed',
+            t('auth.signInErrorTitle'),
             error?.message || `Error code: ${error?.code || 'unknown'}`,
           );
         }
@@ -299,7 +304,7 @@ const AuthScreen = () => {
                     PrepRole
                   </Text>
                   <Text style={[styles.logoTagline, { color: colors.accent }]}>
-                    AI CAREER COACH
+                    {t('auth.badge')}
                   </Text>
                 </View>
               </View>
@@ -308,13 +313,13 @@ const AuthScreen = () => {
               <View style={styles.headerTextBlock}>
                 <Text style={[styles.heroTitle, { color: colors.textPrimary }]}>
                   {authMode === 'signin'
-                    ? 'Welcome back'
-                    : 'Create your account'}
+                    ? t('auth.welcomeBack')
+                    : t('auth.createAccountTitle')}
                 </Text>
                 <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
                   {authMode === 'signin'
-                    ? 'Sign in to access your ATS reports and coaching studio.'
-                    : 'Start with 3 free AI resume scans and tailored interview prep.'}
+                    ? t('auth.signInSub')
+                    : t('auth.signUpSub')}
                 </Text>
               </View>
 
@@ -353,7 +358,7 @@ const AuthScreen = () => {
                           authMode === 'signin' ? FONTS.bold : FONTS.medium,
                       },
                     ]}>
-                    Sign In
+                    {t('auth.tabSignIn')}
                   </Text>
                 </TouchableOpacity>
 
@@ -383,7 +388,7 @@ const AuthScreen = () => {
                           authMode === 'signup' ? FONTS.bold : FONTS.medium,
                       },
                     ]}>
-                    Create Account
+                    {t('auth.tabCreate')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -401,7 +406,7 @@ const AuthScreen = () => {
                 {authMode === 'signup' && (
                   <View style={styles.inputGroup}>
                     <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
-                      Full Name
+                      {t('auth.fullName')}
                     </Text>
                     <View
                       style={[
@@ -426,7 +431,7 @@ const AuthScreen = () => {
                       />
                       <TextInput
                         style={[styles.textInput, { color: colors.textPrimary }]}
-                        placeholder="e.g. Alex Morgan"
+                        placeholder={t('auth.fullNamePlaceholder')}
                         placeholderTextColor={colors.textMuted}
                         autoCapitalize="words"
                         autoCorrect={false}
@@ -441,7 +446,7 @@ const AuthScreen = () => {
 
                 <View style={styles.inputGroup}>
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
-                    Email Address
+                    {t('auth.emailLabel')}
                   </Text>
                   <View
                     style={[
@@ -466,7 +471,7 @@ const AuthScreen = () => {
                     />
                     <TextInput
                       style={[styles.textInput, { color: colors.textPrimary }]}
-                      placeholder="name@example.com"
+                      placeholder={t('auth.emailPlaceholder')}
                       placeholderTextColor={colors.textMuted}
                       keyboardType="email-address"
                       autoCapitalize="none"
@@ -486,7 +491,7 @@ const AuthScreen = () => {
                         styles.fieldLabelInline,
                         { color: colors.textSecondary },
                       ]}>
-                      Password
+                      {t('auth.passwordLabel')}
                     </Text>
                     {authMode === 'signin' && (
                       <TouchableOpacity
@@ -497,7 +502,7 @@ const AuthScreen = () => {
                             styles.forgotPasswordText,
                             { color: colors.primaryStart },
                           ]}>
-                          Forgot Password?
+                          {t('auth.forgotPassword')}
                         </Text>
                       </TouchableOpacity>
                     )}
@@ -527,8 +532,8 @@ const AuthScreen = () => {
                       style={[styles.textInput, { color: colors.textPrimary }]}
                       placeholder={
                         authMode === 'signup'
-                          ? 'Min. 6 characters'
-                          : 'Enter your password'
+                          ? t('auth.passwordPlaceholderSignUp')
+                          : t('auth.passwordPlaceholderSignIn')
                       }
                       placeholderTextColor={colors.textMuted}
                       secureTextEntry={!showPassword}
@@ -553,7 +558,7 @@ const AuthScreen = () => {
                 {authMode === 'signup' && (
                   <View style={styles.inputGroup}>
                     <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
-                      Confirm Password
+                      {t('auth.confirmPassword')}
                     </Text>
                     <View
                       style={[
@@ -578,7 +583,7 @@ const AuthScreen = () => {
                       />
                       <TextInput
                         style={[styles.textInput, { color: colors.textPrimary }]}
-                        placeholder="Re-enter your password"
+                        placeholder={t('auth.confirmPasswordPlaceholder')}
                         placeholderTextColor={colors.textMuted}
                         secureTextEntry={!showConfirmPassword}
                         autoCapitalize="none"
@@ -621,13 +626,15 @@ const AuthScreen = () => {
                         <ActivityIndicator size="small" color="#FFFFFF" />
                         <Text style={styles.loadingTextWhite}>
                           {authMode === 'signin'
-                            ? 'Signing In...'
-                            : 'Creating Account...'}
+                            ? t('auth.signingIn')
+                            : t('auth.creatingAccount')}
                         </Text>
                       </View>
                     ) : (
                       <Text style={styles.submitButtonText}>
-                        {authMode === 'signin' ? 'Sign In' : 'Create Account'}
+                        {authMode === 'signin'
+                          ? t('auth.tabSignIn')
+                          : t('auth.tabCreate')}
                       </Text>
                     )}
                   </LinearGradient>
@@ -640,7 +647,7 @@ const AuthScreen = () => {
                   style={[styles.dividerLine, { backgroundColor: colors.border }]}
                 />
                 <Text style={[styles.dividerText, { color: colors.textMuted }]}>
-                  or continue with
+                  {t('auth.orContinue')}
                 </Text>
                 <View
                   style={[styles.dividerLine, { backgroundColor: colors.border }]}
@@ -656,7 +663,9 @@ const AuthScreen = () => {
                 {googleLoading ? (
                   <View style={styles.loadingRow}>
                     <ActivityIndicator size="small" color="#1F1F1F" />
-                    <Text style={styles.loadingTextDark}>Connecting...</Text>
+                    <Text style={styles.loadingTextDark}>
+                      {t('auth.connecting')}
+                    </Text>
                   </View>
                 ) : (
                   <>
@@ -666,7 +675,7 @@ const AuthScreen = () => {
                       resizeMode="contain"
                     />
                     <Text style={styles.googleButtonText}>
-                      Continue with Google
+                      {t('auth.continueGoogle')}
                     </Text>
                   </>
                 )}
@@ -674,17 +683,17 @@ const AuthScreen = () => {
 
               {/* Legal Footer */}
               <Text style={[styles.termsText, { color: colors.textMuted }]}>
-                By continuing, you agree to our{' '}
+                {t('auth.agreePrefix')}
                 <Text
                   style={[styles.termsLink, { color: colors.primaryStart }]}
                   onPress={() => setLegalModalType('terms')}>
-                  Terms of Service
-                </Text>{' '}
-                and{' '}
+                  {t('auth.termsOfService')}
+                </Text>
+                {t('auth.andFullWord')}
                 <Text
                   style={[styles.termsLink, { color: colors.primaryStart }]}
                   onPress={() => setLegalModalType('privacy')}>
-                  Privacy Policy
+                  {t('auth.privacyPolicy')}
                 </Text>
                 .
               </Text>

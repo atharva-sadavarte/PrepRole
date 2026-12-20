@@ -9,7 +9,8 @@ import UniformTypeIdentifiers
 class InterviewMediaModule: NSObject,
   UIImagePickerControllerDelegate,
   UINavigationControllerDelegate,
-  AVSpeechSynthesizerDelegate
+  AVSpeechSynthesizerDelegate,
+  AVAudioPlayerDelegate
 {
   private var audioRecorder: AVAudioRecorder?
   private var currentAudioURL: URL?
@@ -26,6 +27,11 @@ class InterviewMediaModule: NSObject,
   private var ttsTimeoutWorkItem: DispatchWorkItem?
   private var currentUtteranceId: String?
 
+  private var speechAudioPlayer: AVAudioPlayer?
+  private var speechAudioResolve: RCTPromiseResolveBlock?
+  private var speechAudioReject: RCTPromiseRejectBlock?
+  private var speechAudioTempURL: URL?
+
   private var videoResolve: RCTPromiseResolveBlock?
   private var videoReject: RCTPromiseRejectBlock?
 
@@ -38,6 +44,10 @@ class InterviewMediaModule: NSObject,
     stopAudioRecordingInternal()
     stopAudioPlaybackInternal()
     speechSynthesizer?.stopSpeaking(at: .immediate)
+    speechAudioPlayer?.stop()
+    if let url = speechAudioTempURL {
+      try? FileManager.default.removeItem(at: url)
+    }
   }
 
   // MARK: - Capabilities & Permissions
@@ -590,6 +600,90 @@ class InterviewMediaModule: NSObject,
     )
   }
 
+  private func resolveIndianSpeechTag(_ languageTag: String) -> String {
+    let trimmed = languageTag.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.isEmpty || trimmed.lowercased().hasPrefix("en") {
+      return "en-IN"
+    }
+    return trimmed
+  }
+
+  private func selectMaleIndianVoice(for resolvedTag: String) -> (
+    voice: AVSpeechSynthesisVoice?, matchedMale: Bool
+  ) {
+    let baseLang = String(resolvedTag.split(separator: "-").first ?? "en").lowercased()
+    let rejectedFemaleTokens = [
+      "lekha", "veena", "vani", "samantha", "karen", "moira", "tessa",
+      "monica", "paulina", "amelie", "anna", "alice", "helena", "female"
+    ]
+    let preferredMaleTokens = ["rishi", "arjun", "karan", "neel", "nikhil", "daniel", "male"]
+
+    var bestVoice: AVSpeechSynthesisVoice?
+    var bestScore = Int.min
+    var bestIsMale = false
+
+    for voice in AVSpeechSynthesisVoice.speechVoices() {
+      let vLang = voice.language.lowercased()
+      guard vLang == baseLang || vLang.hasPrefix(baseLang + "-") else {
+        continue
+      }
+
+      if #available(iOS 13.0, *) {
+        if voice.gender == .female {
+          continue
+        }
+      }
+
+      let nameLower = voice.name.lowercased()
+      let idLower = voice.identifier.lowercased()
+      if rejectedFemaleTokens.contains(where: { nameLower.contains($0) || idLower.contains($0) }) {
+        continue
+      }
+
+      var isMale = false
+      var score = 100
+      if #available(iOS 13.0, *) {
+        if voice.gender == .male {
+          score += 1000
+          isMale = true
+        }
+      }
+      if preferredMaleTokens.contains(where: { nameLower.contains($0) || idLower.contains($0) }) {
+        score += 400
+        isMale = true
+      }
+      if voice.language.caseInsensitiveCompare(resolvedTag) == .orderedSame {
+        score += 500
+      } else if vLang.hasSuffix("-in") {
+        score += 350
+      }
+      if #available(iOS 16.0, *) {
+        if voice.quality == .premium {
+          score += 150
+        } else if voice.quality == .enhanced {
+          score += 100
+        }
+      } else if voice.quality == .enhanced {
+        score += 100
+      }
+
+      if score > bestScore {
+        bestScore = score
+        bestVoice = voice
+        bestIsMale = isMale
+      }
+    }
+
+    if let bestVoice = bestVoice {
+      return (bestVoice, bestIsMale)
+    }
+    let fallback =
+      AVSpeechSynthesisVoice(language: resolvedTag)
+      ?? AVSpeechSynthesisVoice(language: "en-IN")
+      ?? AVSpeechSynthesisVoice(language: "en-US")
+    return (fallback, false)
+  }
+
   private func speakTextInternal(
     text: String,
     languageTag: String,
@@ -599,6 +693,7 @@ class InterviewMediaModule: NSObject,
   ) {
     DispatchQueue.main.async {
       self.clearPendingTts(asSuccess: false)
+      self.stopSpeechAudioPlayer(resolveAsSuccess: true)
 
       do {
         let session = AVAudioSession.sharedInstance()
@@ -615,21 +710,21 @@ class InterviewMediaModule: NSObject,
       }
 
       let utterance = AVSpeechUtterance(string: text)
-      let resolvedTag = languageTag.isEmpty ? "en-US" : languageTag
-      utterance.voice =
-        AVSpeechSynthesisVoice(language: resolvedTag)
-        ?? AVSpeechSynthesisVoice(language: "en-US")
+      let resolvedTag = self.resolveIndianSpeechTag(languageTag)
+      let selection = self.selectMaleIndianVoice(for: resolvedTag)
+      utterance.voice = selection.voice
 
-      // Map Android-style 1.0 baseline (0.83 calm cadence) onto AVSpeechUtteranceDefaultSpeechRate (~0.5)
+      // Map Android-style 1.0 baseline (0.83 calm cadence) onto a natural conversational iOS pace (~0.48)
       let iosRate = max(
         AVSpeechUtteranceMinimumSpeechRate,
         min(
           AVSpeechUtteranceMaximumSpeechRate,
-          AVSpeechUtteranceDefaultSpeechRate * Float(rateScale) * 0.96
+          AVSpeechUtteranceDefaultSpeechRate * Float(rateScale) * 1.15
         )
       )
       utterance.rate = iosRate
-      utterance.pitchMultiplier = 1.0
+      // Keep pitch natural without robotic vocoder artifacts
+      utterance.pitchMultiplier = selection.matchedMale ? 0.98 : 0.92
 
       let utteranceId = "utterance_\(Int(Date().timeIntervalSince1970 * 1000))"
       self.currentUtteranceId = utteranceId
@@ -666,6 +761,94 @@ class InterviewMediaModule: NSObject,
   }
 
   @objc
+  func playAudioBase64(
+    _ base64String: String,
+    fileExtension: String,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.main.async {
+      self.speechSynthesizer?.stopSpeaking(at: .immediate)
+      self.clearPendingTts(asSuccess: true)
+      self.stopSpeechAudioPlayer(resolveAsSuccess: true)
+
+      guard let audioData = Data(base64Encoded: base64String, options: .ignoreUnknownCharacters),
+        !audioData.isEmpty
+      else {
+        reject("ERR_AUDIO_DECODE", "Failed to decode base64 speech audio", nil)
+        return
+      }
+
+      let rawExt = fileExtension.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+      let allowed = rawExt.filter { $0.isLetter || $0.isNumber }
+      let safeExt = allowed.isEmpty ? "wav" : allowed
+      let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(
+        "tts_\(UUID().uuidString).\(safeExt)"
+      )
+
+      do {
+        try audioData.write(to: tempURL, options: .atomic)
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try session.setActive(true)
+
+        let player = try AVAudioPlayer(contentsOf: tempURL)
+        player.delegate = self
+        player.prepareToPlay()
+        self.speechAudioPlayer = player
+        self.speechAudioTempURL = tempURL
+        self.speechAudioResolve = resolve
+        self.speechAudioReject = reject
+
+        if !player.play() {
+          self.stopSpeechAudioPlayer(resolveAsSuccess: false)
+          reject("ERR_AUDIO_PLAY", "AVAudioPlayer failed to start playback", nil)
+        }
+      } catch {
+        try? FileManager.default.removeItem(at: tempURL)
+        self.stopSpeechAudioPlayer(resolveAsSuccess: false)
+        reject("ERR_AUDIO_PLAY", error.localizedDescription, error)
+      }
+    }
+  }
+
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    DispatchQueue.main.async {
+      guard player === self.speechAudioPlayer else { return }
+      let resolve = self.speechAudioResolve
+      self.stopSpeechAudioPlayer(resolveAsSuccess: false)
+      resolve?(["success": flag])
+    }
+  }
+
+  func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+    DispatchQueue.main.async {
+      guard player === self.speechAudioPlayer else { return }
+      let reject = self.speechAudioReject
+      self.stopSpeechAudioPlayer(resolveAsSuccess: false)
+      reject?("ERR_AUDIO_DECODE", error?.localizedDescription ?? "Speech audio decode error", error)
+    }
+  }
+
+  private func stopSpeechAudioPlayer(resolveAsSuccess: Bool) {
+    speechAudioPlayer?.delegate = nil
+    speechAudioPlayer?.stop()
+    speechAudioPlayer = nil
+
+    if let tempURL = speechAudioTempURL {
+      try? FileManager.default.removeItem(at: tempURL)
+      speechAudioTempURL = nil
+    }
+
+    let resolve = speechAudioResolve
+    speechAudioResolve = nil
+    speechAudioReject = nil
+    if resolveAsSuccess, let resolve = resolve {
+      resolve(["success": true, "stopped": true])
+    }
+  }
+
+  @objc
   func stopSpeech(
     _ resolve: @escaping RCTPromiseResolveBlock,
     rejecter reject: @escaping RCTPromiseRejectBlock
@@ -673,6 +856,7 @@ class InterviewMediaModule: NSObject,
     DispatchQueue.main.async {
       self.speechSynthesizer?.stopSpeaking(at: .immediate)
       self.clearPendingTts(asSuccess: true)
+      self.stopSpeechAudioPlayer(resolveAsSuccess: true)
       resolve(true)
     }
   }

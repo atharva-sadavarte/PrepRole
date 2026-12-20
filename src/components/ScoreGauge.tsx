@@ -2,6 +2,8 @@ import React, {useEffect, useRef} from 'react';
 import {View, Text, StyleSheet, Animated} from 'react-native';
 import LinearGradient from './LinearGradient';
 import {useTheme} from '../context/ThemeContext';
+import {useLanguage} from '../context/LanguageContext';
+import {localizeScoreTier} from '../i18n/helpers';
 import {COLORS, RADIUS, SPACING, FONTS} from '../lib/theme';
 import {ScoreTier} from '../types/resume';
 
@@ -45,6 +47,8 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
   }, [score, animatedScore, scaleAnim]);
 
   const {colors: themeColors} = useTheme();
+  const {t} = useLanguage();
+  const localizedTier = localizeScoreTier(tier, t);
 
   // Determine colors based on score
   const getColors = (): {
@@ -128,7 +132,7 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
             / 100
           </Text>
           <View style={[styles.tierBadge, {backgroundColor: colors.badgeBg}]}>
-            <Text style={[styles.tierText, {color: colors.text}]}>{tier}</Text>
+            <Text style={[styles.tierText, {color: colors.text}]}>{localizedTier}</Text>
           </View>
         </View>
       </LinearGradient>

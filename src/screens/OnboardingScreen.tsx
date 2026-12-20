@@ -15,6 +15,8 @@ import {
 import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
+import {useLanguage} from '../context/LanguageContext';
+import LanguagePickerModal from '../components/LanguagePickerModal';
 import {FONTS, RADIUS, SPACING} from '../lib/theme';
 import Icon from '../components/Icon';
 
@@ -28,39 +30,6 @@ interface OnboardingSlide {
   type: 'score' | 'rewrite' | 'progress';
 }
 
-const ONBOARDING_SLIDES: OnboardingSlide[] = [
-  {
-    id: 'slide-1',
-    badge: 'AI RESUME BENCHMARK',
-    badgeIcon: 'sparkles',
-    title: 'Score & Align Your Resume Instantly',
-    subtitle:
-      'Benchmark your CV against target roles for ATS compatibility, missing keywords, and clear hiring readiness.',
-    tags: ['ATS Compatible', 'Keyword Gaps', 'Instant Score'],
-    type: 'score',
-  },
-  {
-    id: 'slide-2',
-    badge: 'EXECUTIVE COACHING',
-    badgeIcon: 'bulb-outline',
-    title: 'Turn Bullets into Quantified Impact',
-    subtitle:
-      'Get concrete before-and-after rewrites plus AI mock interview and elevator pitch feedback tailored to your role.',
-    tags: ['Metric Rewrites', 'Mock Interviews', 'Pitch Studio'],
-    type: 'rewrite',
-  },
-  {
-    id: 'slide-3',
-    badge: 'CAREER COMPASS',
-    badgeIcon: 'trophy-outline',
-    title: 'Track Growth & Walk In Ready',
-    subtitle:
-      'Compare resume iterations, refine your 90-second story, and build measurable confidence before every interview.',
-    tags: ['Score History', '10-Round Coach', 'Private & Secure'],
-    type: 'progress',
-  },
-];
-
 interface OnboardingScreenProps {
   onFinish: () => void;
   isModalMode?: boolean;
@@ -73,15 +42,59 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   initialSlide = 0,
 }) => {
   const {colors, isDark} = useTheme();
+  const {language, languageOption, setLanguage, t} = useLanguage();
   const insets = useSafeAreaInsets();
   const {width: screenWidth, height: screenHeight} = useWindowDimensions();
   const isCompact = screenHeight < 720;
   const [currentIndex, setCurrentIndex] = useState(initialSlide);
+  const [showLangModal, setShowLangModal] = useState(false);
   const flatListRef = useRef<FlatList>(null);
   const scrollX = useRef(new Animated.Value(initialSlide * screenWidth)).current;
 
+  const slides: OnboardingSlide[] = [
+    {
+      id: 'slide-1',
+      badge: t('onboarding.c1Badge'),
+      badgeIcon: 'sparkles',
+      title: t('onboarding.c1Title'),
+      subtitle: t('onboarding.c1Desc'),
+      tags: [
+        t('onboarding.c1Chip2'),
+        t('onboarding.c3Chip3'),
+        t('onboarding.c1Chip1'),
+      ],
+      type: 'score',
+    },
+    {
+      id: 'slide-2',
+      badge: t('onboarding.c2Badge'),
+      badgeIcon: 'bulb-outline',
+      title: t('onboarding.c2Title'),
+      subtitle: t('onboarding.c2Desc'),
+      tags: [
+        t('onboarding.c2Chip1'),
+        t('onboarding.c3Chip2'),
+        t('onboarding.c2Chip3'),
+      ],
+      type: 'rewrite',
+    },
+    {
+      id: 'slide-3',
+      badge: t('onboarding.c3Badge'),
+      badgeIcon: 'trophy-outline',
+      title: t('onboarding.c3Title'),
+      subtitle: t('onboarding.c3Desc'),
+      tags: [
+        t('onboarding.c3Chip1'),
+        t('onboarding.c2Chip2'),
+        t('onboarding.privateSecure'),
+      ],
+      type: 'progress',
+    },
+  ];
+
   const handleNext = () => {
-    if (currentIndex < ONBOARDING_SLIDES.length - 1) {
+    if (currentIndex < slides.length - 1) {
       const nextIndex = currentIndex + 1;
       flatListRef.current?.scrollToIndex({
         index: nextIndex,
@@ -128,7 +141,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                 ]}>
                 <Icon name="briefcase-outline" size={13} color={colors.accent} />
                 <Text style={[styles.rolePillText, {color: colors.textPrimary}]}>
-                  React Native Engineer
+                  {t('onboarding.c1SampleRole')}
                 </Text>
               </View>
               <View
@@ -137,7 +150,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   {backgroundColor: colors.successSoft},
                 ]}>
                 <Text style={[styles.matchBadgeText, {color: colors.success}]}>
-                  Strong Match
+                  {t('onboarding.c1SampleTier')}
                 </Text>
               </View>
             </View>
@@ -161,10 +174,26 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
               <View style={styles.pillarsGrid}>
                 {[
-                  {label: 'Role Fit', val: '90%', color: colors.accent},
-                  {label: 'Skills', val: '85%', color: colors.primaryStart},
-                  {label: 'Impact', val: '84%', color: colors.warning},
-                  {label: 'ATS Match', val: '94%', color: colors.success},
+                  {
+                    label: t('onboarding.c1MetricRoleFit'),
+                    val: '90%',
+                    color: colors.accent,
+                  },
+                  {
+                    label: t('onboarding.c1MetricSkills'),
+                    val: '85%',
+                    color: colors.primaryStart,
+                  },
+                  {
+                    label: t('onboarding.c1MetricImpact'),
+                    val: '84%',
+                    color: colors.warning,
+                  },
+                  {
+                    label: t('onboarding.c1MetricAts'),
+                    val: '94%',
+                    color: colors.success,
+                  },
                 ].map(pillar => (
                   <View
                     key={pillar.label}
@@ -211,7 +240,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               <View style={styles.rewriteLabelRow}>
                 <Icon name="close-circle" size={13} color={colors.error} />
                 <Text style={[styles.rewriteLabel, {color: colors.error}]}>
-                  BEFORE • GENERIC
+                  {t('onboarding.c2BeforeLabel')}
                 </Text>
               </View>
               <Text
@@ -219,7 +248,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   styles.rewriteContentText,
                   {color: colors.textSecondary},
                 ]}>
-                "Built mobile application features and fixed bugs for clients."
+                {t('onboarding.c2BeforeText')}
               </Text>
             </View>
 
@@ -247,7 +276,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               <View style={styles.rewriteLabelRow}>
                 <Icon name="checkmark-circle" size={13} color={colors.success} />
                 <Text style={[styles.rewriteLabel, {color: colors.success}]}>
-                  AFTER • QUANTIFIED IMPACT
+                  {t('onboarding.c2AfterLabel')}
                 </Text>
               </View>
               <Text
@@ -255,7 +284,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   styles.rewriteContentText,
                   {color: colors.textPrimary},
                 ]}>
-                "Engineered 14+ React Native modules, lifting DAU by 34% at 99.8% crash-free sessions."
+                {t('onboarding.c2AfterText')}
               </Text>
             </View>
           </View>
@@ -278,24 +307,24 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                 color: colors.error,
                 bg: colors.errorSoft,
                 border: colors.errorBorder,
-                title: 'Initial Resume Scan',
-                subtitle: 'Missing metrics & key ATS terms',
+                title: t('onboarding.c3Step1Title'),
+                subtitle: t('onboarding.c3Step1Sub'),
               },
               {
                 score: '78',
                 color: colors.warning,
                 bg: colors.warningSoft,
                 border: colors.warningBorder,
-                title: 'AI Rewrites Applied',
-                subtitle: 'Quantified impact & role tailoring',
+                title: t('onboarding.c3Step2Title'),
+                subtitle: t('onboarding.c3Step2Sub'),
               },
               {
                 score: '92',
                 color: colors.success,
                 bg: colors.successSoft,
                 border: colors.successBorder,
-                title: 'Interview Ready',
-                subtitle: 'Strong Match • Top tier readiness',
+                title: t('onboarding.c3Step3Title'),
+                subtitle: t('onboarding.c3Step3Sub'),
                 highlightSub: true,
               },
             ].map((step, index) => (
@@ -422,7 +451,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     );
   };
 
-  const isLastSlide = currentIndex === ONBOARDING_SLIDES.length - 1;
+  const isLastSlide = currentIndex === slides.length - 1;
   const topInset = Math.max(
     insets.top,
     Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 12,
@@ -447,28 +476,47 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             </Text>
           </View>
 
-          <TouchableOpacity
-            onPress={handleSkip}
-            activeOpacity={0.75}
-            style={[
-              styles.skipBtn,
-              {backgroundColor: colors.bgCard, borderColor: colors.border},
-            ]}>
-            <Text style={[styles.skipBtnText, {color: colors.textSecondary}]}>
-              {isModalMode ? 'Close' : 'Skip'}
-            </Text>
-            <Icon
-              name={isModalMode ? 'close' : 'chevron-forward'}
-              size={13}
-              color={colors.textSecondary}
-            />
-          </TouchableOpacity>
+          <View style={styles.topNavRightRow}>
+            <TouchableOpacity
+              onPress={() => setShowLangModal(true)}
+              activeOpacity={0.75}
+              style={[
+                styles.skipBtn,
+                {backgroundColor: colors.bgCard, borderColor: colors.border},
+              ]}>
+              <Icon
+                name="language-outline"
+                size={13}
+                color={colors.primaryStart}
+              />
+              <Text style={[styles.skipBtnText, {color: colors.textPrimary}]}>
+                {languageOption.shortCode}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleSkip}
+              activeOpacity={0.75}
+              style={[
+                styles.skipBtn,
+                {backgroundColor: colors.bgCard, borderColor: colors.border},
+              ]}>
+              <Text style={[styles.skipBtnText, {color: colors.textSecondary}]}>
+                {isModalMode ? t('common.close') : t('onboarding.skip')}
+              </Text>
+              <Icon
+                name={isModalMode ? 'close' : 'chevron-forward'}
+                size={13}
+                color={colors.textSecondary}
+              />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Slides */}
         <FlatList
           ref={flatListRef}
-          data={ONBOARDING_SLIDES}
+          data={slides}
           renderItem={renderSlide}
           keyExtractor={item => item.id}
           horizontal
@@ -500,7 +548,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             },
           ]}>
           <View style={styles.paginationDots}>
-            {ONBOARDING_SLIDES.map((_, index) => {
+            {slides.map((_, index) => {
               const inputRange = [
                 (index - 1) * screenWidth,
                 index * screenWidth,
@@ -548,7 +596,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               end={{x: 1, y: 0}}
               style={styles.ctaButton}>
               <Text style={styles.ctaButtonText}>
-                {isLastSlide ? 'Get Started' : 'Continue'}
+                {isLastSlide
+                  ? t('onboarding.getStarted')
+                  : t('onboarding.next')}
               </Text>
               <Icon
                 name={isLastSlide ? 'arrow-forward' : 'chevron-forward'}
@@ -559,6 +609,14 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           </TouchableOpacity>
         </View>
       </LinearGradient>
+
+      <LanguagePickerModal
+        visible={showLangModal}
+        selectedCode={language}
+        subtitle={t('lang.subtitle')}
+        onSelect={setLanguage}
+        onClose={() => setShowLangModal(false)}
+      />
     </View>
   );
 };
@@ -576,6 +634,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: SPACING.lg,
     paddingBottom: SPACING.sm,
+  },
+  topNavRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   brandRow: {
     flexDirection: 'row',

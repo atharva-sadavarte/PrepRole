@@ -11,6 +11,7 @@ import {
 import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
+import {useLanguage} from '../context/LanguageContext';
 import {SPACING, FONTS} from '../lib/theme';
 import Icon from '../components/Icon';
 
@@ -27,6 +28,7 @@ const SPLASH_EXIT_MS = 300;
  */
 const SplashScreen: React.FC<SplashScreenProps> = ({onFinish}) => {
   const {colors, isDark} = useTheme();
+  const {t} = useLanguage();
   const insets = useSafeAreaInsets();
   const {width, height} = useWindowDimensions();
 
@@ -580,7 +582,7 @@ const SplashScreen: React.FC<SplashScreenProps> = ({onFinish}) => {
               transform: [{translateY: subtitleTranslateY}],
             },
           ]}>
-          Ace your next interview
+          {t('splash.tagline')}
         </Animated.Text>
 
         {/* Bottom 3-dot cascade indicator */}

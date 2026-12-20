@@ -15,6 +15,7 @@ import {
 import LinearGradient from './LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
+import {useLanguage} from '../context/LanguageContext';
 import {SPACING, RADIUS, FONTS} from '../lib/theme';
 import Icon from './Icon';
 import {
@@ -43,6 +44,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   onSuccess,
 }) => {
   const {colors} = useTheme();
+  const {t} = useLanguage();
   const insets = useSafeAreaInsets();
 
   const [step, setStep] = useState<Step>(
@@ -100,11 +102,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   const handleSendResetEmail = async () => {
     const cleanEmail = email.trim();
     if (!cleanEmail) {
-      Alert.alert('Required', 'Please enter your registered email address.');
+      Alert.alert(t('auth.required'), t('forgot.enterRegisteredEmail'));
       return;
     }
     if (!isValidEmail(cleanEmail)) {
-      Alert.alert('Invalid Email', 'Please enter a valid email address.');
+      Alert.alert(t('auth.invalidEmail'), t('auth.enterValidEmail'));
       return;
     }
 
@@ -115,10 +117,13 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
         setStep('VERIFY_OTP');
         setResendTimer(60);
       } else {
-        Alert.alert('Request Failed', res.message || 'Could not send reset code.');
+        Alert.alert(
+          t('forgot.reqFailedTitle'),
+          res.message || t('forgot.reqFailedMsg'),
+        );
       }
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Something went wrong.');
+      Alert.alert(t('common.error'), err?.message || t('forgot.genericError'));
     } finally {
       setLoading(false);
     }
@@ -132,12 +137,12 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
       const res = await sendPasswordResetEmail(email.trim());
       if (res.success) {
         setResendTimer(60);
-        Alert.alert('Code Sent', 'A fresh verification code has been sent to your email.');
+        Alert.alert(t('forgot.codeSentTitle'), t('forgot.codeSentMsg'));
       } else {
-        Alert.alert('Resend Failed', res.message);
+        Alert.alert(t('forgot.resendFailedTitle'), res.message);
       }
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to resend code.');
+      Alert.alert(t('common.error'), err?.message || t('forgot.resendFailedMsg'));
     } finally {
       setLoading(false);
     }
@@ -146,25 +151,25 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   // Step 2: Verify OTP and update password
   const handleUpdatePassword = async () => {
     if (!isDirectRecovery && !otpCode.trim()) {
-      Alert.alert('Required', 'Please enter the verification code sent to your email.');
+      Alert.alert(t('auth.required'), t('forgot.enterCodeMsg'));
       return;
     }
 
     if (!newPassword) {
-      Alert.alert('Required', 'Please enter a new password.');
+      Alert.alert(t('auth.required'), t('forgot.enterNewPassMsg'));
       return;
     }
 
     if (!isValidPassword(newPassword)) {
       Alert.alert(
-        'Weak Password',
-        'Password must be at least 6 characters long.',
+        t('forgot.weakPassTitle'),
+        t('auth.passwordMinLength'),
       );
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      Alert.alert('Password Mismatch', 'New passwords do not match.');
+      Alert.alert(t('auth.passwordMismatch'), t('forgot.passwordsMismatchMsg'));
       return;
     }
 
@@ -176,8 +181,8 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
         const otpRes = await verifyPasswordResetOtp(email.trim(), otpCode.trim());
         if (!otpRes.success) {
           Alert.alert(
-            'Verification Failed',
-            otpRes.message || 'Invalid or expired verification code.',
+            t('forgot.verifyFailedTitle'),
+            otpRes.message || t('forgot.invalidCodeMsg'),
           );
           setLoading(false);
           return;
@@ -188,15 +193,15 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
       const updateRes = await updateUserPassword(newPassword);
       if (!updateRes.success) {
         Alert.alert(
-          'Update Failed',
-          updateRes.message || 'Could not update password. Please try again.',
+          t('forgot.updateFailedTitle'),
+          updateRes.message || t('forgot.updateFailedMsg'),
         );
         return;
       }
 
       setStep('SUCCESS');
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to update password.');
+      Alert.alert(t('common.error'), err?.message || t('forgot.updateFailedMsg'));
     } finally {
       setLoading(false);
     }
@@ -279,17 +284,16 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
               {step === 'REQUEST' && (
                 <>
                   <Text style={[styles.title, {color: colors.textPrimary}]}>
-                    Reset Password
+                    {t('forgot.resetTitle')}
                   </Text>
                   <Text style={[styles.subtitle, {color: colors.textSecondary}]}>
-                    Enter your registered email address. We will send you a
-                    verification code to create a new password.
+                    {t('forgot.resetSub')}
                   </Text>
 
                   {/* Email Input */}
                   <View style={styles.inputGroup}>
                     <Text style={[styles.inputLabel, {color: colors.textSecondary}]}>
-                      Email Address
+                      {t('auth.emailLabel')}
                     </Text>
                     <View
                       style={[
@@ -307,7 +311,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                       />
                       <TextInput
                         style={[styles.input, {color: colors.textPrimary}]}
-                        placeholder="you@example.com"
+                        placeholder={t('auth.emailPlaceholder')}
                         placeholderTextColor={colors.textMuted}
                         keyboardType="email-address"
                         autoCapitalize="none"
@@ -333,7 +337,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <Text style={styles.primaryButtonText}>
-                          Send Verification Code
+                          {t('forgot.sendCode')}
                         </Text>
                       )}
                     </LinearGradient>
@@ -344,7 +348,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                     style={styles.cancelButton}>
                     <Text
                       style={[styles.cancelButtonText, {color: colors.textSecondary}]}>
-                      Back to Sign In
+                      {t('forgot.backSignIn')}
                     </Text>
                   </TouchableOpacity>
                 </>
@@ -354,12 +358,12 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
               {step === 'VERIFY_OTP' && (
                 <>
                   <Text style={[styles.title, {color: colors.textPrimary}]}>
-                    Set New Password
+                    {t('forgot.setNewTitle')}
                   </Text>
                   <Text style={[styles.subtitle, {color: colors.textSecondary}]}>
                     {isDirectRecovery
-                      ? 'Please enter and confirm your new account password.'
-                      : `Enter the code sent to ${email} and set your new password.`}
+                      ? t('forgot.directSub')
+                      : t('forgot.otpSub', {email})}
                   </Text>
 
                   {/* OTP Input (only if not already authenticated via direct link) */}
@@ -370,7 +374,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                           styles.inputLabel,
                           {color: colors.textSecondary},
                         ]}>
-                        Verification Code / Token
+                        {t('forgot.codeLabel')}
                       </Text>
                       <View
                         style={[
@@ -395,7 +399,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                               fontFamily: FONTS.semiBold,
                             },
                           ]}
-                          placeholder="6-digit code"
+                          placeholder={t('forgot.codePlaceholder')}
                           placeholderTextColor={colors.textMuted}
                           autoCapitalize="none"
                           autoCorrect={false}
@@ -409,7 +413,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                   {/* New Password */}
                   <View style={styles.inputGroup}>
                     <Text style={[styles.inputLabel, {color: colors.textSecondary}]}>
-                      New Password
+                      {t('forgot.newPassword')}
                     </Text>
                     <View
                       style={[
@@ -427,7 +431,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                       />
                       <TextInput
                         style={[styles.input, {color: colors.textPrimary}]}
-                        placeholder="At least 6 characters"
+                        placeholder={t('forgot.newPasswordPlaceholder')}
                         placeholderTextColor={colors.textMuted}
                         secureTextEntry={!showPassword}
                         autoCapitalize="none"
@@ -449,7 +453,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                   {/* Confirm Password */}
                   <View style={styles.inputGroup}>
                     <Text style={[styles.inputLabel, {color: colors.textSecondary}]}>
-                      Confirm Password
+                      {t('forgot.confirmPassLabel')}
                     </Text>
                     <View
                       style={[
@@ -467,7 +471,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                       />
                       <TextInput
                         style={[styles.input, {color: colors.textPrimary}]}
-                        placeholder="Re-enter new password"
+                        placeholder={t('forgot.reenterPassword')}
                         placeholderTextColor={colors.textMuted}
                         secureTextEntry={!showConfirmPassword}
                         autoCapitalize="none"
@@ -507,7 +511,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <Text style={styles.primaryButtonText}>
-                          Update Password
+                          {t('forgot.updatePassword')}
                         </Text>
                       )}
                     </LinearGradient>
@@ -518,7 +522,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                     <View style={styles.resendRow}>
                       <Text
                         style={[styles.resendHint, {color: colors.textMuted}]}>
-                        Didn't get the code?{' '}
+                        {t('forgot.didntGetCode')}{' '}
                       </Text>
                       <TouchableOpacity
                         onPress={handleResendCode}
@@ -534,8 +538,8 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                             },
                           ]}>
                           {resendTimer > 0
-                            ? `Resend in ${resendTimer}s`
-                            : 'Resend Code'}
+                            ? t('forgot.resendIn', {sec: resendTimer})
+                            : t('forgot.resendCode')}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -546,7 +550,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                     style={styles.cancelButton}>
                     <Text
                       style={[styles.cancelButtonText, {color: colors.textSecondary}]}>
-                      ‹ Change Email Address
+                      {t('forgot.changeEmail')}
                     </Text>
                   </TouchableOpacity>
                 </>
@@ -556,15 +560,14 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
               {step === 'SUCCESS' && (
                 <View style={styles.successContainer}>
                   <Text style={[styles.title, {color: colors.textPrimary}]}>
-                    Password Updated!
+                    {t('forgot.doneTitle')}
                   </Text>
                   <Text
                     style={[
                       styles.subtitle,
                       {color: colors.textSecondary, marginBottom: SPACING.lg},
                     ]}>
-                    Your password has been reset successfully. You can now log in
-                    with your new credentials.
+                    {t('forgot.doneSub')}
                   </Text>
 
                   <TouchableOpacity
@@ -577,7 +580,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                       start={{x: 0, y: 0}}
                       end={{x: 1, y: 0}}>
                       <Text style={styles.primaryButtonText}>
-                        Continue to Sign In
+                        {t('forgot.continueSignIn')}
                       </Text>
                     </LinearGradient>
                   </TouchableOpacity>

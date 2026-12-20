@@ -25,10 +25,11 @@ import StepProgressBar from '../../components/StepProgressBar';
 import Icon from '../../components/Icon';
 import type {Session} from '@supabase/supabase-js';
 import {
-  PITCH_SECTIONS,
   PitchSectionKey,
   PitchNotes,
 } from '../../types/pitchTrainer';
+import {useLanguage} from '../../context/LanguageContext';
+import {localizePitchSections} from '../../i18n/helpers';
 import {
   validatePitchJobRole,
   createPitchDraft,
@@ -58,6 +59,8 @@ export const PitchTrainerCreateScreen: React.FC<
 > = ({route, navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {t} = useLanguage();
+  const localizedSections = localizePitchSections(t);
   const userId = session?.user?.id || 'guest_user';
   const language = route.params?.language || 'en-US';
 
@@ -117,7 +120,7 @@ export const PitchTrainerCreateScreen: React.FC<
 
   const handleValidateRole = async () => {
     if (!jobRoleInput.trim()) {
-      Alert.alert('Role Required', 'Please enter your target job role.');
+      Alert.alert(t('pitch.roleReqTitle'), t('pitch.roleReqMsg'));
       return;
     }
 
@@ -131,8 +134,8 @@ export const PitchTrainerCreateScreen: React.FC<
       await syncDraft(result.normalizedRole, notes);
     } else {
       Alert.alert(
-        'Invalid Job Title',
-        result.reason || 'Please enter a valid career title.',
+        t('pitch.invalidRoleTitle'),
+        result.reason || t('pitch.invalidRoleMsg'),
       );
     }
   };
@@ -159,9 +162,9 @@ export const PitchTrainerCreateScreen: React.FC<
     }
     setIsSaving(false);
 
-    const currentIndex = PITCH_SECTIONS.findIndex(s => s.key === activeTabKey);
-    if (currentIndex < PITCH_SECTIONS.length - 1) {
-      setActiveTabKey(PITCH_SECTIONS[currentIndex + 1].key);
+    const currentIndex = localizedSections.findIndex(s => s.key === activeTabKey);
+    if (currentIndex < localizedSections.length - 1) {
+      setActiveTabKey(localizedSections[currentIndex + 1].key);
     } else {
       handleCreatePitch();
     }
@@ -171,8 +174,8 @@ export const PitchTrainerCreateScreen: React.FC<
     if (!isValidated) {
       if (!jobRoleInput.trim()) {
         Alert.alert(
-          'Job Role Required',
-          'Please enter and validate your target job title.',
+          t('pitch.roleReqTitle'),
+          t('pitch.roleReqMsg'),
         );
         return;
       }
@@ -181,8 +184,8 @@ export const PitchTrainerCreateScreen: React.FC<
       setIsValidatingRole(false);
       if (!res.valid) {
         Alert.alert(
-          'Invalid Job Role',
-          res.reason || 'Please enter a recognized job title.',
+          t('pitch.invalidRoleTitle'),
+          res.reason || t('pitch.invalidRoleMsg'),
         );
         return;
       }
@@ -229,24 +232,26 @@ export const PitchTrainerCreateScreen: React.FC<
     colors,
     isDark,
   );
-  const currentSection = PITCH_SECTIONS.find(s => s.key === activeTabKey)!;
+  const currentSection = localizedSections.find(s => s.key === activeTabKey)!;
   const currentNoteContent = notes[activeTabKey] || '';
-  const currentTabIdx = PITCH_SECTIONS.findIndex(s => s.key === activeTabKey);
+  const currentTabIdx = localizedSections.findIndex(
+    s => s.key === activeTabKey,
+  );
 
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Create Your Pitch"
-          subtitle="Target Job & 6-Part Notes"
+          title={t('pitch.createHeader')}
+          subtitle={t('pitch.createHeaderSub')}
           onBack={handleBackWithGuard}
           bottomSlot={
             <StepProgressBar
               steps={[
-                {label: 'Target Job & Notes', status: 'active'},
-                {label: 'Record Pitch', status: 'pending'},
-                {label: 'Feedback', status: 'pending'},
+                {label: t('pitch.stepNotes'), status: 'active'},
+                {label: t('pitch.stepRecord'), status: 'pending'},
+                {label: t('pitch.stepFeedback'), status: 'pending'},
               ]}
             />
           }
@@ -270,11 +275,11 @@ export const PitchTrainerCreateScreen: React.FC<
               ]}>
               <View style={styles.stepTitleRow}>
                 <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
-                  Target Job Role
+                  {t('pitch.targetRoleLabel')}
                 </Text>
               </View>
               <Text style={[styles.cardSub, {color: colors.textSecondary}]}>
-                AI feedback evaluates your pitch alignment against this role.
+                {t('pitch.targetRoleSub')}
               </Text>
 
               <View style={styles.roleInputRow}>
@@ -287,7 +292,7 @@ export const PitchTrainerCreateScreen: React.FC<
                       borderColor: isValidated ? colors.success : colors.border,
                     },
                   ]}
-                  placeholder="e.g. Lead React Native Engineer"
+                  placeholder={t('pitch.rolePlaceholder')}
                   placeholderTextColor={colors.textMuted}
                   value={jobRoleInput}
                   onChangeText={handleRoleChange}
@@ -325,7 +330,7 @@ export const PitchTrainerCreateScreen: React.FC<
                     color={colors.success}
                   />
                   <Text style={[styles.validText, {color: colors.success}]}>
-                    Validated & Normalized Title
+                    {t('pitch.validatedTitle')}
                   </Text>
                 </View>
               )}
@@ -334,7 +339,7 @@ export const PitchTrainerCreateScreen: React.FC<
                 <View style={styles.prevRolesWrap}>
                   <Text
                     style={[styles.prevRoleLabel, {color: colors.textMuted}]}>
-                    PAST TARGET ROLES
+                    {t('pitch.pastRoles')}
                   </Text>
                   <View style={styles.chipRow}>
                     {previousRoles.map((r, i) => (
@@ -371,11 +376,11 @@ export const PitchTrainerCreateScreen: React.FC<
               ]}>
               <View style={styles.stepTitleRow}>
                 <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
-                  Pitch Outline Notes
+                  {t('pitch.outlineNotes')}
                 </Text>
               </View>
               <Text style={[styles.cardSub, {color: colors.textSecondary}]}>
-                Prepare talking points you can glance at on the teleprompter while recording.
+                {t('pitch.outlineSub')}
               </Text>
 
               <ScrollView
@@ -383,7 +388,7 @@ export const PitchTrainerCreateScreen: React.FC<
                 showsHorizontalScrollIndicator={false}
                 style={styles.tabsScroll}
                 contentContainerStyle={styles.tabsContainer}>
-                {PITCH_SECTIONS.map((sec, idx) => {
+                {localizedSections.map((sec, idx) => {
                   const isActive = sec.key === activeTabKey;
                   const hasContent = (notes[sec.key] || '').trim().length > 0;
                   return (
@@ -464,7 +469,7 @@ export const PitchTrainerCreateScreen: React.FC<
               <View style={styles.notesFooterRow}>
                 <Text
                   style={[styles.tabCounterText, {color: colors.textMuted}]}>
-                  Section {currentTabIdx + 1} of 6
+                  {t('pitch.sectionIndexOf6', {index: currentTabIdx + 1})}
                 </Text>
                 <TouchableOpacity
                   style={[
@@ -489,7 +494,9 @@ export const PitchTrainerCreateScreen: React.FC<
                           styles.saveNextText,
                           {color: colors.textPrimary},
                         ]}>
-                        {currentTabIdx === 5 ? 'Finish Notes' : 'Save & Next'}
+                        {currentTabIdx === 5
+                          ? t('pitch.finishNotes')
+                          : t('pitch.saveAndNext')}
                       </Text>
                       <Icon
                         name="arrow-forward"
@@ -524,7 +531,9 @@ export const PitchTrainerCreateScreen: React.FC<
               end={{x: 1, y: 0}}
               style={styles.startRecordBtn}>
               <Icon name="videocam" size={19} color="#FFFFFF" />
-              <Text style={styles.startRecordText}>Create Pitch & Record</Text>
+              <Text style={styles.startRecordText}>
+                {t('pitch.createAndRecord')}
+              </Text>
             </LinearGradient>
           </TouchableOpacity>
         </View>
@@ -549,17 +558,26 @@ export const PitchTrainerCreateScreen: React.FC<
               <Icon name="sparkles" size={26} color={colors.primaryStart} />
             </View>
             <Text style={[styles.tipsModalTitle, {color: colors.textPrimary}]}>
-              Recording Studio Ready
+              {t('pitch.studioReadyTitle')}
             </Text>
             <Text style={[styles.tipsModalSub, {color: colors.textSecondary}]}>
-              Quick guidelines for a high-scoring pitch:
+              {t('pitch.studioReadySub')}
             </Text>
 
             <View style={styles.tipList}>
               {[
-                {label: 'Duration', val: 'Aim between 15s and 180s.'},
-                {label: 'Camera / Mic', val: 'Video or audio-only mode supported.'},
-                {label: 'Teleprompter', val: 'Your 6-part notes stay visible on screen.'},
+                {
+                  label: t('pitch.guideDurationLabel'),
+                  val: t('pitch.guideDurationVal'),
+                },
+                {
+                  label: t('pitch.guideCamLabel'),
+                  val: t('pitch.guideCamVal'),
+                },
+                {
+                  label: t('pitch.guideTeleLabel'),
+                  val: t('pitch.guideTeleVal'),
+                },
               ].map(item => (
                 <View key={item.label} style={styles.tipItem}>
                   <Icon
@@ -582,7 +600,9 @@ export const PitchTrainerCreateScreen: React.FC<
               ]}
               onPress={handleProceedToRecord}
               activeOpacity={0.88}>
-              <Text style={styles.tipsConfirmText}>Launch Studio</Text>
+              <Text style={styles.tipsConfirmText}>
+                {t('pitch.launchStudio')}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -607,10 +627,10 @@ export const PitchTrainerCreateScreen: React.FC<
               <Icon name="save-outline" size={26} color={colors.warning} />
             </View>
             <Text style={[styles.tipsModalTitle, {color: colors.textPrimary}]}>
-              Save Work Before Leaving?
+              {t('pitch.saveLeaveTitle')}
             </Text>
             <Text style={[styles.tipsModalSub, {color: colors.textSecondary}]}>
-              Save your draft so you can resume this pitch anytime without losing your notes.
+              {t('pitch.saveLeaveMsg')}
             </Text>
             <View style={styles.leaveModalBtnRow}>
               <TouchableOpacity
@@ -623,7 +643,7 @@ export const PitchTrainerCreateScreen: React.FC<
                   navigation.goBack();
                 }}>
                 <Text style={[styles.leaveSecondaryText, {color: colors.error}]}>
-                  Discard
+                  {t('common.discard')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -632,7 +652,9 @@ export const PitchTrainerCreateScreen: React.FC<
                   {backgroundColor: colors.primaryStart},
                 ]}
                 onPress={handleSaveAndExit}>
-                <Text style={styles.leavePrimaryText}>Save & Exit</Text>
+                <Text style={styles.leavePrimaryText}>
+                  {t('pitch.saveExit')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

@@ -73,3 +73,48 @@ export function cleanSpokenTranscript(raw: string): string {
 
   return cleaned;
 }
+
+export interface SpeechTelemetrySummary {
+  pacingWpm: number;
+  fillerWords: {word: string; count: number}[];
+}
+
+const FILLER_PATTERNS: {label: string; regex: RegExp}[] = [
+  {label: 'um', regex: /\bum+\b/gi},
+  {label: 'uh', regex: /\buh+\b/gi},
+  {label: 'like', regex: /\blike\b/gi},
+  {label: 'basically', regex: /\bbasically\b/gi},
+  {label: 'actually', regex: /\bactually\b/gi},
+  {label: 'you know', regex: /\byou know\b/gi},
+  {label: 'kind of', regex: /\bkind of\b/gi},
+  {label: 'sort of', regex: /\bsort of\b/gi},
+];
+
+/**
+ * Estimates words per minute and detects spoken filler phrases deterministically from a transcript.
+ */
+export function analyzeSpeechTelemetry(
+  transcript?: string | null,
+  durationSeconds: number = 60,
+): SpeechTelemetrySummary {
+  const clean = (transcript || '').trim();
+  if (!clean) {
+    return {pacingWpm: 0, fillerWords: []};
+  }
+
+  const words = clean.split(/\s+/).filter(Boolean);
+  const effectiveMinutes = Math.max(durationSeconds, 10) / 60;
+  const rawWpm = Math.round(words.length / effectiveMinutes);
+  const pacingWpm = Math.min(260, Math.max(40, rawWpm));
+
+  const fillerWords: {word: string; count: number}[] = [];
+  for (const item of FILLER_PATTERNS) {
+    const matches = clean.match(item.regex);
+    if (matches && matches.length > 0) {
+      fillerWords.push({word: item.label, count: matches.length});
+    }
+  }
+
+  fillerWords.sort((a, b) => b.count - a.count);
+  return {pacingWpm, fillerWords};
+}

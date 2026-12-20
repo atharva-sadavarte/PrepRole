@@ -23,11 +23,13 @@ import Icon from '../../components/Icon';
 import type {Session} from '@supabase/supabase-js';
 import {
   PitchNotes,
-  PITCH_SECTIONS,
   MIN_PITCH_DURATION_SECONDS,
   MAX_PITCH_DURATION_SECONDS,
 } from '../../types/pitchTrainer';
+import {useLanguage} from '../../context/LanguageContext';
+import {localizePitchSections} from '../../i18n/helpers';
 import {updatePitch} from '../../services/pitchTrainerService';
+import {recordDailyPracticeActivity} from '../../services/readinessService';
 import {
   checkCameraAvailable,
   requestAudioPermission,
@@ -65,6 +67,8 @@ export const PitchTrainerRecordScreen: React.FC<
 > = ({route, navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {t} = useLanguage();
+  const localizedSections = localizePitchSections(t);
   const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
     colors,
     isDark,
@@ -168,8 +172,8 @@ export const PitchTrainerRecordScreen: React.FC<
       if (result.durationSeconds < MIN_PITCH_DURATION_SECONDS) {
         resetCaptureState();
         Alert.alert(
-          'Recording Too Short',
-          `Pitches must be at least ${MIN_PITCH_DURATION_SECONDS} seconds long. Please record a complete take.`,
+          t('drills.tooShortTitle'),
+          t('pitch.tooShortDoneMsg', {sec: MIN_PITCH_DURATION_SECONDS}),
         );
         return;
       }
@@ -220,14 +224,12 @@ export const PitchTrainerRecordScreen: React.FC<
       } catch (err) {
         console.warn('Pitch speech transcription error:', err);
         setTranscript('');
-        setActiveToast(
-          'Audio captured — AI will analyze directly from your voice.',
-        );
+        setActiveToast(t('pitch.voiceFallbackToast'));
       } finally {
         setIsTranscribing(false);
       }
     },
-    [language, resetCaptureState],
+    [language, resetCaptureState, t],
   );
 
   const handleToggleMode = async () => {
@@ -236,8 +238,8 @@ export const PitchTrainerRecordScreen: React.FC<
       const cameraReady = await checkCameraAvailable();
       if (!cameraReady) {
         Alert.alert(
-          'Camera Unavailable',
-          'No hardware camera was detected on this device or simulator. Audio Studio lets you record your pitch live with the microphone.',
+          t('drills.cameraUnavailableTitle'),
+          t('pitch.noCamSwitchMsg'),
         );
         return;
       }
@@ -247,8 +249,8 @@ export const PitchTrainerRecordScreen: React.FC<
         setRecordingMode('video');
       } else {
         Alert.alert(
-          'Camera Permission Denied',
-          'Camera and microphone permissions are needed for Video Studio. Continuing in Audio Studio.',
+          t('pitch.camPermDeniedTitle'),
+          t('pitch.camPermStudioMsg'),
         );
       }
     } else {
@@ -262,8 +264,8 @@ export const PitchTrainerRecordScreen: React.FC<
 
       if (elapsed < MIN_PITCH_DURATION_SECONDS) {
         Alert.alert(
-          'Recording Too Short',
-          `Pitches must be at least ${MIN_PITCH_DURATION_SECONDS} seconds long. Keep speaking!`,
+          t('drills.tooShortTitle'),
+          t('pitch.tooShortLiveMsg', {sec: MIN_PITCH_DURATION_SECONDS}),
         );
         return;
       }
@@ -281,12 +283,12 @@ export const PitchTrainerRecordScreen: React.FC<
       } catch (err: any) {
         setIsTranscribing(false);
         Alert.alert(
-          'Recording Error',
-          err?.message || 'Could not finalize audio recording.',
+          t('pitch.recordingErrorTitle'),
+          err?.message || t('pitch.finalizeAudioErr'),
         );
       }
     },
-    [finalizeRecordedTake],
+    [finalizeRecordedTake, t],
   );
 
   const handleStopRecording = () =>
@@ -296,8 +298,8 @@ export const PitchTrainerRecordScreen: React.FC<
     const hasMic = await requestAudioPermission();
     if (!hasMic) {
       Alert.alert(
-        'Microphone Required',
-        'Microphone permission is required to record your pitch.',
+        t('pitch.micRequiredTitle'),
+        t('pitch.micRequiredMsg'),
       );
       return;
     }
@@ -306,12 +308,12 @@ export const PitchTrainerRecordScreen: React.FC<
       const cameraReady = await checkCameraAvailable();
       if (!cameraReady) {
         Alert.alert(
-          'Camera Unavailable',
-          'Camera recording is unavailable on this simulator or device. Switch to Audio Studio to record live with your microphone?',
+          t('drills.cameraUnavailableTitle'),
+          t('pitch.camUnavailSwitchMsg'),
           [
-            {text: 'Cancel', style: 'cancel'},
+            {text: t('common.cancel'), style: 'cancel'},
             {
-              text: 'Use Audio Studio',
+              text: t('drills.useAudioStudio'),
               onPress: () => setRecordingMode('audio'),
             },
           ],
@@ -322,8 +324,8 @@ export const PitchTrainerRecordScreen: React.FC<
       const hasCam = await requestCameraPermission();
       if (!hasCam) {
         Alert.alert(
-          'Camera Permission Denied',
-          'Allow camera access in Settings or switch to Audio Studio.',
+          t('pitch.camPermDeniedTitle'),
+          t('pitch.camPermDeniedMsg'),
         );
         return;
       }
@@ -337,12 +339,12 @@ export const PitchTrainerRecordScreen: React.FC<
         }
         if (err?.message === 'CAMERA_UNAVAILABLE') {
           Alert.alert(
-            'Camera Unavailable',
-            'No camera hardware found. Switch to Audio Studio to record your pitch live?',
+            t('drills.cameraUnavailableTitle'),
+            t('pitch.noCamSwitchLiveMsg'),
             [
-              {text: 'Cancel', style: 'cancel'},
+              {text: t('common.cancel'), style: 'cancel'},
               {
-                text: 'Use Audio Studio',
+                text: t('drills.useAudioStudio'),
                 onPress: () => setRecordingMode('audio'),
               },
             ],
@@ -350,8 +352,8 @@ export const PitchTrainerRecordScreen: React.FC<
           return;
         }
         Alert.alert(
-          'Video Capture Failed',
-          err?.message || 'Could not record video pitch.',
+          t('pitch.videoErrTitle'),
+          err?.message || t('pitch.videoErrMsg'),
         );
       }
       return;
@@ -359,7 +361,7 @@ export const PitchTrainerRecordScreen: React.FC<
 
     const ok = await startNativeAudioRecording();
     if (!ok) {
-      Alert.alert('Error', 'Could not initialize audio capture.');
+      Alert.alert(t('common.error'), t('pitch.initAudioErr'));
       return;
     }
 
@@ -373,11 +375,11 @@ export const PitchTrainerRecordScreen: React.FC<
       setSecondsElapsed(next);
 
       if (next === 10) {
-        setActiveToast('Strong opening! Project with confidence.');
+        setActiveToast(t('pitch.strongOpening'));
       } else if (next === 105) {
-        setActiveToast('Great momentum. Highlight your key wins.');
+        setActiveToast(t('pitch.greatMomentum'));
       } else if (next === 165) {
-        setActiveToast('Final 15 seconds. Deliver your closing!');
+        setActiveToast(t('pitch.final15Sec'));
       } else if (next >= MAX_PITCH_DURATION_SECONDS) {
         handleStopRecordingInternal(next);
       }
@@ -409,8 +411,8 @@ export const PitchTrainerRecordScreen: React.FC<
       const playback = await startNativeAudioPlayback(recordedUri);
       if (!playback.playing) {
         Alert.alert(
-          'Playback Unavailable',
-          'Could not play the recorded take.',
+          t('pitch.playbackErrTitle'),
+          t('pitch.playbackErrMsg'),
         );
         return;
       }
@@ -423,6 +425,29 @@ export const PitchTrainerRecordScreen: React.FC<
         setIsPlayingPreview(false);
         previewTimerRef.current = null;
       }, resetAfterMs);
+    }
+  };
+
+  const handleRetryTranscription = async () => {
+    if (!recordedBase64 || isTranscribing) return;
+    setIsTranscribing(true);
+    setActiveToast(null);
+    try {
+      const transcribed = await transcribeUserAudioWithGemini(
+        recordedBase64,
+        language || 'en-US',
+        recordedMimeType,
+      );
+      if (isValidSpokenSpeech(transcribed)) {
+        setTranscript(transcribed.trim());
+        setAudioNotDetectedReason(null);
+      } else {
+        setShowAudioNotDetectedModal(true);
+      }
+    } catch {
+      setActiveToast(t('pitch.offlineTranscriptToast'));
+    } finally {
+      setIsTranscribing(false);
     }
   };
 
@@ -447,6 +472,7 @@ export const PitchTrainerRecordScreen: React.FC<
         recordingMode,
         audioUri: recordedUri || undefined,
       });
+      recordDailyPracticeActivity(userId);
 
       navigation.navigate('PitchTrainerFeedback', {
         pitchId,
@@ -455,7 +481,7 @@ export const PitchTrainerRecordScreen: React.FC<
         mediaMimeType: recordedMimeType,
       });
     } catch {
-      Alert.alert('Submission Error', 'Failed to submit pitch for analysis.');
+      Alert.alert(t('pitch.submitErrTitle'), t('pitch.submitErrMsg'));
     }
   };
 
@@ -486,16 +512,19 @@ export const PitchTrainerRecordScreen: React.FC<
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Create Your Pitch"
-          subtitle={`${recordingMode === 'video' ? 'Video' : 'Audio'} Studio`}
+          title={t('pitch.createHeader')}
+          subtitle={t('pitch.audioStudioSuffix', {
+            mode:
+              recordingMode === 'video' ? t('common.video') : t('common.audio'),
+          })}
           onBack={() => setShowLeaveGuardModal(true)}
           rightSlot={modeToggleButton}
           bottomSlot={
             <StepProgressBar
               steps={[
-                {label: 'Target Job & Notes', status: 'done'},
-                {label: 'Record Pitch', status: 'active'},
-                {label: 'Feedback', status: 'pending'},
+                {label: t('pitch.stepNotes'), status: 'done'},
+                {label: t('pitch.stepRecord'), status: 'active'},
+                {label: t('pitch.stepFeedback'), status: 'pending'},
               ]}
             />
           }
@@ -520,13 +549,13 @@ export const PitchTrainerRecordScreen: React.FC<
             <Icon name="bulb-outline" size={18} color={colors.primaryStart} />
             <View style={styles.tipsBulletCol}>
               <Text style={[styles.tipBullet, {color: colors.textPrimary}]}>
-                • Aim to keep your pitch under 2 minutes.
+                {t('pitch.ruleUnder2Min')}
               </Text>
               <Text style={[styles.tipBullet, {color: colors.textPrimary}]}>
-                • Recording must be at least 15 seconds long.
+                {t('pitch.ruleMin15Sec')}
               </Text>
               <Text style={[styles.tipBullet, {color: colors.textPrimary}]}>
-                • Recording stops automatically at 3 minutes.
+                {t('pitch.ruleMax3Min')}
               </Text>
             </View>
           </View>
@@ -545,7 +574,7 @@ export const PitchTrainerRecordScreen: React.FC<
             ]}>
             <View style={styles.recordCardHeader}>
               <Text style={[styles.recordCardTitle, {color: colors.textPrimary}]}>
-                Record Your Personal Pitch
+                {t('pitch.recordYourPitch')}
               </Text>
               <TouchableOpacity
                 onPress={handleToggleMode}
@@ -563,7 +592,9 @@ export const PitchTrainerRecordScreen: React.FC<
                   color={colors.primaryStart}
                 />
                 <Text style={[styles.modeChipText, {color: colors.primaryStart}]}>
-                  {recordingMode === 'video' ? 'Video' : 'Audio'}
+                  {recordingMode === 'video'
+                    ? t('common.video')
+                    : t('common.audio')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -608,10 +639,10 @@ export const PitchTrainerRecordScreen: React.FC<
                 </Animated.View>
                 <Text style={[styles.thumbLabel, {color: colors.textSecondary}]}>
                   {isRecording
-                    ? 'Recording'
+                    ? t('pitch.recording')
                     : recordedUri
-                    ? 'Captured'
-                    : 'Ready'}
+                    ? t('pitch.captured')
+                    : t('pitch.ready')}
                 </Text>
               </View>
 
@@ -660,7 +691,7 @@ export const PitchTrainerRecordScreen: React.FC<
                 </View>
 
                 <Text style={[styles.optimalText, {color: colors.textMuted}]}>
-                  02:00 target mark
+                  {t('pitch.targetMark')}
                 </Text>
               </View>
             </View>
@@ -720,7 +751,7 @@ export const PitchTrainerRecordScreen: React.FC<
                           : colors.primaryStart,
                       },
                     ]}>
-                    {isRecording ? 'Finish' : 'Record'}
+                    {isRecording ? t('common.finish') : t('pitch.record')}
                   </Text>
                 </TouchableOpacity>
 
@@ -741,7 +772,7 @@ export const PitchTrainerRecordScreen: React.FC<
                       styles.actionPillText,
                       {color: colors.textSecondary},
                     ]}>
-                    Restart
+                    {t('pitch.restart')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -765,7 +796,7 @@ export const PitchTrainerRecordScreen: React.FC<
                         styles.actionPillText,
                         {color: colors.textPrimary},
                       ]}>
-                      {isPlayingPreview ? 'Pause' : 'Preview'}
+                      {isPlayingPreview ? t('common.pause') : t('common.preview')}
                     </Text>
                   </TouchableOpacity>
 
@@ -779,10 +810,38 @@ export const PitchTrainerRecordScreen: React.FC<
                     <Icon name="refresh" size={15} color={colors.error} />
                     <Text
                       style={[styles.actionPillText, {color: colors.error}]}>
-                      Restart
+                      {t('pitch.restart')}
                     </Text>
                   </TouchableOpacity>
                 </View>
+
+                {!isTranscribing &&
+                  !transcript.trim() &&
+                  Boolean(recordedBase64) && (
+                    <TouchableOpacity
+                      onPress={handleRetryTranscription}
+                      activeOpacity={0.8}
+                      style={[
+                        styles.retrySttPill,
+                        {
+                          backgroundColor: colors.accentTint,
+                          borderColor: colors.accentBorder,
+                        },
+                      ]}>
+                      <Icon
+                        name="refresh-outline"
+                        size={14}
+                        color={colors.primaryStart}
+                      />
+                      <Text
+                        style={[
+                          styles.retrySttText,
+                          {color: colors.primaryStart},
+                        ]}>
+                        {t('pitch.retryTranscript')}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
 
                 {!isTranscribing && transcript.trim().length > 0 && (
                   <View
@@ -798,7 +857,7 @@ export const PitchTrainerRecordScreen: React.FC<
                         styles.transcriptPreviewLabel,
                         {color: colors.textMuted},
                       ]}>
-                      Spoken Transcript
+                      {t('pitch.spokenTranscript')}
                     </Text>
                     <Text
                       style={[
@@ -829,7 +888,9 @@ export const PitchTrainerRecordScreen: React.FC<
                     <Icon name="sparkles" size={17} color="#FFFFFF" />
                   )}
                   <Text style={styles.analyzeSubmitText}>
-                    {isTranscribing ? 'Processing Audio...' : 'Analyse My Pitch'}
+                    {isTranscribing
+                      ? t('pitch.processingAudio')
+                      : t('pitch.analyseMyPitch')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -854,7 +915,7 @@ export const PitchTrainerRecordScreen: React.FC<
                   color={colors.primaryStart}
                 />
                 <Text style={[styles.outlineTitle, {color: colors.textPrimary}]}>
-                  Pitch Outline
+                  {t('pitch.pitchOutline')}
                 </Text>
               </View>
               <View
@@ -873,7 +934,7 @@ export const PitchTrainerRecordScreen: React.FC<
             <View style={styles.outlineSubRow}>
               <Text
                 style={[styles.outlineSub, {color: colors.textSecondary}]}>
-                Talk about these points in your pitch
+                {t('pitch.talkAboutPoints')}
               </Text>
               <TouchableOpacity
                 onPress={() =>
@@ -886,14 +947,14 @@ export const PitchTrainerRecordScreen: React.FC<
                 }>
                 <Text
                   style={[styles.editNotesLink, {color: colors.primaryStart}]}>
-                  Edit Notes
+                  {t('pitch.editNotes')}
                 </Text>
               </TouchableOpacity>
             </View>
 
             {showNotesDrawer ? (
               <View style={styles.outlineSectionsList}>
-                {PITCH_SECTIONS.map((s, idx) => {
+                {localizedSections.map((s, idx) => {
                   const val = notes[s.key]?.trim();
                   return (
                     <View key={s.key} style={styles.outlineItem}>
@@ -922,7 +983,7 @@ export const PitchTrainerRecordScreen: React.FC<
                       styles.collapseOutlineText,
                       {color: colors.textMuted},
                     ]}>
-                    Hide outline
+                    {t('pitch.hideOutline')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -941,7 +1002,7 @@ export const PitchTrainerRecordScreen: React.FC<
                     styles.expandOutlineText,
                     {color: colors.primaryStart},
                   ]}>
-                  Show 6-Part Pitch Outline
+                  {t('pitch.showOutline')}
                 </Text>
               </TouchableOpacity>
             )}
@@ -971,12 +1032,11 @@ export const PitchTrainerRecordScreen: React.FC<
               <Icon name="mic-off-outline" size={28} color={colors.error} />
             </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
-              Audio Not Detected
+              {t('coach.audioNotDetected')}
             </Text>
             <Text
               style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              {audioNotDetectedReason ||
-                'No clear speech was recognized in your recording. Check your microphone and try again.'}
+              {audioNotDetectedReason || t('pitch.clearSpeechError')}
             </Text>
             <TouchableOpacity
               style={[
@@ -987,7 +1047,9 @@ export const PitchTrainerRecordScreen: React.FC<
                 setShowAudioNotDetectedModal(false);
                 handleConfirmRestart();
               }}>
-              <Text style={styles.modalPrimaryBtnText}>Record Again</Text>
+              <Text style={styles.modalPrimaryBtnText}>
+                {t('coach.recordAgain')}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1016,11 +1078,11 @@ export const PitchTrainerRecordScreen: React.FC<
               />
             </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
-              Discard Current Take?
+              {t('pitch.discardTakeTitle')}
             </Text>
             <Text
               style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              This discards your current recorded take and resets the studio timer.
+              {t('pitch.discardTakeMsg')}
             </Text>
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
@@ -1034,7 +1096,7 @@ export const PitchTrainerRecordScreen: React.FC<
                     styles.modalSecondaryBtnText,
                     {color: colors.textSecondary},
                   ]}>
-                  Keep Take
+                  {t('pitch.keepTake')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -1043,7 +1105,9 @@ export const PitchTrainerRecordScreen: React.FC<
                   {backgroundColor: colors.error},
                 ]}
                 onPress={handleConfirmRestart}>
-                <Text style={styles.modalPrimaryBtnText}>Discard</Text>
+                <Text style={styles.modalPrimaryBtnText}>
+                  {t('common.discard')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1069,11 +1133,11 @@ export const PitchTrainerRecordScreen: React.FC<
               <Icon name="save-outline" size={26} color={colors.warning} />
             </View>
             <Text style={[styles.promptModalTitle, {color: colors.textPrimary}]}>
-              Leave Recording Studio?
+              {t('pitch.leaveStudioTitle')}
             </Text>
             <Text
               style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              Your job role and notes remain safely saved in your drafts.
+              {t('pitch.leaveStudioMsg')}
             </Text>
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
@@ -1087,7 +1151,7 @@ export const PitchTrainerRecordScreen: React.FC<
                     styles.modalSecondaryBtnText,
                     {color: colors.textSecondary},
                   ]}>
-                  Stay
+                  {t('common.stay')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -1099,7 +1163,9 @@ export const PitchTrainerRecordScreen: React.FC<
                   setShowLeaveGuardModal(false);
                   navigation.goBack();
                 }}>
-                <Text style={styles.modalPrimaryBtnText}>Exit Studio</Text>
+                <Text style={styles.modalPrimaryBtnText}>
+                  {t('pitch.exitStudio')}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1290,6 +1356,20 @@ const styles = StyleSheet.create({
   },
   capturedActionsBlock: {
     gap: 10,
+  },
+  retrySttPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+  },
+  retrySttText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
   },
   transcriptPreviewBox: {
     borderRadius: RADIUS.md,

@@ -20,6 +20,11 @@ import {ScoreGauge} from '../components/ScoreGauge';
 import ScreenHeader from '../components/ScreenHeader';
 import Icon from '../components/Icon';
 import {InterviewSessionRecord} from '../types/interview';
+import {useLanguage} from '../context/LanguageContext';
+import {
+  localizeDrillCategory,
+  localizePriorityCode,
+} from '../i18n/helpers';
 
 interface InterviewResultScreenProps {
   route: {
@@ -36,6 +41,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {t} = useLanguage();
   const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
     colors,
     isDark,
@@ -63,7 +69,10 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
   const handleShare = async () => {
     try {
       await Share.share({
-        message: `I just scored ${analysis.overall_score}/100 on my ${analysis.target_role} interview intro pitch drill on PrepRole! Master the 60-90s 'Tell Me About Yourself' question with AI coaching.`,
+        message: t('drills.shareResultMsg', {
+          score: analysis.overall_score,
+          role: analysis.target_role,
+        }),
       });
     } catch (e) {
       console.warn(e);
@@ -72,7 +81,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
 
   const handleCopyRewrite = () => {
     Share.share({
-      title: 'My Gold Standard Intro Script',
+      title: t('drills.goldScriptHeading'),
       message: analysis.ideal_script_rewrite,
     });
   };
@@ -126,32 +135,32 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
       icon: 'layers-outline',
       color: colors.primaryStart,
       score: analysis.breakdown.structure,
-      title: 'Structure',
-      desc: 'Present → Past → Future',
+      title: t('drills.structure'),
+      desc: t('drills.subStruct'),
     },
     {
       icon: 'checkmark-circle-outline',
       color: colors.success,
       score: analysis.breakdown.relevance,
-      title: 'Relevance',
+      title: t('drills.relevance'),
       desc:
         analysis.experience_level === 'fresher'
-          ? 'Project depth & energy'
-          : 'Impact metrics & scope',
+          ? t('drills.subRelFresher')
+          : t('drills.subRelExp'),
     },
     {
       icon: 'volume-high-outline',
       color: colors.warning,
       score: analysis.breakdown.delivery,
-      title: 'Delivery',
-      desc: 'Cadence & confidence',
+      title: t('drills.delivery'),
+      desc: t('drills.subDeliv'),
     },
     {
       icon: 'timer-outline',
       color: colors.accent,
       score: analysis.breakdown.timing,
-      title: 'Timing',
-      desc: '60s–90s sweet spot',
+      title: t('drills.timing'),
+      desc: t('drills.sweetSpotChip'),
     },
   ];
 
@@ -160,7 +169,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Pitch Assessment"
+          title={t('drills.resultHeader')}
           subtitle={analysis.target_role}
           onBack={() => navigation.navigate('DashboardMain')}
           backIcon="close"
@@ -197,8 +206,8 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                     {color: colors.primaryStart},
                   ]}>
                   {analysis.experience_level === 'fresher'
-                    ? 'Fresher Pitch'
-                    : 'Experienced Pitch'}
+                    ? t('drills.fresherPitchTag')
+                    : t('drills.expPitchTag')}
                 </Text>
               </View>
 
@@ -225,8 +234,8 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                     {color: colors.textSecondary},
                   ]}>
                   {analysis.recording_mode === 'video'
-                    ? 'Video & Audio'
-                    : 'Audio Only'}
+                    ? t('drills.videoAudioTag')
+                    : t('drills.audioOnlyTag')}
                 </Text>
               </View>
 
@@ -253,7 +262,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                     {color: isSweetSpot ? colors.success : colors.warning},
                   ]}>
                   {formatDuration(analysis.duration_seconds)}
-                  {isSweetSpot ? ' • Sweet Spot' : ''}
+                  {isSweetSpot ? ` ${t('drills.sweetSpot')}` : ''}
                 </Text>
               </View>
             </View>
@@ -297,7 +306,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                       styles.summaryLabel,
                       {color: colors.primaryStart},
                     ]}>
-                    COACH EVALUATION
+                    {t('drills.coachEvalLabel')}
                   </Text>
                 </View>
                 <Text style={[styles.summaryText, {color: colors.textPrimary}]}>
@@ -345,10 +354,13 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
               ]}>
               {(
                 [
-                  {key: 'recommendations', label: `Coaching (${improvements.length})`},
-                  {key: 'rewrite', label: 'Gold Script'},
-                  {key: 'strengths', label: 'Strengths'},
-                  {key: 'metrics', label: 'Speech'},
+                  {
+                    key: 'recommendations',
+                    label: t('drills.tabCoaching', {count: improvements.length}),
+                  },
+                  {key: 'rewrite', label: t('drills.tabGoldScript')},
+                  {key: 'strengths', label: t('drills.strengths')},
+                  {key: 'metrics', label: t('drills.speechTab')},
                 ] as const
               ).map(tab => {
                 const active = activeTab === tab.key;
@@ -414,8 +426,10 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                             },
                           ]}>
                           {p === 'all'
-                            ? 'All Priorities'
-                            : `${p.toUpperCase()} Priority`}
+                            ? t('drills.allPriorities')
+                            : t('drills.priorityChip', {
+                                priority: localizePriorityCode(p, t),
+                              })}
                         </Text>
                       </TouchableOpacity>
                     );
@@ -426,7 +440,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                   <View style={styles.emptyCard}>
                     <Text
                       style={[styles.emptyText, {color: colors.textSecondary}]}>
-                      No recommendations in this filter.
+                      {t('drills.noRecsFilter')}
                     </Text>
                   </View>
                 ) : (
@@ -453,7 +467,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                                 styles.categoryBadgeText,
                                 {color: colors.textPrimary},
                               ]}>
-                              {imp.category}
+                              {localizeDrillCategory(imp.category, t)}
                             </Text>
                           </View>
 
@@ -467,7 +481,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                                 styles.priorityBadgeText,
                                 {color: pMeta.color},
                               ]}>
-                              {imp.priority.toUpperCase()}
+                              {localizePriorityCode(imp.priority, t)}
                             </Text>
                           </View>
                         </View>
@@ -507,7 +521,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                                 styles.adviceHeaderText,
                                 {color: colors.primaryStart},
                               ]}>
-                              ACTIONABLE TIP
+                              {t('drills.actionableTip')}
                             </Text>
                           </View>
                           <Text
@@ -533,7 +547,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                                 styles.exampleScriptLabel,
                                 {color: colors.success},
                               ]}>
-                              TRY SAYING THIS:
+                              {t('drills.trySaying')}
                             </Text>
                             <Text
                               style={[
@@ -574,7 +588,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                           styles.scriptBadgeText,
                           {color: colors.primaryStart},
                         ]}>
-                        GOLD STANDARD INTRO
+                        {t('drills.goldScriptTitle')}
                       </Text>
                     </View>
 
@@ -598,7 +612,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                           styles.copyBtnText,
                           {color: colors.textPrimary},
                         ]}>
-                        Share
+                        {t('common.share')}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -623,7 +637,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                         styles.scriptFooterText,
                         {color: colors.textSecondary},
                       ]}>
-                      Read aloud at ~130 WPM (~70–80 seconds total).
+                      {t('drills.readAloudHint')}
                     </Text>
                   </View>
                 </View>
@@ -643,7 +657,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                           styles.takeawaysTitle,
                           {color: colors.textPrimary},
                         ]}>
-                        Key Takeaways for Next Drill
+                        {t('drills.keyTakeaways')}
                       </Text>
                       {analysis.key_takeaways.map((takeaway, idx) => (
                         <View key={idx} style={styles.takeawayItem}>
@@ -705,7 +719,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                   <View style={styles.emptyCard}>
                     <Text
                       style={[styles.emptyText, {color: colors.textSecondary}]}>
-                      Solid foundations established in this pitch drill.
+                      {t('drills.solidFoundations')}
                     </Text>
                   </View>
                 )}
@@ -734,7 +748,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                         styles.metricCardTitle,
                         {color: colors.textPrimary},
                       ]}>
-                      Speaking Cadence & Pacing
+                      {t('drills.cadenceTitle')}
                     </Text>
                   </View>
                   <Text
@@ -749,7 +763,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                       styles.metricDesc,
                       {color: colors.textSecondary},
                     ]}>
-                    Ideal speaking speed is 120–150 words per minute to maintain clarity and executive composure.
+                    {t('drills.cadenceIdeal')}
                   </Text>
                 </View>
 
@@ -772,7 +786,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                         styles.metricCardTitle,
                         {color: colors.textPrimary},
                       ]}>
-                      Detected Filler Words
+                      {t('drills.fillerTitle')}
                     </Text>
                   </View>
 
@@ -817,7 +831,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                         styles.noFillerText,
                         {color: colors.success},
                       ]}>
-                      No noticeable filler words detected! Outstanding clarity.
+                      {t('drills.noFillers')}
                     </Text>
                   )}
                 </View>
@@ -846,7 +860,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
               end={{x: 1, y: 0}}>
               <Icon name="refresh-circle" size={21} color="#FFFFFF" />
               <Text style={styles.practiceBtnText}>
-                Practice Another Intro
+                {t('drills.practiceAnotherIntro')}
               </Text>
             </LinearGradient>
           </TouchableOpacity>

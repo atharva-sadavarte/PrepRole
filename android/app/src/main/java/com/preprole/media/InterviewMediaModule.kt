@@ -16,6 +16,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Base64
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.BaseActivityEventListener
@@ -26,14 +27,20 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.WritableNativeMap
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.Locale
+import java.util.UUID
 
 class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
 
     private var mediaRecorder: MediaRecorder? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var speechAudioPlayer: MediaPlayer? = null
+    private var pendingSpeechAudioPromise: Promise? = null
+    private var speechTempFile: File? = null
+    private var pendingTtsPromise: Promise? = null
     private var textToSpeech: TextToSpeech? = null
     private var isTtsInitialized: Boolean = false
     private var currentAudioFile: File? = null
@@ -111,22 +118,106 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
         initTts(null)
     }
 
+    override fun invalidate() {
+        super.invalidate()
+        try {
+            textToSpeech?.stop()
+        } catch (e: Exception) {}
+        stopSpeechAudioInternal(resolvePending = false)
+    }
+
+    private fun resolveIndianSpeechLocale(languageTag: String): Locale {
+        val cleaned = languageTag.trim()
+        if (cleaned.isEmpty() || cleaned.lowercase(Locale.ROOT).startsWith("en")) {
+            return Locale("en", "IN")
+        }
+        return try {
+            val parsed = Locale.forLanguageTag(cleaned)
+            if (parsed.language.isNullOrEmpty()) Locale("en", "IN") else parsed
+        } catch (e: Exception) {
+            Locale("en", "IN")
+        }
+    }
+
+    private fun selectMaleIndianVoice(tts: TextToSpeech, targetLocale: Locale): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            return false
+        }
+        return try {
+            val voices = tts.voices ?: return false
+            val targetLang = targetLocale.language.lowercase(Locale.ROOT)
+            val targetCountry = targetLocale.country.uppercase(Locale.ROOT)
+            val femaleTokens = listOf(
+                "#female", "female", "-f-", "_f_", "ahp", "cxx", "cfa",
+                "hif", "enf", "mrf", "taf", "tef", "bnf", "guf", "knf", "mlf", "paf"
+            )
+            val maleTokens = listOf(
+                "#male", "male", "-m-", "_m_", "ene", "end", "hie", "hid",
+                "cfn", "mrm", "tad", "ted", "bnd", "gud", "knd", "mld", "pad"
+            )
+
+            var bestVoice: Voice? = null
+            var bestScore = Int.MIN_VALUE
+            var bestIsExplicitMale = false
+
+            for (voice in voices) {
+                val vLang = voice.locale?.language?.lowercase(Locale.ROOT) ?: continue
+                if (vLang != targetLang) continue
+
+                val name = voice.name.lowercase(Locale.ROOT)
+                val isFemale = femaleTokens.any { name.contains(it) }
+                if (isFemale) continue
+
+                val isMale = maleTokens.any { name.contains(it) }
+                var score = 100
+                if (isMale) score += 1000
+                val vCountry = voice.locale?.country?.uppercase(Locale.ROOT) ?: ""
+                if (vCountry == "IN" || (targetCountry.isNotEmpty() && vCountry == targetCountry)) {
+                    score += 300
+                }
+                if (voice.quality >= Voice.QUALITY_VERY_HIGH) {
+                    score += 300
+                } else if (voice.quality >= Voice.QUALITY_HIGH) {
+                    score += 220
+                } else if (voice.quality >= Voice.QUALITY_NORMAL) {
+                    score += 80
+                }
+                if (score > bestScore) {
+                    bestScore = score
+                    bestVoice = voice
+                    bestIsExplicitMale = isMale
+                }
+            }
+
+            if (bestVoice != null) {
+                tts.voice = bestVoice
+                bestIsExplicitMale
+            } else {
+                false
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     private fun initTts(onReady: (() -> Unit)?) {
         try {
             textToSpeech = TextToSpeech(reactContext.applicationContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     isTtsInitialized = true
                     try {
-                        textToSpeech?.language = Locale.US
+                        val indianEnglish = Locale("en", "IN")
+                        textToSpeech?.language = indianEnglish
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                             val attrs = AudioAttributes.Builder()
                                 .setUsage(AudioAttributes.USAGE_MEDIA)
                                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                                 .build()
                             textToSpeech?.setAudioAttributes(attrs)
+                            textToSpeech?.let { selectMaleIndianVoice(it, indianEnglish) }
                         }
-                        textToSpeech?.setSpeechRate(0.83f)
-                        textToSpeech?.setPitch(1.0f)
+                        textToSpeech?.setSpeechRate(0.95f)
+                        textToSpeech?.setPitch(0.98f)
                     } catch (e: Exception) {}
                     onReady?.invoke()
                 } else {
@@ -455,16 +546,25 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
 
     private fun speakTextInternal(text: String, languageTag: String, speechRate: Float, promise: Promise) {
         Handler(Looper.getMainLooper()).post {
+            stopSpeechAudioInternal(resolvePending = true)
+            pendingTtsPromise?.let { prev ->
+                val cancelled = WritableNativeMap()
+                cancelled.putBoolean("success", true)
+                cancelled.putBoolean("interrupted", true)
+                prev.resolve(cancelled)
+                pendingTtsPromise = null
+            }
+
             val doSpeak = {
                 val tts = textToSpeech
                 if (tts == null) {
                     promise.reject("ERR_TTS_UNAVAILABLE", "TextToSpeech engine is not available")
                 } else {
+                    val targetLocale = resolveIndianSpeechLocale(languageTag)
                     try {
-                        val locale = if (languageTag.isNotEmpty()) Locale.forLanguageTag(languageTag) else Locale.US
-                        tts.language = locale
+                        tts.language = targetLocale
                     } catch (e: Exception) {
-                        tts.language = Locale.US
+                        tts.language = Locale("en", "IN")
                     }
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -474,30 +574,43 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
                             .build()
                         tts.setAudioAttributes(attrs)
                     }
-                    tts.setSpeechRate(speechRate)
-                    tts.setPitch(1.0f)
+                    val matchedMale = selectMaleIndianVoice(tts, targetLocale)
+                    val naturalRate = (speechRate * 1.14f).coerceIn(0.85f, 1.35f)
+                    tts.setSpeechRate(naturalRate)
+                    // Avoid aggressive pitch shifting on Android TTS, which introduces robotic artifacts
+                    tts.setPitch(if (matchedMale) 0.98f else 0.93f)
 
                     val utteranceId = "utterance_${System.currentTimeMillis()}"
                     var isResolved = false
+                    pendingTtsPromise = promise
+
+                    fun resolveOnce(isError: Boolean = false, errorMsg: String? = null) {
+                        if (isResolved) return
+                        isResolved = true
+                        if (pendingTtsPromise === promise) {
+                            pendingTtsPromise = null
+                        }
+                        if (isError) {
+                            promise.reject("ERR_TTS_PLAY", errorMsg ?: "TTS playback failed")
+                        } else {
+                            val map = WritableNativeMap()
+                            map.putBoolean("success", true)
+                            map.putString("utteranceId", utteranceId)
+                            promise.resolve(map)
+                        }
+                    }
 
                     tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String?) {}
                         override fun onDone(id: String?) {
-                            if (!isResolved && id == utteranceId) {
-                                isResolved = true
-                                val map = WritableNativeMap()
-                                map.putBoolean("success", true)
-                                map.putString("utteranceId", utteranceId)
-                                Handler(Looper.getMainLooper()).post {
-                                    promise.resolve(map)
-                                }
+                            if (id == utteranceId) {
+                                Handler(Looper.getMainLooper()).post { resolveOnce(isError = false) }
                             }
                         }
                         override fun onError(id: String?) {
-                            if (!isResolved && id == utteranceId) {
-                                isResolved = true
+                            if (id == utteranceId) {
                                 Handler(Looper.getMainLooper()).post {
-                                    promise.reject("ERR_TTS_PLAY", "TTS playback failed for $id")
+                                    resolveOnce(isError = true, errorMsg = "TTS playback failed for $id")
                                 }
                             }
                         }
@@ -506,21 +619,12 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
                     tts.stop()
                     val res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                     if (res != TextToSpeech.SUCCESS) {
-                        if (!isResolved) {
-                            isResolved = true
-                            promise.reject("ERR_TTS_QUEUE", "Failed to queue TTS utterance (code $res)")
-                        }
+                        resolveOnce(isError = true, errorMsg = "Failed to queue TTS utterance (code $res)")
                     } else {
                         // Safety fallback timer if onDone is not invoked by engine
                         val timeoutMs = Math.max(7000L, (text.length * 140).toLong())
                         Handler(Looper.getMainLooper()).postDelayed({
-                            if (!isResolved) {
-                                isResolved = true
-                                val map = WritableNativeMap()
-                                map.putBoolean("success", true)
-                                map.putString("utteranceId", utteranceId)
-                                promise.resolve(map)
-                            }
+                            resolveOnce(isError = false)
                         }, timeoutMs)
                     }
                 }
@@ -536,13 +640,124 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
+    private fun stopSpeechAudioInternal(resolvePending: Boolean) {
+        try {
+            speechAudioPlayer?.stop()
+        } catch (e: Exception) {}
+        try {
+            speechAudioPlayer?.release()
+        } catch (e: Exception) {}
+        speechAudioPlayer = null
+
+        try {
+            speechTempFile?.delete()
+        } catch (e: Exception) {}
+        speechTempFile = null
+
+        val pending = pendingSpeechAudioPromise
+        pendingSpeechAudioPromise = null
+        if (resolvePending && pending != null) {
+            val map = WritableNativeMap()
+            map.putBoolean("success", true)
+            map.putBoolean("stopped", true)
+            pending.resolve(map)
+        }
+    }
+
+    @ReactMethod
+    fun playAudioBase64(base64Audio: String, fileExtension: String, promise: Promise) {
+        Handler(Looper.getMainLooper()).post {
+            try {
+                textToSpeech?.stop()
+                pendingTtsPromise?.let { prev ->
+                    val cancelled = WritableNativeMap()
+                    cancelled.putBoolean("success", true)
+                    cancelled.putBoolean("interrupted", true)
+                    prev.resolve(cancelled)
+                    pendingTtsPromise = null
+                }
+                stopSpeechAudioInternal(resolvePending = true)
+
+                val decoded = Base64.decode(base64Audio, Base64.DEFAULT)
+                if (decoded.isEmpty()) {
+                    promise.reject("ERR_AUDIO_EMPTY", "Empty audio payload")
+                    return@post
+                }
+
+                val safeExt = fileExtension.trim().lowercase(Locale.ROOT)
+                    .replace(Regex("[^a-z0-9]"), "")
+                    .ifEmpty { "wav" }
+                val outFile = File(reactContext.cacheDir, "tts_${UUID.randomUUID()}.$safeExt")
+                FileOutputStream(outFile).use { fos ->
+                    fos.write(decoded)
+                }
+
+                val player = MediaPlayer()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    val attrs = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                    player.setAudioAttributes(attrs)
+                } else {
+                    @Suppress("DEPRECATION")
+                    player.setAudioStreamType(AudioManager.STREAM_MUSIC)
+                }
+
+                speechAudioPlayer = player
+                speechTempFile = outFile
+                pendingSpeechAudioPromise = promise
+
+                player.setOnCompletionListener {
+                    Handler(Looper.getMainLooper()).post {
+                        val p = pendingSpeechAudioPromise
+                        stopSpeechAudioInternal(resolvePending = false)
+                        if (p != null) {
+                            val map = WritableNativeMap()
+                            map.putBoolean("success", true)
+                            p.resolve(map)
+                        }
+                    }
+                }
+                player.setOnErrorListener { _, what, extra ->
+                    Handler(Looper.getMainLooper()).post {
+                        val p = pendingSpeechAudioPromise
+                        stopSpeechAudioInternal(resolvePending = false)
+                        p?.reject("ERR_AUDIO_PLAY", "MediaPlayer speech error ($what/$extra)")
+                    }
+                    true
+                }
+
+                player.setDataSource(outFile.absolutePath)
+                player.prepare()
+                player.start()
+            } catch (e: Exception) {
+                val p = pendingSpeechAudioPromise
+                stopSpeechAudioInternal(resolvePending = false)
+                if (p === promise || p == null) {
+                    promise.reject("ERR_AUDIO_PLAY", e.message, e)
+                }
+            }
+        }
+    }
+
     @ReactMethod
     fun stopSpeech(promise: Promise) {
-        try {
-            textToSpeech?.stop()
-            promise.resolve(true)
-        } catch (e: Exception) {
-            promise.reject("ERR_TTS_STOP", e.message, e)
+        Handler(Looper.getMainLooper()).post {
+            try {
+                textToSpeech?.stop()
+                pendingTtsPromise?.let { prev ->
+                    val map = WritableNativeMap()
+                    map.putBoolean("success", true)
+                    map.putBoolean("stopped", true)
+                    prev.resolve(map)
+                    pendingTtsPromise = null
+                }
+                stopSpeechAudioInternal(resolvePending = true)
+                promise.resolve(true)
+            } catch (e: Exception) {
+                promise.reject("ERR_TTS_STOP", e.message, e)
+            }
         }
     }
 }

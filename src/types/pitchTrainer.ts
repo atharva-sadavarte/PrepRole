@@ -77,6 +77,8 @@ export interface PitchAnalysisResult {
   strengths: string[];
   improvements: string[];
   idealPitchScript: string;
+  pacingWpm?: number;
+  fillerWords?: {word: string; count: number}[];
 }
 
 export interface PersonalPitch {

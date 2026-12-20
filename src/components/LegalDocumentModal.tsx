@@ -13,6 +13,7 @@ import {
 import LinearGradient from './LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
+import {useLanguage} from '../context/LanguageContext';
 import {SPACING, RADIUS, FONTS} from '../lib/theme';
 import Icon from './Icon';
 import {
@@ -36,6 +37,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const {colors} = useTheme();
+  const {t} = useLanguage();
 
   const isPrivacy = type === 'privacy';
   const data = isPrivacy ? PRIVACY_POLICY_DATA : TERMS_OF_SERVICE_DATA;
@@ -48,9 +50,9 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
       await Linking.openURL(externalUrl);
     } catch {
       Alert.alert(
-        'Unable to Open Browser',
-        `Please open this link in your browser:\n\n${externalUrl}`,
-        [{text: 'OK'}],
+        t('legal.unableBrowser'),
+        t('legal.unableBrowserMsg', {url: externalUrl}),
+        [{text: t('common.ok')}],
       );
     }
   };
@@ -88,10 +90,10 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
             <Text
               style={[styles.headerTitle, {color: colors.textPrimary}]}
               numberOfLines={1}>
-              {data.title}
+              {isPrivacy ? t('legal.privacyTitle') : t('legal.termsTitle')}
             </Text>
             <Text style={[styles.headerSubtitle, {color: colors.textMuted}]}>
-              Effective {data.effectiveDate}
+              {t('legal.effectivePrefix', {date: data.effectiveDate})}
             </Text>
           </View>
 
@@ -111,7 +113,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
               style={{marginRight: 4}}
             />
             <Text style={[styles.openDocText, {color: colors.primaryStart}]}>
-              Doc
+              {t('legal.docShort')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -149,11 +151,11 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
             <View style={styles.calloutTextContainer}>
               <Text
                 style={[styles.calloutTitle, {color: colors.textPrimary}]}>
-                Official Google Document
+                {t('legal.officialDoc')}
               </Text>
               <Text
                 style={[styles.calloutSubtitle, {color: colors.textSecondary}]}>
-                Tap to view the live, verified document in Google Docs.
+                {t('legal.tapToView')}
               </Text>
             </View>
             <Icon
@@ -203,7 +205,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                   style={{marginRight: 8}}
                 />
                 <Text style={styles.browserButtonText}>
-                  Open in Google Docs
+                  {t('legal.openDocs')}
                 </Text>
               </LinearGradient>
             </TouchableOpacity>
@@ -218,7 +220,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                 },
               ]}>
               <Text style={[styles.doneButtonText, {color: colors.textPrimary}]}>
-                Close
+                {t('common.close')}
               </Text>
             </TouchableOpacity>
           </View>

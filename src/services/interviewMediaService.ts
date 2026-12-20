@@ -1,4 +1,8 @@
 import {NativeModules, Platform, PermissionsAndroid} from 'react-native';
+import {synthesizeIndianMaleWav} from './indianSpeechService';
+
+let activeSpeechSession = 0;
+let activeSpeechAbortController: AbortController | null = null;
 
 function getMediaModule() {
   return NativeModules.InterviewMediaModule;
@@ -257,8 +261,10 @@ export async function captureNativeVideo(
 }
 
 /**
- * Speaks question text using native TTS engine (Android TextToSpeech / iOS AVSpeechSynthesizer).
- * Default speechRate = 0.83 provides a calm, clear interviewer cadence.
+ * Speaks question or model answer text using a realistic Indian-accented male voice
+ * across all supported languages:
+ * 1) Gemini neural TTS (Indian male accent -> native WAV playback) when online & supported.
+ * 2) Upgraded native on-device Indian male TTS (Android TextToSpeech / iOS AVSpeechSynthesizer).
  */
 export async function speakQuestionText(
   text: string,
@@ -266,6 +272,53 @@ export async function speakQuestionText(
   speechRate: number = 0.83,
 ): Promise<boolean> {
   const mod = getMediaModule();
+  const sessionId = ++activeSpeechSession;
+  if (activeSpeechAbortController) {
+    activeSpeechAbortController.abort();
+    activeSpeechAbortController = null;
+  }
+
+  // Prefer realistic neural Indian male speech when native WAV base64 player is available
+  if (mod?.playAudioBase64) {
+    const controller = new AbortController();
+    activeSpeechAbortController = controller;
+    try {
+      const wavBase64 = await synthesizeIndianMaleWav(
+        text,
+        languageTag,
+        controller.signal,
+      );
+      if (sessionId !== activeSpeechSession || controller.signal.aborted) {
+        return false;
+      }
+      if (wavBase64) {
+        const res = await mod.playAudioBase64(wavBase64, 'wav');
+        if (sessionId !== activeSpeechSession) {
+          return false;
+        }
+        if (res?.success) {
+          return true;
+        }
+      }
+    } catch (e) {
+      if (sessionId !== activeSpeechSession) {
+        return false;
+      }
+      console.warn(
+        'Neural Indian male speech playback failed, falling back to native TTS:',
+        e,
+      );
+    } finally {
+      if (activeSpeechAbortController === controller) {
+        activeSpeechAbortController = null;
+      }
+    }
+  }
+
+  if (sessionId !== activeSpeechSession) {
+    return false;
+  }
+
   if (mod?.speakTextWithRate) {
     try {
       const res = await mod.speakTextWithRate(text, languageTag, speechRate);
@@ -278,37 +331,31 @@ export async function speakQuestionText(
     }
   }
 
+  if (sessionId !== activeSpeechSession) {
+    return false;
+  }
+
   if (mod?.speakText) {
     try {
       const res = await mod.speakText(text, languageTag);
       if (res?.success) return true;
     } catch (e) {
-      console.warn(
-        'Native speakText failed, falling back to audio playback stream:',
-        e,
-      );
+      console.warn('Native speakText failed:', e);
     }
-  }
-
-  try {
-    const langCode = languageTag.split('-')[0] || 'en';
-    const cleanText = encodeURIComponent(text.substring(0, 180));
-    const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${langCode}&client=tw-ob&q=${cleanText}`;
-    if (mod?.startAudioPlayback) {
-      const res = await mod.startAudioPlayback(ttsUrl);
-      return Boolean(res?.playing);
-    }
-  } catch (err) {
-    console.warn('Google TTS audio playback failed:', err);
   }
 
   return false;
 }
 
 /**
- * Stops question speech playback.
+ * Stops question speech playback and aborts any in-flight neural synthesis.
  */
 export async function stopQuestionSpeech(): Promise<void> {
+  activeSpeechSession++;
+  if (activeSpeechAbortController) {
+    activeSpeechAbortController.abort();
+    activeSpeechAbortController = null;
+  }
   const mod = getMediaModule();
   if (mod?.stopSpeech) {
     try {

@@ -12,6 +12,7 @@ import WadhwaniBackdrop, {
 } from '../../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
+import {useLanguage} from '../../context/LanguageContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
 import ScreenHeader from '../../components/ScreenHeader';
 import Icon from '../../components/Icon';
@@ -35,6 +36,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {t} = useLanguage();
   const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
     colors,
     isDark,
@@ -78,8 +80,12 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Attempt History"
-          subtitle={`${jobRole}${roundNumber ? ` • Round ${roundNumber}` : ''}`}
+          title={t('coach.attemptHistoryTitle')}
+          subtitle={
+            roundNumber
+              ? t('coach.roundSubtitle', {role: jobRole, round: roundNumber})
+              : jobRole
+          }
           onBack={() => navigation.goBack()}
         />
 
@@ -111,10 +117,10 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                 <Icon name="time-outline" size={28} color={colors.accent} />
               </View>
               <Text style={[styles.emptyTitle, {color: colors.textPrimary}]}>
-                No attempt history yet
+                {t('coach.noAttemptHistory')}
               </Text>
               <Text style={[styles.emptySub, {color: colors.textSecondary}]}>
-                Your scored voice recordings and AI feedback will appear here.
+                {t('coach.noAttemptHistorySub')}
               </Text>
             </View>
           ) : (
@@ -133,7 +139,10 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                         styles.attemptRoundTitle,
                         {color: colors.textPrimary},
                       ]}>
-                      Round {att.roundNumber} Attempt #{attempts.length - idx}
+                      {t('coach.attemptNumLabel', {
+                        round: att.roundNumber,
+                        num: attempts.length - idx,
+                      })}
                     </Text>
                     <Text
                       style={[styles.attemptDate, {color: colors.textMuted}]}>
@@ -190,9 +199,9 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
 
                 <View style={styles.ratingsRow}>
                   {[
-                    `Structure ${att.ratings.structure.toFixed(1)}`,
-                    `Relevance ${att.ratings.relevance.toFixed(1)}`,
-                    `Delivery ${att.ratings.delivery.toFixed(1)}`,
+                    t('coach.evalStructure') + ` ${att.ratings.structure.toFixed(1)}`,
+                    t('coach.evalRelevance') + ` ${att.ratings.relevance.toFixed(1)}`,
+                    t('coach.evalDelivery') + ` ${att.ratings.delivery.toFixed(1)}`,
                   ].map(pill => (
                     <View
                       key={pill}

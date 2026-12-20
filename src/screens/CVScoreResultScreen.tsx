@@ -7,6 +7,7 @@ import {
   ScrollView,
   StatusBar,
   Share,
+  ActivityIndicator,
 } from 'react-native';
 import WadhwaniBackdrop, {
   getWadhwaniSurface,
@@ -14,10 +15,15 @@ import WadhwaniBackdrop, {
 import LinearGradient from '../components/LinearGradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { RADIUS, SPACING, ICON_SIZES, FONTS } from '../lib/theme';
 import { ScoreGauge } from '../components/ScoreGauge';
 import { RecommendationCard } from '../components/RecommendationCard';
 import { openResumeInViewer } from '../services/resumeService';
+import {
+  generateTailoredBullets,
+  TailoredBulletItem,
+} from '../services/aiService';
 import { ResumeAnalysisRecord, PriorityLevel } from '../types/resume';
 import { useQuota } from '../context/QuotaContext';
 import PaywallModal from '../components/PaywallModal';
@@ -39,6 +45,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
+  const { language: appLanguage, t } = useLanguage();
   const {
     isPro,
     creditsRemaining,
@@ -56,6 +63,26 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
     'all',
   );
   const [completedMap, setCompletedMap] = useState<Record<string, boolean>>({});
+  const [tailoredBullets, setTailoredBullets] = useState<TailoredBulletItem[]>(
+    [],
+  );
+  const [generatingBullets, setGeneratingBullets] = useState(false);
+
+  const handleGenerateBullets = async () => {
+    setGeneratingBullets(true);
+    try {
+      const items = await generateTailoredBullets({
+        targetRole: analysis.target_role,
+        missingSkills: analysis.skills_missing || [],
+        matchedSkills: analysis.skills_matched || [],
+        jobDescription: analysis.job_description,
+        language: appLanguage,
+      });
+      setTailoredBullets(items);
+    } finally {
+      setGeneratingBullets(false);
+    }
+  };
 
   const toggleComplete = (id: string) => {
     setCompletedMap(prev => ({
@@ -67,7 +94,10 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
   const handleShare = async () => {
     try {
       await Share.share({
-        message: `My resume scored ${analysis.overall_score}/100 for "${analysis.target_role}" on PrepRole! Benchmark your CV against ATS standards.`,
+        message: t('cvResult.shareMsg', {
+          score: analysis.overall_score,
+          role: analysis.target_role,
+        }),
       });
     } catch (e) {
       console.error(e);
@@ -100,37 +130,37 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
   const getPriorityMeta = (p: string) => {
     switch (p) {
       case 'high':
-        return { color: colors.error, label: 'Critical' };
+        return { color: colors.error, label: t('cvResult.priorityHigh') };
       case 'medium':
-        return { color: colors.warning, label: 'Recommended' };
+        return { color: colors.warning, label: t('cvResult.priorityMedium') };
       case 'low':
-        return { color: colors.success, label: 'Polish' };
+        return { color: colors.success, label: t('cvResult.priorityLow') };
       default:
-        return { color: colors.textSecondary, label: 'All' };
+        return { color: colors.textSecondary, label: t('cvResult.priorityAll') };
     }
   };
 
   const pillars = [
     {
-      label: 'Role Fit',
+      label: t('cvResult.roleFit'),
       val: analysis.breakdown?.relevance || 0,
       icon: 'compass-outline',
       color: colors.accent,
     },
     {
-      label: 'Skills',
+      label: t('cvResult.skillsMetric'),
       val: analysis.breakdown?.skills || 0,
       icon: 'hardware-chip-outline',
       color: colors.primaryStart,
     },
     {
-      label: 'Impact',
+      label: t('cvResult.impactMetric'),
       val: analysis.breakdown?.impact || 0,
       icon: 'trending-up-outline',
       color: colors.success,
     },
     {
-      label: 'ATS',
+      label: t('cvResult.atsMetric'),
       val: analysis.breakdown?.ats || 0,
       icon: 'document-text-outline',
       color: colors.warning,
@@ -164,7 +194,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Analysis Report"
+          title={t('cvResult.headerTitle')}
           onBack={() => navigation.goBack()}
           rightSlot={shareButton}
         />
@@ -195,7 +225,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
               ]}>
               <Icon name="briefcase-outline" size={11} color={colors.accent} />
               <Text style={[styles.roleLabel, { color: colors.accent }]}>
-                TARGET ROLE BENCHMARK
+                {t('cvResult.targetBenchmark')}
               </Text>
             </View>
 
@@ -230,7 +260,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     <Icon name="eye-outline" size={12} color={colors.accent} />
                     <Text
                       style={[styles.previewBadgeText, { color: colors.accent }]}>
-                      View PDF
+                      {t('cvResult.viewPdf')}
                     </Text>
                   </TouchableOpacity>
                 ) : null}
@@ -299,7 +329,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
               <View style={styles.summaryHeader}>
                 <Icon name="sparkles" size={13} color={colors.primaryStart} />
                 <Text style={[styles.summaryTitle, { color: colors.primaryStart }]}>
-                  AI EXECUTIVE SUMMARY
+                  {t('cvResult.aiSummary')}
                 </Text>
               </View>
               <Text style={[styles.summaryText, { color: colors.textPrimary }]}>
@@ -318,19 +348,19 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
               [
                 {
                   key: 'recommendations',
-                  label: `Tips (${improvements.length})`,
+                  label: t('cvResult.tabRoadmap', { count: improvements.length }),
                   icon: 'bulb-outline',
                   activeIcon: 'bulb-outline',
                 },
                 {
                   key: 'skills',
-                  label: 'Skills',
+                  label: t('cvResult.tabSkills'),
                   icon: 'flash-outline',
                   activeIcon: 'flash-outline',
                 },
                 {
                   key: 'strengths',
-                  label: 'Strengths',
+                  label: t('drills.strengths'),
                   icon: 'star-outline',
                   activeIcon: 'star-outline',
                 },
@@ -382,10 +412,13 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                 <View style={styles.progressLabelRow}>
                   <Text
                     style={[styles.progressText, { color: colors.textPrimary }]}>
-                    Action Plan Progress
+                    {t('cvResult.actionPlanProgress')}
                   </Text>
                   <Text style={[styles.progressCount, { color: colors.accent }]}>
-                    {completedCount} / {totalCount} done
+                    {t('cvResult.doneProgress', {
+                      completed: completedCount,
+                      total: totalCount,
+                    })}
                   </Text>
                 </View>
                 <View
@@ -494,7 +527,9 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     color={colors.success}
                   />
                   <Text style={[styles.skillsTitle, { color: colors.success }]}>
-                    Matched Skills ({analysis.skills_matched?.length || 0})
+                    {t('cvResult.matchedCountTitle', {
+                      count: analysis.skills_matched?.length || 0,
+                    })}
                   </Text>
                 </View>
                 <Text
@@ -502,7 +537,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     styles.skillsSubtitle,
                     { color: colors.textSecondary },
                   ]}>
-                  Identified in your CV matching requirements for this role:
+                  {t('cvResult.matchedSub')}
                 </Text>
                 <View style={styles.skillsChips}>
                   {analysis.skills_matched?.length ? (
@@ -529,7 +564,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     ))
                   ) : (
                     <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                      No matched skills detected.
+                      {t('cvResult.noMatched')}
                     </Text>
                   )}
                 </View>
@@ -551,7 +586,9 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     color={colors.warning}
                   />
                   <Text style={[styles.skillsTitle, { color: colors.warning }]}>
-                    Recommended to Add ({analysis.skills_missing?.length || 0})
+                    {t('cvResult.missingCountTitle', {
+                      count: analysis.skills_missing?.length || 0,
+                    })}
                   </Text>
                 </View>
                 <Text
@@ -559,7 +596,9 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     styles.skillsSubtitle,
                     { color: colors.textSecondary },
                   ]}>
-                  Frequently requested for {analysis.target_role} but missing from your CV:
+                  {t('cvResult.missingForRoleSub', {
+                    role: analysis.target_role,
+                  })}
                 </Text>
                 <View style={styles.skillsChips}>
                   {analysis.skills_missing?.length ? (
@@ -586,10 +625,122 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     ))
                   ) : (
                     <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                      No missing skills detected. Great job!
+                      {t('cvResult.noMissing')}
                     </Text>
                   )}
                 </View>
+              </View>
+
+              {/* JD Metric Bullet Tailor (Before -> After) */}
+              <View
+                style={[
+                  styles.skillsCard,
+                  cardShadowStyle,
+                  {
+                    backgroundColor: cardSurface,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <View style={styles.bulletToolHeader}>
+                  <View style={styles.bulletToolTitleRow}>
+                    <Icon
+                      name="sparkles"
+                      size={ICON_SIZES.sm}
+                      color={colors.primaryStart}
+                    />
+                    <Text
+                      style={[
+                        styles.bulletToolTitle,
+                        { color: colors.textPrimary },
+                      ]}>
+                      {t('cvResult.bulletRewriterTitle')}
+                    </Text>
+                  </View>
+                </View>
+                <Text
+                  style={[
+                    styles.skillsSubtitle,
+                    { color: colors.textSecondary },
+                  ]}>
+                  {t('cvResult.bulletRewriterRoleSub', {
+                    role: analysis.target_role,
+                  })}
+                </Text>
+
+                <TouchableOpacity
+                  onPress={handleGenerateBullets}
+                  disabled={generatingBullets}
+                  activeOpacity={0.85}
+                  style={[
+                    styles.generateBulletsBtn,
+                    { backgroundColor: colors.primaryStart },
+                  ]}>
+                  {generatingBullets ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Icon name="create-outline" size={16} color="#FFFFFF" />
+                      <Text style={styles.generateBulletsBtnText}>
+                        {tailoredBullets.length > 0
+                          ? t('cvResult.regenerateBullets')
+                          : t('cvResult.generateBullets')}
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                {tailoredBullets.map((item, idx) => (
+                  <View
+                    key={`${item.focusSkill}-${idx}`}
+                    style={[
+                      styles.tailoredBulletCard,
+                      {
+                        backgroundColor: colors.bgInput,
+                        borderColor: colors.border,
+                      },
+                    ]}>
+                    <View style={styles.tailoredBulletTop}>
+                      <View
+                        style={[
+                          styles.tailoredSkillPill,
+                          { backgroundColor: colors.accentTint },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.tailoredSkillText,
+                            { color: colors.primaryStart },
+                          ]}>
+                          +{item.focusSkill}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() =>
+                          Share.share({ message: item.afterMetricBullet })
+                        }
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                        <Icon
+                          name="share-outline"
+                          size={15}
+                          color={colors.primaryStart}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                    <Text
+                      style={[
+                        styles.beforeBulletText,
+                        { color: colors.textMuted },
+                      ]}>
+                      {t('cvResult.beforeColon')} {item.beforeExample}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.afterBulletText,
+                        { color: colors.textPrimary },
+                      ]}>
+                      {t('cvResult.afterColon')} {item.afterMetricBullet}
+                    </Text>
+                  </View>
+                ))}
               </View>
             </View>
           )}
@@ -619,7 +770,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                       styles.strengthsTitle,
                       { color: colors.textPrimary },
                     ]}>
-                    What Stood Out
+                    {t('cvResult.whatStoodOut')}
                   </Text>
                 </View>
                 <Text
@@ -627,7 +778,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     styles.strengthsSubtitle,
                     { color: colors.textSecondary },
                   ]}>
-                  Keep these strong elements intact when revising your resume:
+                  {t('cvResult.keepIntact')}
                 </Text>
                 {analysis.strengths?.map((str, idx) => (
                   <View
@@ -672,7 +823,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                 end={{ x: 1, y: 0 }}>
                 <Icon name="chatbubbles" size={18} color="#FFFFFF" />
                 <Text style={styles.interviewButtonText}>
-                  Practice Interview for This Role
+                  {t('cvResult.practiceRole')}
                 </Text>
                 <Icon name="arrow-forward" size={17} color="#FFFFFF" />
               </LinearGradient>
@@ -696,7 +847,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                     styles.secondaryActionText,
                     { color: colors.textPrimary },
                   ]}>
-                  Scan Updated CV
+                  {t('cvResult.scanUpdated')}
                 </Text>
               </TouchableOpacity>
 
@@ -717,7 +868,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                       styles.secondaryActionText,
                       { color: colors.accent },
                     ]}>
-                    View PDF
+                    {t('cvResult.viewPdf')}
                   </Text>
                 </TouchableOpacity>
               ) : null}
@@ -988,6 +1139,67 @@ const styles = StyleSheet.create({
   emptyText: {
     fontFamily: FONTS.italic,
     fontSize: 12.5,
+  },
+  bulletToolHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  bulletToolTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  bulletToolTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 15,
+  },
+  generateBulletsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    height: 42,
+    borderRadius: RADIUS.md,
+    marginBottom: SPACING.sm + 2,
+  },
+  generateBulletsBtnText: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  tailoredBulletCard: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    padding: SPACING.sm + 4,
+    marginTop: SPACING.xs + 2,
+    gap: 4,
+  },
+  tailoredBulletTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  tailoredSkillPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
+  },
+  tailoredSkillText: {
+    fontFamily: FONTS.bold,
+    fontSize: 10.5,
+  },
+  beforeBulletText: {
+    fontFamily: FONTS.regular,
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  afterBulletText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   strengthsCard: {
     borderRadius: RADIUS.lg,

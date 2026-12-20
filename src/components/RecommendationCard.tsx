@@ -9,6 +9,7 @@ import {
   UIManager,
 } from 'react-native';
 import {useTheme} from '../context/ThemeContext';
+import {useLanguage} from '../context/LanguageContext';
 import {RADIUS, SPACING, ICON_SIZES, FONTS} from '../lib/theme';
 import {CVImprovement, PriorityLevel} from '../types/resume';
 import Icon from './Icon';
@@ -30,6 +31,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
   onToggleComplete,
 }) => {
   const {colors} = useTheme();
+  const {t} = useLanguage();
   const [expanded, setExpanded] = useState(false);
   const [completed, setCompleted] = useState(item.completed || false);
 
@@ -52,20 +54,20 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
         return {
           bg: colors.errorSoft,
           color: colors.error,
-          label: 'CRITICAL FIX',
+          label: t('rec.criticalFix'),
         };
       case 'medium':
         return {
           bg: colors.warningSoft,
           color: colors.warning,
-          label: 'RECOMMENDED',
+          label: t('rec.recommended'),
         };
       case 'low':
       default:
         return {
           bg: colors.successSoft,
           color: colors.success,
-          label: 'POLISH',
+          label: t('rec.polish'),
         };
     }
   };
@@ -120,7 +122,9 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
             },
           ]}
           activeOpacity={0.7}
-          accessibilityLabel={completed ? 'Mark incomplete' : 'Mark complete'}>
+          accessibilityLabel={
+            completed ? t('rec.markIncomplete') : t('rec.markComplete')
+          }>
           {completed && (
             <Icon name="checkmark" size={14} color="#FFFFFF" />
           )}
@@ -172,7 +176,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
               />
             </View>
             <Text style={[styles.exampleTitle, {color: colors.accent}]}>
-              Suggested Rewrite
+              {t('rec.suggestedRewrite')}
             </Text>
           </View>
           <Text style={[styles.exampleText, {color: colors.textPrimary}]}>
@@ -188,7 +192,7 @@ export const RecommendationCard: React.FC<RecommendationCardProps> = ({
           style={[styles.footerToggle, {borderTopColor: colors.border}]}
           activeOpacity={0.6}>
           <Text style={[styles.footerToggleText, {color: colors.accent}]}>
-            {expanded ? 'Hide Rewrite Example' : 'View Rewrite Example'}
+            {expanded ? t('rec.hideRewrite') : t('rec.viewRewrite')}
           </Text>
           <Icon
             name={expanded ? 'chevron-up' : 'chevron-down'}

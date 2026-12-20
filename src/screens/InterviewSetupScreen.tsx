@@ -20,7 +20,13 @@ import {useTheme} from '../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../lib/theme';
 import ScreenHeader from '../components/ScreenHeader';
 import Icon from '../components/Icon';
-import {ExperienceLevel, InterviewMode} from '../types/interview';
+import {
+  ExperienceLevel,
+  InterviewMode,
+  DrillTopic,
+} from '../types/interview';
+import {useLanguage} from '../context/LanguageContext';
+import {localizeDrillTopics} from '../i18n/helpers';
 
 const QUICK_ROLES = [
   'Full Stack Developer',
@@ -41,16 +47,25 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {t} = useLanguage();
   const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
     colors,
     isDark,
   );
+  const localizedTopics = localizeDrillTopics(t);
 
+  const [drillTopic, setDrillTopic] = useState<DrillTopic>('intro');
   const [experienceLevel, setExperienceLevel] =
     useState<ExperienceLevel>('fresher');
   const [recordingMode, setRecordingMode] = useState<InterviewMode>('video');
   const [targetRole, setTargetRole] = useState('Full Stack Developer');
+  const [projectContext, setProjectContext] = useState('');
   const [focusedRole, setFocusedRole] = useState(false);
+  const [focusedContext, setFocusedContext] = useState(false);
+
+  const selectedDrill =
+    localizedTopics.find(d => d.key === drillTopic) ||
+    localizedTopics[0];
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(16)).current;
@@ -75,6 +90,8 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
       experienceLevel,
       recordingMode,
       targetRole: targetRole.trim() || 'Software Engineer',
+      drillTopic,
+      projectContext: projectContext.trim() || undefined,
     });
   };
 
@@ -83,8 +100,8 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="90-Second Intro Drill"
-          subtitle="Tell Me About Yourself Studio"
+          title={t('drills.setupTitle')}
+          subtitle={t('drills.setupSubtitle')}
           onBack={() => navigation.goBack()}
         />
 
@@ -118,25 +135,25 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                     color={colors.primaryStart}
                   />
                   <View style={styles.bannerTipTextCol}>
-                    <Text
-                      style={[
-                        styles.bannerTitle,
-                        {color: colors.textPrimary},
-                      ]}>
-                      Master the First 90 Seconds
-                    </Text>
-                    <Text
-                      style={[
-                        styles.bannerDesc,
-                        {color: colors.textSecondary},
-                      ]}>
-                      Practice your opening pitch, get pacing & delivery feedback, and unlock a Gold Standard rewrite.
-                    </Text>
+                      <Text
+                        style={[
+                          styles.bannerTitle,
+                          {color: colors.textPrimary},
+                        ]}>
+                        {t('drills.heroTitle')}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.bannerDesc,
+                          {color: colors.textSecondary},
+                        ]}>
+                        {t('drills.heroDesc')}
+                      </Text>
+                    </View>
                   </View>
                 </View>
-              </View>
 
-              {/* Step 1: Experience Level */}
+              {/* Step 1: Drill Focus */}
               <View style={styles.sectionHeader}>
                 <View
                   style={[styles.stepBadge, {backgroundColor: colors.accentTint}]}>
@@ -145,11 +162,88 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                   </Text>
                 </View>
                 <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                  Experience Level
+                  {t('drills.step1Title')}
                 </Text>
               </View>
               <Text style={[styles.sectionHint, {color: colors.textSecondary}]}>
-                Scoring adapts to early-career projects or senior impact metrics.
+                {selectedDrill.promptHint}
+              </Text>
+
+              <View style={styles.drillGrid}>
+                {localizedTopics.map(topic => {
+                  const active = drillTopic === topic.key;
+                  return (
+                    <TouchableOpacity
+                      key={topic.key}
+                      activeOpacity={0.85}
+                      onPress={() => setDrillTopic(topic.key)}
+                      style={[
+                        styles.drillChipCard,
+                        cardShadowStyle,
+                        {
+                          backgroundColor: active
+                            ? colors.accentTint
+                            : cardSurface,
+                          borderColor: active
+                            ? colors.primaryStart
+                            : cardBorder,
+                        },
+                      ]}>
+                      <View style={styles.drillChipHeader}>
+                        <Text
+                          style={[
+                            styles.drillBadgeText,
+                            {
+                              color: active
+                                ? colors.primaryStart
+                                : colors.textMuted,
+                            },
+                          ]}>
+                          {topic.badge}
+                        </Text>
+                        {active && (
+                          <Icon
+                            name="checkmark-circle"
+                            size={15}
+                            color={colors.primaryStart}
+                          />
+                        )}
+                      </View>
+                      <Text
+                        style={[
+                          styles.drillChipTitle,
+                          {color: colors.textPrimary},
+                        ]}
+                        numberOfLines={2}>
+                        {topic.title}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.drillAudienceText,
+                          {color: colors.textSecondary},
+                        ]}
+                        numberOfLines={1}>
+                        {t('drills.bestFor', {audience: topic.audience})}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Step 2: Experience Level */}
+              <View style={[styles.sectionHeader, styles.sectionTopGap]}>
+                <View
+                  style={[styles.stepBadge, {backgroundColor: colors.accentTint}]}>
+                  <Text style={[styles.stepBadgeText, {color: colors.accent}]}>
+                    2
+                  </Text>
+                </View>
+                <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
+                  {t('drills.step2Title')}
+                </Text>
+              </View>
+              <Text style={[styles.sectionHint, {color: colors.textSecondary}]}>
+                {t('drills.step2Hint')}
               </Text>
 
               <View style={styles.cardsRow}>
@@ -157,14 +251,14 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                   {
                     key: 'fresher' as const,
                     icon: 'school-outline',
-                    title: 'Fresher / Entry',
-                    desc: 'Grads & juniors. Focus on academic foundation, projects & curiosity.',
+                    title: t('drills.fresherTitle'),
+                    desc: t('drills.fresherDesc'),
                   },
                   {
                     key: 'experienced' as const,
                     icon: 'briefcase-outline',
-                    title: 'Experienced Pro',
-                    desc: 'Industry pros. Focus on business metrics, ownership & leadership.',
+                    title: t('drills.expTitle'),
+                    desc: t('drills.expDesc'),
                   },
                 ].map(item => {
                   const active = experienceLevel === item.key;
@@ -232,20 +326,20 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                 })}
               </View>
 
-              {/* Step 2: Practice Mode */}
+              {/* Step 3: Practice Mode */}
               <View style={[styles.sectionHeader, styles.sectionTopGap]}>
                 <View
                   style={[styles.stepBadge, {backgroundColor: colors.accentTint}]}>
                   <Text style={[styles.stepBadgeText, {color: colors.accent}]}>
-                    2
+                    3
                   </Text>
                 </View>
                 <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                  Practice Mode
+                  {t('drills.step3Title')}
                 </Text>
               </View>
               <Text style={[styles.sectionHint, {color: colors.textSecondary}]}>
-                Full video simulation or quick microphone-only voice drill.
+                {t('drills.step3Hint')}
               </Text>
 
               <View style={styles.cardsRow}>
@@ -253,14 +347,14 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                   {
                     key: 'video' as const,
                     icon: 'videocam-outline',
-                    title: 'Video + Audio',
-                    desc: 'Camera eye contact, presence & verbal pitch delivery.',
+                    title: t('drills.videoTitle'),
+                    desc: t('drills.videoDesc'),
                   },
                   {
                     key: 'audio' as const,
                     icon: 'mic-outline',
-                    title: 'Audio Only',
-                    desc: 'Microphone drill focused on clarity, tone & pacing.',
+                    title: t('drills.audioTitle'),
+                    desc: t('drills.audioDesc'),
                   },
                 ].map(item => {
                   const active = recordingMode === item.key;
@@ -328,16 +422,16 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                 })}
               </View>
 
-              {/* Step 3: Target Role */}
+              {/* Step 4: Target Role */}
               <View style={[styles.sectionHeader, styles.sectionTopGap]}>
                 <View
                   style={[styles.stepBadge, {backgroundColor: colors.accentTint}]}>
                   <Text style={[styles.stepBadgeText, {color: colors.accent}]}>
-                    3
+                    4
                   </Text>
                 </View>
                 <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                  Target Job Role
+                  {t('drills.step4Title')}
                 </Text>
               </View>
 
@@ -363,7 +457,7 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                   onFocus={() => setFocusedRole(true)}
                   onBlur={() => setFocusedRole(false)}
                   onChangeText={setTargetRole}
-                  placeholder="e.g. React Native Engineer"
+                  placeholder={t('drills.rolePlaceholder')}
                   placeholderTextColor={colors.textMuted}
                   style={[styles.input, {color: colors.textPrimary}]}
                 />
@@ -406,6 +500,44 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                 })}
               </ScrollView>
 
+              {drillTopic !== 'intro' && (
+                <View
+                  style={[
+                    styles.inputWrapper,
+                    cardShadowStyle,
+                    {
+                      backgroundColor: cardSurface,
+                      borderColor: focusedContext
+                        ? colors.primaryStart
+                        : cardBorder,
+                    },
+                  ]}>
+                  <Icon
+                    name="layers-outline"
+                    size={18}
+                    color={
+                      focusedContext ? colors.primaryStart : colors.textMuted
+                    }
+                    style={styles.inputIcon}
+                  />
+                  <TextInput
+                    value={projectContext}
+                    onFocus={() => setFocusedContext(true)}
+                    onBlur={() => setFocusedContext(false)}
+                    onChangeText={setProjectContext}
+                    placeholder={
+                      drillTopic === 'project'
+                        ? t('drills.contextProjectPlaceholder')
+                        : drillTopic === 'salary_negotiation'
+                        ? t('drills.contextSalaryPlaceholder')
+                        : t('drills.contextDefaultPlaceholder')
+                    }
+                    placeholderTextColor={colors.textMuted}
+                    style={[styles.input, {color: colors.textPrimary}]}
+                  />
+                </View>
+              )}
+
               {/* Formula Blueprint */}
               <View
                 style={[
@@ -430,27 +562,73 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                   </View>
                   <Text
                     style={[styles.guideCardTitle, {color: colors.textPrimary}]}>
-                    60–90 Second Blueprint
+                    {t('drills.blueprintTitle', {badge: selectedDrill.badge})}
                   </Text>
                 </View>
 
-                {[
-                  {
-                    title: '1. The Hook (15–20s)',
-                    body: 'Who you are, current background or degree, and core specialty.',
-                  },
-                  {
-                    title: '2. The Impact (35–45s)',
-                    body:
-                      experienceLevel === 'fresher'
-                        ? 'Highlight 1 standout project, tech stack used, and the problem solved.'
-                        : 'Share 1 key career achievement with quantifiable metrics & ownership.',
-                  },
-                  {
-                    title: '3. Forward Pitch (15–20s)',
-                    body: 'Why this role excites you and how you will create immediate value.',
-                  },
-                ].map(step => (
+                {(drillTopic === 'project'
+                  ? [
+                      {
+                        title: t('drills.bpProject1Title'),
+                        body: t('drills.bpProject1Body'),
+                      },
+                      {
+                        title: t('drills.bpProject2Title'),
+                        body: t('drills.bpProject2Body'),
+                      },
+                      {
+                        title: t('drills.bpProject3Title'),
+                        body: t('drills.bpProject3Body'),
+                      },
+                    ]
+                  : drillTopic === 'hr_why_hire'
+                  ? [
+                      {
+                        title: t('drills.bpHr1Title'),
+                        body: t('drills.bpHr1Body'),
+                      },
+                      {
+                        title: t('drills.bpHr2Title'),
+                        body: t('drills.bpHr2Body'),
+                      },
+                      {
+                        title: t('drills.bpHr3Title'),
+                        body: t('drills.bpHr3Body'),
+                      },
+                    ]
+                  : drillTopic === 'salary_negotiation'
+                  ? [
+                      {
+                        title: t('drills.bpSalary1Title'),
+                        body: t('drills.bpSalary1Body'),
+                      },
+                      {
+                        title: t('drills.bpSalary2Title'),
+                        body: t('drills.bpSalary2Body'),
+                      },
+                      {
+                        title: t('drills.bpSalary3Title'),
+                        body: t('drills.bpSalary3Body'),
+                      },
+                    ]
+                  : [
+                      {
+                        title: t('drills.bpIntro1Title'),
+                        body: t('drills.bpIntro1Body'),
+                      },
+                      {
+                        title: t('drills.bpIntro2Title'),
+                        body:
+                          experienceLevel === 'fresher'
+                            ? t('drills.bpIntro2BodyFresher')
+                            : t('drills.bpIntro2BodyExp'),
+                      },
+                      {
+                        title: t('drills.bpIntro3Title'),
+                        body: t('drills.bpIntro3Body'),
+                      },
+                    ]
+                ).map(step => (
                   <View key={step.title} style={styles.guideItem}>
                     <View
                       style={[
@@ -504,7 +682,7 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                 color="#FFFFFF"
               />
               <Text style={styles.startButtonText}>
-                Enter Recording Studio
+                {t('drills.enterStudio')}
               </Text>
               <Icon name="arrow-forward" size={18} color="#FFFFFF" />
             </LinearGradient>
@@ -598,6 +776,42 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     padding: SPACING.md - 2,
     minHeight: 136,
+  },
+  drillGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+    marginBottom: SPACING.xs,
+  },
+  drillChipCard: {
+    width: '48.5%',
+    borderRadius: RADIUS.lg,
+    borderWidth: 1.5,
+    padding: SPACING.sm + 4,
+    minHeight: 88,
+    justifyContent: 'space-between',
+  },
+  drillChipHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  drillBadgeText: {
+    fontFamily: FONTS.bold,
+    fontSize: 10.5,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  drillChipTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 13.5,
+    lineHeight: 18,
+    marginBottom: 4,
+  },
+  drillAudienceText: {
+    fontFamily: FONTS.regular,
+    fontSize: 11,
   },
   optionCardTop: {
     flexDirection: 'row',

@@ -3,9 +3,12 @@ import {
   InterviewMode,
   InterviewAnalysisResult,
   InterviewScoreTier,
+  DrillTopic,
 } from '../types/interview';
 import {GEMINI_API_KEY} from '../config/env';
 import {callGeminiApi} from './geminiClient';
+import {getLanguagePromptName} from '../i18n/languages';
+import {getActiveLanguageCode} from '../i18n';
 
 interface AnalyzeIntroParams {
   experienceLevel: ExperienceLevel;
@@ -15,6 +18,43 @@ interface AnalyzeIntroParams {
   mediaBase64?: string;
   mimeType?: string;
   transcriptText?: string;
+  drillTopic?: DrillTopic;
+  projectContext?: string;
+  language?: string;
+}
+
+function getDrillPromptFocus(
+  drillTopic: DrillTopic,
+  isFresher: boolean,
+): {title: string; guidance: string} {
+  switch (drillTopic) {
+    case 'project':
+      return {
+        title: 'Project Deep-Dive ("Explain Your Best Project")',
+        guidance:
+          'Evaluate problem statement clarity, architecture choices, personal ownership vs team credit, challenges debugged, and measurable outcome or learnings.',
+      };
+    case 'hr_why_hire':
+      return {
+        title: 'Campus & HR Fit ("Why Should We Hire You?")',
+        guidance:
+          'Evaluate conviction without arrogance, evidence-backed strengths, alignment with the target role, and genuine motivation to contribute quickly.',
+      };
+    case 'salary_negotiation':
+      return {
+        title: 'Salary & Offer Negotiation ("Expected Compensation / Counter-Offer")',
+        guidance:
+          'Evaluate composure, anchoring around value/market benchmarks instead of defensive answers, openness to total compensation, and polite collaborative tone.',
+      };
+    case 'intro':
+    default:
+      return {
+        title: '60 to 90-second "Tell me about yourself / Introduce yourself" pitch',
+        guidance: isFresher
+          ? 'Focus on academic foundation, standout college/portfolio projects, problem solved, and eagerness for the role.'
+          : 'Focus on current expertise hook, 1-2 measurable career highlights, leadership/ownership, and forward-looking fit.',
+      };
+  }
 }
 
 export async function analyzeInterviewIntro(
@@ -28,38 +68,34 @@ export async function analyzeInterviewIntro(
     mediaBase64,
     mimeType,
     transcriptText,
+    drillTopic = 'intro',
+    projectContext,
+    language,
   } = params;
 
-  // Build the system prompt tailored to Fresher vs Experienced
+  const activeLang = language || getActiveLanguageCode();
+  const langName = getLanguagePromptName(activeLang);
   const isFresher = experienceLevel === 'fresher';
+  const drillMeta = getDrillPromptFocus(drillTopic, isFresher);
 
   const systemInstructionText = `
 You are a Principal Tech Talent Recruiter, Executive Career Coach, and Expert Interview Pitch Evaluator.
-Your goal is to evaluate a candidate's 60 to 90-second "Tell me about yourself / Introduce yourself" interview pitch.
+Your goal is to evaluate a candidate's response for: ${drillMeta.title}.
+Coaching Output Language: ${langName} (${activeLang}). Write "summary", "strengths", "improvements" (title, critique, recommendation, exampleScript), "ideal_script_rewrite", and "key_takeaways" naturally in ${langName}, while keeping JSON keys, "score_tier", "category", and "priority" values in their exact English schema enums.
 
 CANDIDATE PROFILE:
 - Level: ${isFresher ? 'FRESHER / ENTRY-LEVEL' : 'EXPERIENCED PROFESSIONAL'}
 - Target Role: ${targetRole || 'Software Professional'}
+${projectContext ? `- Focus Project / Context: ${projectContext}` : ''}
 - Duration Recorded: ${durationSeconds} seconds
 - Mode: ${recordingMode.toUpperCase()}
 
-SCORING CRITERIA SPECIFICS FOR ${isFresher ? 'FRESHER' : 'EXPERIENCED'}:
+DRILL EVALUATION FOCUS:
+${drillMeta.guidance}
 ${
   isFresher
-    ? `
-1. FRESHER EVALUATION GUIDELINES:
-   - Focus on: Academic background, foundational knowledge, key college or portfolio projects, technical curiosity, eagerness to learn, and team collaboration.
-   - DO NOT penalize for lack of corporate metrics, revenue numbers, or enterprise years of experience.
-   - Evaluate whether they clearly explain what they built, technologies used, problem solved, and why they are eager to start their career in this target role.
-   - Look for clear structure: Who they are -> Key academic/project highlights -> Why this role/company excites them.
-`
-    : `
-1. EXPERIENCED PROFESSIONAL EVALUATION GUIDELINES:
-   - Focus on: Proven track record, quantifiable business impact (e.g. metrics, scale, performance improvements), tech stack depth, leadership/ownership, and clear career narrative.
-   - Penalize rambling chronological histories (e.g. reciting every job since college).
-   - Evaluate executive presence, conciseness, and articulation of value proposition.
-   - Look for clear structure: Current role/expertise hook -> 1-2 standout career highlights with impact -> Forward-looking alignment with target role.
-`
+    ? '- NOTE: Candidate is a student/fresher; do NOT penalize for lacking corporate years of experience.'
+    : '- NOTE: Candidate is experienced; look for concrete ownership, metrics, and concise executive framing.'
 }
 
 TIMING EVALUATION (Target: 60 to 90 seconds):

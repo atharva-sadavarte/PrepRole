@@ -20,8 +20,10 @@ import WadhwaniBackdrop, {
 } from '../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
+import {useLanguage} from '../context/LanguageContext';
 import {RADIUS, SPACING, ICON_SIZES, FONTS} from '../lib/theme';
 import {analyzeCVWithAI} from '../services/aiService';
+import {getStudentStarterCVTemplate} from '../services/readinessService';
 import {saveAnalysis, uploadResumeFile} from '../services/resumeService';
 import {getPdfBase64} from '../services/pdfService';
 import Icon from '../components/Icon';
@@ -47,13 +49,13 @@ const POPULAR_ROLES = [
   'Product Manager',
 ];
 
-const LOADING_STEPS = [
-  'Reading resume structure & content...',
-  'Benchmarking qualifications against target role...',
-  'Evaluating quantifiable metrics & impact...',
-  'Checking ATS readability & keyword density...',
-  'Crafting personalized improvement recommendations...',
-];
+const LOADING_STEP_KEYS = [
+  'cvUpload.step1',
+  'cvUpload.step2',
+  'cvUpload.step4',
+  'cvUpload.step3',
+  'cvUpload.step5',
+] as const;
 
 export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
   session,
@@ -61,6 +63,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {t} = useLanguage();
   const {
     isPro,
     creditsRemaining,
@@ -107,7 +110,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
     let loop: Animated.CompositeAnimation | undefined;
     if (loading) {
       interval = setInterval(() => {
-        setLoadingStep(prev => (prev + 1) % LOADING_STEPS.length);
+        setLoadingStep(prev => (prev + 1) % LOADING_STEP_KEYS.length);
       }, 2000);
 
       loop = Animated.loop(
@@ -140,14 +143,14 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
 
       if (!isAvailable) {
         Alert.alert(
-          'Document Picker Unavailable',
-          'Document picking is not available. Please switch to the "Paste Text" tab to paste your resume content directly.',
+          t('cvUpload.pickerUnavailable'),
+          t('cvUpload.pickerNotAvailableMsg'),
           [
             {
-              text: 'Switch to Paste Text',
+              text: t('cvUpload.switchToPaste'),
               onPress: () => setActiveTab('paste'),
             },
-            {text: 'Cancel', style: 'cancel'},
+            {text: t('common.cancel'), style: 'cancel'},
           ],
         );
         return;
@@ -171,8 +174,8 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
       if (err?.code !== 'DOCUMENT_PICKER_CANCELED') {
         console.error('File pick error:', err);
         Alert.alert(
-          'File Picker Notice',
-          'Could not pick file. Please switch to the "Paste Text" tab to paste your resume text.',
+          t('cvUpload.pickerNotice'),
+          t('cvUpload.pickerFallbackMsg'),
         );
       }
     }
@@ -191,11 +194,14 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
   const handleAnalyze = async () => {
     if (!isPro && creditsRemaining <= 0) {
       Alert.alert(
-        'No Scans Remaining',
-        'You have used all your free resume scans. Upgrade to PrepRole Pro to get unlimited scans, role-tailored ATS feedback, and interview drills.',
+        t('cvUpload.quotaExhaustedTitle'),
+        t('cvUpload.quotaExhaustedMsg'),
         [
-          {text: 'Upgrade to Pro', onPress: () => openPaywall('out_of_credits')},
-          {text: 'Cancel', style: 'cancel'},
+          {
+            text: t('profile.upgradePro'),
+            onPress: () => openPaywall('out_of_credits'),
+          },
+          {text: t('common.cancel'), style: 'cancel'},
         ],
       );
       return;
@@ -203,8 +209,8 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
 
     if (!targetRole.trim()) {
       Alert.alert(
-        'Target Role Required',
-        'Please enter the job title you want to benchmark your resume against.',
+        t('cvUpload.roleRequiredTitle'),
+        t('cvUpload.roleRequiredMsg'),
       );
       return;
     }
@@ -215,16 +221,16 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
 
     if (trimmedPaste.length > 0 && trimmedPaste.length < 50) {
       Alert.alert(
-        'Resume Text Too Short',
-        'Please provide at least 50 characters of resume text to receive an accurate evaluation.',
+        t('cvUpload.resumeShortTitle'),
+        t('cvUpload.resumeShortMsg'),
       );
       return;
     }
 
     if (!hasPastedText && !hasFile) {
       Alert.alert(
-        'Resume Required',
-        'Please upload a resume file (PDF, DOCX) or paste your resume text to continue.',
+        t('cvUpload.resumeRequiredTitle'),
+        t('cvUpload.resumeRequiredMsg'),
       );
       return;
     }
@@ -247,8 +253,8 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
       if (!cvContent && !pdfBase64) {
         setLoading(false);
         Alert.alert(
-          'Resume Unreadable',
-          'Unable to extract text from the selected file. Please make sure it is a valid PDF document or switch to the "Paste Text" tab.',
+          t('cvUpload.unreadableTitle'),
+          t('cvUpload.unreadableMsg'),
         );
         return;
       }
@@ -278,7 +284,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
       const savedRecord = await saveAnalysis(
         session.user.id,
         result,
-        selectedFile?.name || 'Pasted Resume',
+        selectedFile?.name || t('cvUpload.pastedFilename'),
         uploadedFilePath,
       );
 
@@ -296,9 +302,8 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
         return;
       }
       Alert.alert(
-        'Analysis Incomplete',
-        error?.message ||
-          'Could not complete resume analysis. Please verify your connection and try again.',
+        t('cvUpload.analysisFailedTitle'),
+        error?.message || t('cvUpload.analysisFailedMsg'),
       );
     }
   };
@@ -314,14 +319,14 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
       onPress={() => {
         if (isPro) {
           Alert.alert(
-            'PrepRole Pro Active',
-            'Your account has unlimited AI resume scans. You can analyze as many resume versions as you need.',
+            t('dashboard.proActiveTitle'),
+            t('cvUpload.proUnlimitedMsg'),
             [
               {
-                text: 'Subscription Details',
+                text: t('dashboard.subDetails'),
                 onPress: () => openPaywall('pro_info'),
               },
-              {text: 'Got It', style: 'default'},
+              {text: t('common.gotIt'), style: 'default'},
             ],
           );
         } else {
@@ -359,7 +364,9 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
           },
         ]}
         numberOfLines={1}>
-        {isPro ? 'PRO' : `${creditsRemaining} LEFT`}
+        {isPro
+          ? t('common.pro')
+          : t('cvUpload.leftCount', {count: creditsRemaining})}
       </Text>
     </TouchableOpacity>
   );
@@ -368,11 +375,11 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
     <StepProgressBar
       steps={[
         {
-          label: 'Target Role',
+          label: t('cvUpload.stepTargetRole'),
           status: hasRole ? 'done' : 'active',
         },
         {
-          label: 'Resume & JD',
+          label: t('cvUpload.stepResumeJd'),
           status: hasResumeContent
             ? 'done'
             : hasRole
@@ -393,8 +400,8 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Resume Analyzer"
-          subtitle="Instant ATS match & role diagnostics"
+          title={t('cvUpload.title')}
+          subtitle={t('cvUpload.subtitle')}
           rightSlot={quotaPill}
           bottomSlot={stepperSlot}
         />
@@ -431,7 +438,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                   </View>
                   <Text
                     style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                    Target Job Role
+                    {t('cvUpload.targetRole')}
                   </Text>
                   <Text style={[styles.requiredStar, {color: colors.error}]}>
                     *
@@ -442,7 +449,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                     styles.sectionSubtitle,
                     {color: colors.textSecondary},
                   ]}>
-                  Enter the role you are applying for so AI benchmarks keywords accurately.
+                  {t('cvUpload.targetRoleHint')}
                 </Text>
 
                 <View
@@ -468,7 +475,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                   />
                   <TextInput
                     style={[styles.textInputInner, {color: colors.textPrimary}]}
-                    placeholder="e.g. Senior Full Stack Engineer"
+                    placeholder={t('cvUpload.targetRolePlaceholder')}
                     placeholderTextColor={colors.textMuted}
                     value={targetRole}
                     onFocus={() => setFocusedField('role')}
@@ -489,7 +496,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                 </View>
 
                 <Text style={[styles.chipsLabel, {color: colors.textMuted}]}>
-                  Quick Select
+                  {t('cvUpload.quickSelect')}
                 </Text>
                 <View style={styles.chipsContainer}>
                   {POPULAR_ROLES.map((role, idx) => {
@@ -568,7 +575,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                             styles.sectionTitle,
                             {color: colors.textPrimary},
                           ]}>
-                          Job Description
+                          {t('cvUpload.jdTitle')}
                         </Text>
                         <View
                           style={[
@@ -580,7 +587,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                               styles.optionalPillText,
                               {color: colors.accent},
                             ]}>
-                            OPTIONAL
+                            {t('common.optional')}
                           </Text>
                         </View>
                       </View>
@@ -589,7 +596,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                           styles.optionalTag,
                           {color: colors.textSecondary},
                         ]}>
-                        Paste JD for laser-focused keyword matching
+                        {t('cvUpload.jdSub')}
                       </Text>
                     </View>
                   </View>
@@ -614,7 +621,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                           color: colors.textPrimary,
                         },
                       ]}
-                      placeholder="Paste requirements, responsibilities, or tech stack from the job post..."
+                      placeholder={t('cvUpload.jdPlaceholder')}
                       placeholderTextColor={colors.textMuted}
                       value={jobDescription}
                       onFocus={() => setFocusedField('jd')}
@@ -648,7 +655,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                   </View>
                   <Text
                     style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-                    Your Resume / CV
+                    {t('cvUpload.yourResume')}
                   </Text>
                   <Text style={[styles.requiredStar, {color: colors.error}]}>
                     *
@@ -659,7 +666,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                     styles.sectionSubtitle,
                     {color: colors.textSecondary},
                   ]}>
-                  Upload a PDF, DOCX, or TXT file, or paste your CV text directly.
+                  {t('cvUpload.docSubtitle')}
                 </Text>
 
                 {/* Minimalist Underlined Tab Selector */}
@@ -699,7 +706,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                               : FONTS.medium,
                         },
                       ]}>
-                      Upload File
+                      {t('cvUpload.tabUpload')}
                     </Text>
                   </TouchableOpacity>
 
@@ -732,7 +739,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                             activeTab === 'paste' ? FONTS.bold : FONTS.medium,
                         },
                       ]}>
-                      Paste Text
+                      {t('cvUpload.tabPaste')}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -773,8 +780,10 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                             {color: colors.textSecondary},
                           ]}>
                           {selectedFile.size
-                            ? `${(selectedFile.size / 1024).toFixed(1)} KB • Ready`
-                            : 'Ready to analyze'}
+                            ? t('cvUpload.fileReady', {
+                                kb: (selectedFile.size / 1024).toFixed(1),
+                              })
+                            : t('cvUpload.readyToAnalyze')}
                         </Text>
                       </View>
                       <TouchableOpacity
@@ -837,26 +846,62 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                           styles.uploadTitle,
                           {color: colors.textPrimary},
                         ]}>
-                        Select Resume File
+                        {t('cvUpload.selectFile')}
                       </Text>
                       <Text
                         style={[
                           styles.uploadSubtitle,
                           {color: colors.textSecondary},
                         ]}>
-                        PDF, DOCX, or TXT supported
+                        {t('cvUpload.supportedFormats')}
                       </Text>
                       <View
                         style={[
                           styles.browseButton,
                           {backgroundColor: colors.primaryStart},
                         ]}>
-                        <Text style={styles.browseButtonText}>Browse Files</Text>
+                        <Text style={styles.browseButtonText}>
+                          {t('cvUpload.browseFiles')}
+                        </Text>
                       </View>
                     </TouchableOpacity>
                   )
                 ) : (
                   <View>
+                    <View style={styles.pasteStarterRow}>
+                      <Text
+                        style={[
+                          styles.pasteStarterLabel,
+                          {color: colors.textSecondary},
+                        ]}>
+                        {t('cvUpload.noPdfHandy')}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() =>
+                          setPastedText(getStudentStarterCVTemplate(targetRole))
+                        }
+                        activeOpacity={0.75}
+                        style={[
+                          styles.pasteStarterBtn,
+                          {
+                            backgroundColor: colors.accentTint,
+                            borderColor: colors.accentBorder,
+                          },
+                        ]}>
+                        <Icon
+                          name="sparkles-outline"
+                          size={12}
+                          color={colors.primaryStart}
+                        />
+                        <Text
+                          style={[
+                            styles.pasteStarterBtnText,
+                            {color: colors.primaryStart},
+                          ]}>
+                          {t('cvUpload.starterCta')}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                     <TextInput
                       style={[
                         styles.cvTextArea,
@@ -869,7 +914,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                           color: colors.textPrimary,
                         },
                       ]}
-                      placeholder="Paste your CV text here (Summary, Skills, Work Experience, Education)..."
+                      placeholder={t('cvUpload.pastePlaceholder')}
                       placeholderTextColor={colors.textMuted}
                       value={pastedText}
                       onFocus={() => setFocusedField('cv')}
@@ -890,8 +935,10 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                                 : colors.textMuted,
                           },
                         ]}>
-                        {pastedText.length} characters{' '}
-                        {pastedText.trim().length < 50 ? '(min 50)' : '✓'}
+                        {t('cvUpload.charCountLine', {count: pastedText.length})}{' '}
+                        {pastedText.trim().length < 50
+                          ? t('cvUpload.min50Suffix')
+                          : '✓'}
                       </Text>
                       {pastedText.length > 0 && (
                         <TouchableOpacity onPress={() => setPastedText('')}>
@@ -900,7 +947,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                               styles.clearTextLink,
                               {color: colors.accent},
                             ]}>
-                            Clear
+                            {t('common.clear')}
                           </Text>
                         </TouchableOpacity>
                       )}
@@ -925,8 +972,8 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                 />
                 <Text style={styles.analyzeButtonText}>
                   {!isPro && creditsRemaining <= 0
-                    ? 'Upgrade to Pro to Analyze'
-                    : 'Analyze & Score Resume'}
+                    ? t('cvUpload.upgradeCta')
+                    : t('cvUpload.analyzeCta')}
                 </Text>
               </TouchableOpacity>
             </Animated.View>
@@ -962,10 +1009,10 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                 style={styles.loadingSpinner}
               />
               <Text style={[styles.loadingTitle, {color: colors.textPrimary}]}>
-                Analyzing Your Resume
+                {t('cvUpload.analyzingTitle')}
               </Text>
               <Text style={[styles.loadingStepText, {color: colors.accent}]}>
-                {LOADING_STEPS[loadingStep]}
+                {t(LOADING_STEP_KEYS[loadingStep])}
               </Text>
             </Animated.View>
           </View>
@@ -1261,6 +1308,29 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 8,
+  },
+  pasteStarterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  pasteStarterLabel: {
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+  },
+  pasteStarterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  pasteStarterBtnText: {
+    fontFamily: FONTS.bold,
+    fontSize: 11,
   },
   charCount: {
     fontFamily: FONTS.medium,

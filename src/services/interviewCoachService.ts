@@ -6,8 +6,16 @@ import {
   InterviewAttempt,
   JobRoleValidationResponse,
   SocraticMessage,
+  ExperienceTrack,
 } from '../types/interviewCoach';
 import {callGeminiApi} from './geminiClient';
+import {getLanguagePromptName} from '../i18n/languages';
+import {
+  isValidSpokenSpeech,
+  cleanSpokenTranscript,
+  analyzeSpeechTelemetry,
+} from '../utils/speechUtils';
+export {isValidSpokenSpeech, cleanSpokenTranscript};
 
 function cleanJson(text: string): any {
   let cleaned = text.trim();
@@ -86,11 +94,12 @@ export async function validateJobRoleSocratic(
     .map(m => `${m.role === 'user' ? 'Candidate' : 'Coach'}: ${m.content}`)
     .join('\n');
 
+  const langName = getLanguagePromptName(language);
   const systemInstruction = `
 You are a helpful AI Interview Coach conducting a brief intake check with a job candidate.
 Your goal is to confirm the candidate's target job role smoothly without unnecessary follow-up questions.
 Learner Country: ${learnerCountry}
-Language: ${language}
+Language: ${langName} (${language})
 Candidate Replies So Far: ${userTurnCount}
 
 RULES:
@@ -100,6 +109,7 @@ RULES:
 2. ONLY ask 1 brief, friendly clarifying question ("end": false) if Candidate Replies So Far is 1 AND the input has NO clear field at all (e.g. only "job", "developer", "engineer", "manager", "fresher", "intern", "IT", or gibberish).
 3. If Candidate Replies So Far >= 2 and the input mentions any work field or preference, finalize the closest clean standard role title immediately and set "end": true. Never interrogate beyond 1 clarifying question.
 4. If what they typed is gibberish or unrelated nonsense, politely ask for a job title and set "end": false.
+5. Write "message" and "jobDescription" naturally in ${langName}. Use standard recognizable role title in "final_title".
 
 STRICT JSON OUTPUT FORMAT ONLY:
 {
@@ -186,6 +196,14 @@ import {
 } from '../utils/interviewQuestions';
 export {getFallback10RoundQuestions, sanitize10RoundQuestions};
 
+export interface GenerateQuestionsOptions {
+  experienceTrack?: ExperienceTrack;
+  resumeSummary?: string;
+  matchedSkills?: string[];
+  missingSkills?: string[];
+  projectFocus?: string;
+}
+
 /**
  * Generate 10-round questions skeleton for confirmed job role
  */
@@ -193,27 +211,55 @@ export async function generate10RoundQuestions(
   jobRole: string,
   language: string = 'en-US',
   learnerCountry: string = 'India',
+  options?: GenerateQuestionsOptions,
 ): Promise<JourneyRound[]> {
+  const track = options?.experienceTrack || 'experienced';
+  const trackLabel =
+    track === 'fresher'
+      ? 'Student / Campus Fresher (0-1 years experience; focus on academic/personal projects, internships, core fundamentals, and learning agility — DO NOT assume years of corporate seniority)'
+      : track === 'leadership'
+      ? 'Tech Lead / Career Switcher (focus on architecture leadership, mentoring, cross-team alignment, and domain transition narrative)'
+      : 'Experienced Individual Contributor (focus on production engineering, measurable business metrics, scalability trade-offs, and ownership)';
+
+  const cvBlockLines: string[] = [];
+  if (options?.resumeSummary) {
+    cvBlockLines.push(`Candidate CV Summary: ${options.resumeSummary}`);
+  }
+  if (options?.matchedSkills && options.matchedSkills.length > 0) {
+    cvBlockLines.push(
+      `Candidate Verified Skills: ${options.matchedSkills.slice(0, 8).join(', ')}`,
+    );
+  }
+  if (options?.missingSkills && options.missingSkills.length > 0) {
+    cvBlockLines.push(
+      `Skill Gaps to Probe Constructively: ${options.missingSkills.slice(0, 5).join(', ')}`,
+    );
+  }
+  if (options?.projectFocus) {
+    cvBlockLines.push(
+      `Specific Project / Experience to Grill On: "${options.projectFocus}" (Dedicate Rounds 3 and 5 specifically to walking through and debugging this project!).`,
+    );
+  }
+
+  const cvContextSection =
+    cvBlockLines.length > 0
+      ? `\nPERSONALIZED CANDIDATE CONTEXT:\n${cvBlockLines.join('\n')}\nWeave these real skills, gaps, or projects naturally into Rounds 2-8.\n`
+      : '';
+
+  const langName = getLanguagePromptName(language);
   const prompt = `
 You are an expert technical interviewer and executive talent recruiter.
 Generate exactly 10 structured, realistic interview questions for a candidate targeting the role: "${jobRole}".
+Candidate Level Track: ${trackLabel}
 Country: ${learnerCountry}
-Language: ${language}
-
+Language: ${langName} (${language})
+CRITICAL LANGUAGE RULE: Write every "question", "contextHint", and "sampleAnswer" naturally in ${langName} (keep standard technical terms clear and accurate). Keep JSON "level" values ("warmup", "easy", "medium", "hard") in English.
+${cvContextSection}
 STRICT PROGRESSIVE DIFFICULTY CRITERIA:
-- Round 1 [Warm-up]: MUST be the classic "Tell me about yourself" introductory question tailored specifically to the ${jobRole} role (e.g., "Tell me about yourself, your background, and why you are interested in this position as a ${jobRole}.").
-- Rounds 2-4 [Easy]: Foundational core knowledge & standard workflows:
-  * Round 2 (Easy): Core technical tools, foundational principles, and daily frameworks for ${jobRole}.
-  * Round 3 (Easy): Standard development/implementation workflow from user story to shipping features.
-  * Round 4 (Easy): Team collaboration, constructive code reviews, and daily task prioritization.
-- Rounds 5-8 [Medium]: Realistic problem solving, architecture & conflict resolution:
-  * Round 5 (Medium): Debugging a complex technical bug, memory leak, or performance bottleneck in ${jobRole}.
-  * Round 6 (Medium): Evaluating architectural trade-offs between competing solutions or libraries.
-  * Round 7 (Medium): Handling unexpected scope changes or shifting deadlines near a major launch.
-  * Round 8 (Medium): Resolving a technical disagreement with a peer, designer, or product manager.
-- Rounds 9-10 [Hard]: High-stakes crisis management and definitive trial:
-  * Round 9 (Hard): Production incident or system outage triage, root-cause isolation, and preventative safeguards.
-  * Round 10 (Hard - Real Interview): The ultimate final interview challenge—designing a high-scale, resilient system architecture from scratch under real-world constraints.
+- Round 1 [Warm-up]: Classic "Tell me about yourself" introductory question tailored specifically to the ${jobRole} role (${track === 'fresher' ? 'highlighting education, projects, and enthusiasm' : 'highlighting relevant background and impact'}).
+- Rounds 2-4 [Easy]: Foundational core knowledge & workflows for ${track === 'fresher' ? 'entry-level fundamentals, project implementation & teamwork' : 'core tools, shipping workflow & code review collaboration'}.
+- Rounds 5-8 [Medium]: Problem solving, debugging bottlenecks, handling shifting scope, evaluating trade-offs, and resolving team disagreements.
+- Rounds 9-10 [Hard]: High-stakes scenario triage / debugging edge cases and Round 10 Real Interview capstone design challenge adapted to ${track === 'fresher' ? 'fresh graduate architecture level' : 'production scale'}.
 
 STRICT JSON OUTPUT FORMAT:
 {
@@ -221,11 +267,10 @@ STRICT JSON OUTPUT FORMAT:
     {
       "roundNumber": 1,
       "level": "warmup",
-      "question": "Tell me about yourself, your background, and why you are interested in this position as a ${jobRole}.",
-      "contextHint": "Coaching tip explaining what recruiters listen for and how to structure the response (Present-Past-Future or STAR).",
-      "sampleAnswer": "A 4-5 star exemplary answer demonstrating structure and depth."
-    },
-    ... (exactly 10 items, roundNumber 1 to 10)
+      "question": "(Write strictly in ${langName}) Classic introductory question asking the candidate to tell about themselves, their background, and why they are interested in ${jobRole}.",
+      "contextHint": "(Write strictly in ${langName}) Coaching tip explaining what recruiters listen for and how to structure the response.",
+      "sampleAnswer": "(Write strictly in ${langName}) A 4-5 star exemplary answer demonstrating structure and depth."
+    }
   ]
 }
 `;
@@ -243,7 +288,7 @@ STRICT JSON OUTPUT FORMAT:
     if (rawText) {
       const parsed = JSON.parse(rawText.trim());
       if (Array.isArray(parsed.questions) && parsed.questions.length === 10) {
-        return sanitize10RoundQuestions(parsed.questions, jobRole);
+        return sanitize10RoundQuestions(parsed.questions, jobRole, language);
       }
     }
   } catch (err) {
@@ -254,8 +299,143 @@ STRICT JSON OUTPUT FORMAT:
   return getFallback10RoundQuestions(jobRole);
 }
 
-import {isValidSpokenSpeech, cleanSpokenTranscript} from '../utils/speechUtils';
-export {isValidSpokenSpeech, cleanSpokenTranscript};
+const NON_LATIN_BASE_LANGS = new Set([
+  'hi',
+  'mr',
+  'ta',
+  'te',
+  'bn',
+  'gu',
+  'kn',
+  'ml',
+  'pa',
+  'or',
+  'as',
+]);
+
+function roundLooksUntranslatedEnglish(
+  round: JourneyRound,
+  targetBaseLang: string,
+): boolean {
+  if (targetBaseLang === 'en') return false;
+  if (/^Tell me about yourself, your background/i.test(round.question || '')) {
+    return true;
+  }
+  if (NON_LATIN_BASE_LANGS.has(targetBaseLang)) {
+    const hasNativeScript = Array.from(round.question || '').some(
+      ch => ch.charCodeAt(0) > 127,
+    );
+    if (!hasNativeScript) return true;
+  }
+  return false;
+}
+
+/**
+ * Translates saved interview journey questions, hints, and sample answers when the active
+ * app language changed or when any saved round remained in English under a localized session.
+ */
+export async function translateJourneyRoundsIfNeeded(
+  journey: InterviewJourney,
+  targetLanguage: string,
+): Promise<InterviewJourney> {
+  if (!journey?.rounds?.length || !targetLanguage) {
+    return journey;
+  }
+
+  const targetBase = targetLanguage.split('-')[0].toLowerCase();
+  const journeyBase = (journey.language || 'en-US').split('-')[0].toLowerCase();
+  const languageSwitched = journeyBase !== targetBase;
+
+  const roundsToTranslate = languageSwitched
+    ? journey.rounds
+    : journey.rounds.filter(r => roundLooksUntranslatedEnglish(r, targetBase));
+
+  if (roundsToTranslate.length === 0) {
+    return journey;
+  }
+
+  const langName = getLanguagePromptName(targetLanguage);
+  const itemsPayload = roundsToTranslate.map(r => ({
+    roundNumber: r.roundNumber,
+    question: r.question,
+    contextHint: r.contextHint || '',
+    sampleAnswer: r.sampleAnswer || '',
+  }));
+
+  const prompt = `Translate cleanly and naturally into ${langName} (${targetLanguage}) for a ${journey.jobRole} interview coach screen.
+Keep standard technical terms clear and preserve the original meaning and coaching tone.
+Return ONLY valid JSON:
+{
+  "translations": [
+    {
+      "roundNumber": 1,
+      "question": "translated question",
+      "contextHint": "translated contextHint",
+      "sampleAnswer": "translated sampleAnswer"
+    }
+  ]
+}
+
+INPUT:
+${JSON.stringify(itemsPayload)}`;
+
+  try {
+    const data = await callGeminiApi({
+      contents: [{role: 'user', parts: [{text: prompt}]}],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      },
+    });
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) return journey;
+
+    const parsed = JSON.parse(rawText.trim());
+    const list: any[] = Array.isArray(parsed?.translations)
+      ? parsed.translations
+      : [];
+    if (list.length === 0) return journey;
+
+    const byRound = new Map<number, any>();
+    for (const item of list) {
+      if (typeof item?.roundNumber === 'number') {
+        byRound.set(item.roundNumber, item);
+      }
+    }
+
+    const updatedRounds = journey.rounds.map(r => {
+      const tr = byRound.get(r.roundNumber);
+      if (!tr) return r;
+      return {
+        ...r,
+        question:
+          typeof tr.question === 'string' && tr.question.trim()
+            ? tr.question.trim()
+            : r.question,
+        contextHint:
+          typeof tr.contextHint === 'string' && tr.contextHint.trim()
+            ? tr.contextHint.trim()
+            : r.contextHint,
+        sampleAnswer:
+          typeof tr.sampleAnswer === 'string' && tr.sampleAnswer.trim()
+            ? tr.sampleAnswer.trim()
+            : r.sampleAnswer,
+      };
+    });
+
+    const updatedJourney: InterviewJourney = {
+      ...journey,
+      language: targetLanguage,
+      rounds: updatedRounds,
+      updatedAt: new Date().toISOString(),
+    };
+    await saveInterviewJourney(updatedJourney);
+    return updatedJourney;
+  } catch (err) {
+    console.warn('translateJourneyRoundsIfNeeded fallback:', err);
+    return journey;
+  }
+}
 
 /**
  * Transcribes user speech recording using Gemini multimodal audio/video understanding
@@ -269,9 +449,10 @@ export async function transcribeUserAudioWithGemini(
     return '';
   }
 
+  const langName = getLanguagePromptName(language);
   const prompt = `You are an elite, highly accurate Speech-to-Text audio transcriber.
 Listen to this audio track carefully and transcribe the candidate's exact spoken speech word-for-word.
-Expected language hint: ${language || 'en-US'} (support accented English and code-switched words naturally).
+Expected language hint: ${langName} (${language || 'en-US'}) — support native scripts, regional accents, and code-switched technical English words naturally.
 Rules:
 1. Transcribe all audible words, including conversational sentences, technical terms, and self-introductions.
 2. Even if there are pauses, ambient room noise, quiet volume, or regional accents, transcribe the human voice accurately.
@@ -327,10 +508,17 @@ export async function gradeInterviewAttempt(
   userResponseText: string,
   durationSeconds: number = 60,
   audioBase64?: string,
+  language: string = 'en-US',
 ): Promise<{
   score: number; // 1 to 5
   passed: boolean; // score >= 3.0
-  ratings: {structure: number; relevance: number; delivery: number};
+  ratings: {
+    structure: number;
+    relevance: number;
+    delivery: number;
+    pacingWpm?: number;
+    fillerWords?: {word: string; count: number}[];
+  };
   feedback: string;
   strengths: string[];
   improvements: string[];
@@ -341,13 +529,17 @@ export async function gradeInterviewAttempt(
     audioClarity: string;
   };
 }> {
+  const telemetry = analyzeSpeechTelemetry(userResponseText, durationSeconds);
+  const langName = getLanguagePromptName(language);
   const prompt = `
 You are an expert Executive Interview Coach and Hiring Manager.
 Evaluate the candidate's real interview attempt for the role of "${jobRole}".
 Round: Round ${roundNumber} (Scale 1 to 10 progressive roadmap)
+Response & Feedback Language: ${langName} (${language})
 Interview Question: "${question}"
 Candidate's Spoken Answer: "${userResponseText}"
 Duration: ${durationSeconds} seconds
+Write "feedback", "strengths", "improvements", "sampleAnswer", and "audioMetrics" descriptions naturally in ${langName}.
 
 AUDIO & MULTIMODAL EVALUATION:
 Listen directly to the candidate's provided audio recording (if attached). Analyze:
@@ -411,31 +603,33 @@ STRICT JSON OUTPUT FORMAT ONLY:
     if (rawText) {
       const parsed = cleanJson(rawText);
       const score = Math.min(5, Math.max(1, Number(parsed.score) || 3.0));
-        return {
-          score,
-          passed: score >= 3.0,
-          ratings: {
-            structure: Math.min(5, Math.max(1, Number(parsed.ratings?.structure) || score)),
-            relevance: Math.min(5, Math.max(1, Number(parsed.ratings?.relevance) || score)),
-            delivery: Math.min(5, Math.max(1, Number(parsed.ratings?.delivery) || score)),
-          },
-          feedback: parsed.feedback || 'Good attempt. Focus on structuring your points clearly.',
-          strengths: Array.isArray(parsed.strengths) && parsed.strengths.length > 0 ? parsed.strengths : ['Clear articulation of thoughts'],
-          improvements: Array.isArray(parsed.improvements) && parsed.improvements.length > 0 ? parsed.improvements : ['Add more quantifiable achievements'],
-          sampleAnswer: parsed.sampleAnswer || 'In this scenario, emphasize practical examples and business outcomes.',
-          audioMetrics: parsed.audioMetrics || {
-            vocalConfidence: 'Moderate',
-            speechPace: '125 WPM (Optimal)',
-            audioClarity: 'Clear',
-          },
-        };
-      }
+      return {
+        score,
+        passed: score >= 3.0,
+        ratings: {
+          structure: Math.min(5, Math.max(1, Number(parsed.ratings?.structure) || score)),
+          relevance: Math.min(5, Math.max(1, Number(parsed.ratings?.relevance) || score)),
+          delivery: Math.min(5, Math.max(1, Number(parsed.ratings?.delivery) || score)),
+          pacingWpm: telemetry.pacingWpm,
+          fillerWords: telemetry.fillerWords,
+        },
+        feedback: parsed.feedback || 'Good attempt. Focus on structuring your points clearly.',
+        strengths: Array.isArray(parsed.strengths) && parsed.strengths.length > 0 ? parsed.strengths : ['Clear articulation of thoughts'],
+        improvements: Array.isArray(parsed.improvements) && parsed.improvements.length > 0 ? parsed.improvements : ['Add more quantifiable achievements'],
+        sampleAnswer: parsed.sampleAnswer || 'In this scenario, emphasize practical examples and business outcomes.',
+        audioMetrics: parsed.audioMetrics || {
+          vocalConfidence: 'Moderate',
+          speechPace: `${telemetry.pacingWpm || 125} WPM`,
+          audioClarity: 'Clear',
+        },
+      };
+    }
   } catch (err) {
     console.warn('gradeInterviewAttempt AI call failed, using heuristic evaluation:', err);
   }
 
   // Offline heuristic scoring
-  const wordCount = userResponseText.trim().split(/\s+/).length;
+  const wordCount = userResponseText.trim().split(/\s+/).filter(Boolean).length;
   let fallbackScore = 3.2;
   if (wordCount < 15) fallbackScore = 2.0;
   else if (wordCount < 40) fallbackScore = 2.8;
@@ -449,6 +643,8 @@ STRICT JSON OUTPUT FORMAT ONLY:
       structure: Math.round(fallbackScore),
       relevance: Math.round(fallbackScore),
       delivery: Math.round(fallbackScore),
+      pacingWpm: telemetry.pacingWpm,
+      fillerWords: telemetry.fillerWords,
     },
     feedback:
       fallbackScore >= 3.0
@@ -459,7 +655,7 @@ STRICT JSON OUTPUT FORMAT ONLY:
     sampleAnswer: `When addressing this question for ${jobRole}, open with a direct answer, back it up with a real project example, and close with the positive impact achieved.`,
     audioMetrics: {
       vocalConfidence: fallbackScore >= 3.0 ? 'High' : 'Needs Work',
-      speechPace: '120 WPM',
+      speechPace: `${telemetry.pacingWpm || 120} WPM`,
       audioClarity: 'Recorded',
     },
   };

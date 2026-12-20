@@ -2,6 +2,51 @@ export type ExperienceLevel = 'fresher' | 'experienced';
 
 export type InterviewMode = 'video' | 'audio';
 
+export type DrillTopic =
+  | 'intro'
+  | 'project'
+  | 'hr_why_hire'
+  | 'salary_negotiation';
+
+export interface DrillTopicOption {
+  key: DrillTopic;
+  title: string;
+  badge: string;
+  audience: string;
+  promptHint: string;
+}
+
+export const DRILL_TOPIC_OPTIONS: DrillTopicOption[] = [
+  {
+    key: 'intro',
+    title: 'Tell Me About Yourself',
+    badge: 'Core Intro',
+    audience: 'All',
+    promptHint: 'Deliver a crisp 60–90s Present-Past-Future career story.',
+  },
+  {
+    key: 'project',
+    title: 'Project Deep-Dive',
+    badge: 'Students & Devs',
+    audience: 'Students',
+    promptHint: 'Walk through the problem, architecture, challenges & outcome.',
+  },
+  {
+    key: 'hr_why_hire',
+    title: 'Why Should We Hire You?',
+    badge: 'Campus & HR',
+    audience: 'Freshers',
+    promptHint: 'Connect your core strengths directly to role expectations.',
+  },
+  {
+    key: 'salary_negotiation',
+    title: 'Salary & Offer Negotiation',
+    badge: 'Experienced',
+    audience: 'Experienced',
+    promptHint: 'State market-backed value and handle compensation questions calmly.',
+  },
+];
+
 export type InterviewScoreTier =
   | 'Executive Ready'
   | 'Strong Communicator'

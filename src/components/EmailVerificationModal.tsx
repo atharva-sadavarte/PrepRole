@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import LinearGradient from './LinearGradient';
 import {useTheme} from '../context/ThemeContext';
+import {useLanguage} from '../context/LanguageContext';
 import {SPACING, RADIUS, FONTS} from '../lib/theme';
 import Icon from './Icon';
 import {resendVerificationEmail} from '../services/authService';
@@ -28,6 +29,7 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
   onContinueToSignIn,
 }) => {
   const {colors} = useTheme();
+  const {t} = useLanguage();
   const [loading, setLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(60);
 
@@ -57,14 +59,14 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
       if (res.success) {
         setResendTimer(60);
         Alert.alert(
-          'Email Resent',
-          `A new verification link has been sent to ${email}.`,
+          t('verify.emailResent'),
+          t('verify.emailResentMsg', {email}),
         );
       } else {
-        Alert.alert('Resend Failed', res.message);
+        Alert.alert(t('forgot.resendFailedTitle'), res.message);
       }
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Could not resend email.');
+      Alert.alert(t('common.error'), err?.message || t('forgot.genericError'));
     } finally {
       setLoading(false);
     }
@@ -103,19 +105,18 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
           </View>
 
           <Text style={[styles.title, {color: colors.textPrimary}]}>
-            Verify Your Email
+            {t('verify.title')}
           </Text>
 
           <Text style={[styles.body, {color: colors.textSecondary}]}>
-            We've sent an activation link to:
+            {t('verify.sentTo')}
           </Text>
           <Text style={[styles.emailHighlight, {color: colors.primaryStart}]}>
             {email}
           </Text>
 
           <Text style={[styles.instructions, {color: colors.textMuted}]}>
-            Please check your inbox (and spam/junk folder) and click the
-            confirmation link to activate your PrepRole account.
+            {t('verify.instructions')}
           </Text>
 
           {/* Action: Proceed to Sign In */}
@@ -128,14 +129,14 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
               style={styles.gradientButton}
               start={{x: 0, y: 0}}
               end={{x: 1, y: 0}}>
-              <Text style={styles.buttonText}>Back to Sign In</Text>
+              <Text style={styles.buttonText}>{t('verify.backSignIn')}</Text>
             </LinearGradient>
           </TouchableOpacity>
 
           {/* Resend Link */}
           <View style={styles.resendRow}>
             <Text style={[styles.resendHint, {color: colors.textMuted}]}>
-              Didn't receive the email?{' '}
+              {t('verify.didntReceive')}{' '}
             </Text>
             <TouchableOpacity
               onPress={handleResend}
@@ -154,8 +155,8 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
                     },
                   ]}>
                   {resendTimer > 0
-                    ? `Resend in ${resendTimer}s`
-                    : 'Resend Email'}
+                    ? t('forgot.resendIn', {sec: resendTimer})
+                    : t('verify.resendEmail')}
                 </Text>
               )}
             </TouchableOpacity>

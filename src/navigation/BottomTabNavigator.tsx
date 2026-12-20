@@ -5,6 +5,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Icon from '../components/Icon';
 import { useTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { TAB_BAR, FONTS } from '../lib/theme';
 import type { Session } from '@supabase/supabase-js';
 
@@ -17,7 +18,12 @@ import InterviewSetupScreen from '../screens/InterviewSetupScreen';
 import InterviewRecordingScreen from '../screens/InterviewRecordingScreen';
 import InterviewResultScreen from '../screens/InterviewResultScreen';
 import { ResumeAnalysisRecord } from '../types/resume';
-import { ExperienceLevel, InterviewMode, InterviewSessionRecord } from '../types/interview';
+import {
+  ExperienceLevel,
+  InterviewMode,
+  InterviewSessionRecord,
+  DrillTopic,
+} from '../types/interview';
 import { InterviewAttempt } from '../types/interviewCoach';
 import { PitchNotes, PersonalPitch } from '../types/pitchTrainer';
 
@@ -42,6 +48,8 @@ export type HomeStackParamList = {
     experienceLevel: ExperienceLevel;
     recordingMode: InterviewMode;
     targetRole: string;
+    drillTopic?: DrillTopic;
+    projectContext?: string;
   };
   InterviewResult: { analysis: InterviewSessionRecord };
   // Interview Coach routes
@@ -80,6 +88,8 @@ export type AnalyzeStackParamList = {
     experienceLevel: ExperienceLevel;
     recordingMode: InterviewMode;
     targetRole: string;
+    drillTopic?: DrillTopic;
+    projectContext?: string;
   };
   InterviewResult: { analysis: InterviewSessionRecord };
   // Interview Coach routes
@@ -113,6 +123,14 @@ export type AnalyzeStackParamList = {
 export type HistoryStackParamList = {
   ScoreHistoryMain: undefined;
   CVScoreResult: { analysis: ResumeAnalysisRecord };
+  InterviewResult: { analysis: InterviewSessionRecord };
+  InterviewCoachResult: { journeyId: string; roundNumber?: number; jobRole: string };
+  PitchTrainerFeedback: {
+    pitchId: string;
+    jobRole: string;
+    isView?: boolean;
+    initialPitch?: PersonalPitch;
+  };
 };
 
 export type ProfileStackParamList = {
@@ -256,6 +274,9 @@ const HistoryTabScreen = () => {
       }}>
       <HistoryStack.Screen name="ScoreHistoryMain" component={ScoreHistoryScreenWrapper} />
       <HistoryStack.Screen name="CVScoreResult" component={CVScoreResultScreen} />
+      <HistoryStack.Screen name="InterviewResult" component={InterviewResultScreen} />
+      <HistoryStack.Screen name="InterviewCoachResult" component={InterviewCoachResultScreen} />
+      <HistoryStack.Screen name="PitchTrainerFeedback" component={PitchTrainerFeedbackScreenWrapper} />
     </HistoryStack.Navigator>
   );
 };
@@ -332,6 +353,7 @@ const renderProfileTabIcon = ({ focused, color }: TabIconRenderProps) => (
 const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({ session }) => {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
+  const { t } = useLanguage();
   const bottomPadding = Math.max(insets.bottom, 8);
 
   return (
@@ -366,7 +388,7 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({ session }) => {
           name="HomeTab"
           component={HomeTabScreen}
           options={{
-            tabBarLabel: 'Home',
+            tabBarLabel: t('tabs.home'),
             tabBarIcon: renderHomeTabIcon,
           }}
         />
@@ -375,7 +397,7 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({ session }) => {
           name="AnalyzeTab"
           component={AnalyzeTabScreen}
           options={{
-            tabBarLabel: 'Analyze',
+            tabBarLabel: t('tabs.analyze'),
             tabBarIcon: renderAnalyzeTabIcon,
           }}
         />
@@ -384,7 +406,7 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({ session }) => {
           name="HistoryTab"
           component={HistoryTabScreen}
           options={{
-            tabBarLabel: 'History',
+            tabBarLabel: t('tabs.history'),
             tabBarIcon: renderHistoryTabIcon,
           }}
         />
@@ -393,7 +415,7 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({ session }) => {
           name="ProfileTab"
           component={ProfileTabScreen}
           options={{
-            tabBarLabel: 'Profile',
+            tabBarLabel: t('tabs.profile'),
             tabBarIcon: renderProfileTabIcon,
           }}
         />

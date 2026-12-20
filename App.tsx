@@ -22,6 +22,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import SplashScreen from './src/screens/SplashScreen';
 import type {Session} from '@supabase/supabase-js';
 import {ThemeProvider, useTheme} from './src/context/ThemeContext';
+import {LanguageProvider} from './src/context/LanguageContext';
 import {QuotaProvider} from './src/context/QuotaContext';
 import {initPurchases} from './src/services/purchaseService';
 import {handleAuthUrl} from './src/services/authService';
@@ -156,29 +157,31 @@ function App() {
 
   return (
     <ThemeProvider>
-      <SafeAreaProvider>
-        <QuotaProvider session={session}>
-          <AppNavigation
-            session={session}
-            showSplash={showSplash}
-            handleSplashFinish={handleSplashFinish}
-            hasCompletedOnboarding={hasCompletedOnboarding}
-            handleFinishOnboarding={handleFinishOnboarding}
-          />
-          <ForgotPasswordModal
-            visible={isPasswordRecovery}
-            isDirectRecovery={true}
-            onClose={() => setIsPasswordRecovery(false)}
-            onSuccess={() => {
-              setIsPasswordRecovery(false);
-              Alert.alert(
-                'Password Updated',
-                'Your password has been successfully updated.',
-              );
-            }}
-          />
-        </QuotaProvider>
-      </SafeAreaProvider>
+      <LanguageProvider>
+        <SafeAreaProvider>
+          <QuotaProvider session={session}>
+            <AppNavigation
+              session={session}
+              showSplash={showSplash}
+              handleSplashFinish={handleSplashFinish}
+              hasCompletedOnboarding={hasCompletedOnboarding}
+              handleFinishOnboarding={handleFinishOnboarding}
+            />
+            <ForgotPasswordModal
+              visible={isPasswordRecovery}
+              isDirectRecovery={true}
+              onClose={() => setIsPasswordRecovery(false)}
+              onSuccess={() => {
+                setIsPasswordRecovery(false);
+                Alert.alert(
+                  'Password Updated',
+                  'Your password has been successfully updated.',
+                );
+              }}
+            />
+          </QuotaProvider>
+        </SafeAreaProvider>
+      </LanguageProvider>
     </ThemeProvider>
   );
 }

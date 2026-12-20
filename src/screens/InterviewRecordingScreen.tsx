@@ -18,7 +18,14 @@ import {useTheme} from '../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../lib/theme';
 import ScreenHeader from '../components/ScreenHeader';
 import Icon from '../components/Icon';
-import {ExperienceLevel, InterviewMode} from '../types/interview';
+import {
+  ExperienceLevel,
+  InterviewMode,
+  DrillTopic,
+} from '../types/interview';
+import {useLanguage} from '../context/LanguageContext';
+import {localizeDrillTopics} from '../i18n/helpers';
+import {recordDailyPracticeActivity} from '../services/readinessService';
 import {
   checkCameraAvailable,
   requestAudioPermission,
@@ -40,20 +47,14 @@ import type {Session} from '@supabase/supabase-js';
 const MAX_DURATION_SECONDS = 90;
 const MIN_DURATION_SECONDS = 60;
 
-const ANALYZING_STEPS = [
-  'Listening to your pitch pacing & tone...',
-  'Evaluating structure & Present-Past-Future flow...',
-  'Checking relevance against target role criteria...',
-  'Detecting filler words and delivery cadence...',
-  'Drafting personalized Gold Standard rewrite script...',
-];
-
 interface InterviewRecordingScreenProps {
   route: {
     params: {
       experienceLevel: ExperienceLevel;
       recordingMode: InterviewMode;
       targetRole: string;
+      drillTopic?: DrillTopic;
+      projectContext?: string;
     };
   };
   navigation: any;
@@ -65,16 +66,30 @@ export const InterviewRecordingScreen: React.FC<
 > = ({route, navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {language: appLanguage, t} = useLanguage();
   const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
     colors,
     isDark,
   );
+  const analyzingSteps = [
+    t('drills.evalStep1'),
+    t('drills.evalStep2'),
+    t('drills.evalStep3'),
+    t('drills.evalStep4'),
+    t('drills.evalStep5'),
+  ];
 
   const {
     experienceLevel,
     recordingMode: initialRecordingMode,
     targetRole,
+    drillTopic = 'intro',
+    projectContext,
   } = route.params;
+
+  const localizedTopics = localizeDrillTopics(t);
+  const drillOption =
+    localizedTopics.find(d => d.key === drillTopic) || localizedTopics[0];
 
   const [recordingMode, setRecordingMode] =
     useState<InterviewMode>(initialRecordingMode);
@@ -147,8 +162,8 @@ export const InterviewRecordingScreen: React.FC<
         if (mounted && !available) {
           setRecordingMode('audio');
           Alert.alert(
-            'Switched to Audio Studio',
-            'No hardware camera was detected on this device or simulator, so Audio Studio is ready for your live microphone recording.',
+            t('drills.switchedAudioTitle'),
+            t('drills.cameraUnavailableMsg'),
           );
         }
       });
@@ -165,7 +180,7 @@ export const InterviewRecordingScreen: React.FC<
       stopNativeAudio();
       cancelNativeAudioRecording();
     };
-  }, [initialRecordingMode]);
+  }, [initialRecordingMode, t]);
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -175,20 +190,50 @@ export const InterviewRecordingScreen: React.FC<
 
   const getCoachingCue = () => {
     if (!isRecording && !recordedResult) {
-      return 'Press the studio button below when you are ready to begin your 60–90s pitch.';
+      return drillTopic === 'intro'
+        ? t('drills.readyPrompt')
+        : drillOption.promptHint;
     }
+    const cuesByTopic: Record<
+      DrillTopic,
+      {s1: string; s2Fresher: string; s2Exp: string; s3: string}
+    > = {
+      intro: {
+        s1: t('drills.cueIntroS1'),
+        s2Fresher: t('drills.cueIntroS2Fresher'),
+        s2Exp: t('drills.cueIntroS2Exp'),
+        s3: t('drills.cueIntroS3'),
+      },
+      project: {
+        s1: t('drills.cueProjectS1'),
+        s2Fresher: t('drills.cueProjectS2Fresher'),
+        s2Exp: t('drills.cueProjectS2Exp'),
+        s3: t('drills.cueProjectS3'),
+      },
+      hr_why_hire: {
+        s1: t('drills.cueHrS1'),
+        s2Fresher: t('drills.cueHrS2Fresher'),
+        s2Exp: t('drills.cueHrS2Exp'),
+        s3: t('drills.cueHrS3'),
+      },
+      salary_negotiation: {
+        s1: t('drills.cueSalaryS1'),
+        s2Fresher: t('drills.cueSalaryS2Fresher'),
+        s2Exp: t('drills.cueSalaryS2Exp'),
+        s3: t('drills.cueSalaryS3'),
+      },
+    };
+    const cues = cuesByTopic[drillTopic] || cuesByTopic.intro;
     if (secondsElapsed < 20) {
-      return 'Step 1: Introduce yourself, your background, and core specialty.';
+      return cues.s1;
     }
     if (secondsElapsed < 60) {
-      return experienceLevel === 'fresher'
-        ? 'Step 2: Highlight your strongest project, stack, and the problem solved.'
-        : 'Step 2: Share a key career win with measurable impact & ownership.';
+      return experienceLevel === 'fresher' ? cues.s2Fresher : cues.s2Exp;
     }
     if (secondsElapsed < 80) {
-      return 'Step 3: Explain why this role excites you and the value you bring.';
+      return cues.s3;
     }
-    return 'Wrapping up: Deliver a crisp, confident closing sentence before 01:30!';
+    return t('drills.cueWrappingUp');
   };
 
   const handleStopRecording = useCallback(async () => {
@@ -203,18 +248,18 @@ export const InterviewRecordingScreen: React.FC<
       setRecordedResult(result);
     } catch (err: any) {
       Alert.alert(
-        'Recording Error',
-        err?.message || 'Failed to finish recording',
+        t('drills.recordingErrorTitle'),
+        err?.message || t('drills.finishRecordErr'),
       );
     }
-  }, []);
+  }, [t]);
 
   const handleStartAudioRecording = async () => {
     const hasPermission = await requestAudioPermission();
     if (!hasPermission) {
       Alert.alert(
-        'Permission Required',
-        'Microphone permission is needed to record your interview introduction.',
+        t('drills.micNeededTitle'),
+        t('drills.micIntroNeededMsg'),
       );
       return;
     }
@@ -225,7 +270,7 @@ export const InterviewRecordingScreen: React.FC<
 
     const started = await startNativeAudioRecording();
     if (!started) {
-      Alert.alert('Error', 'Could not initialize audio recorder.');
+      Alert.alert(t('common.error'), t('drills.initRecorderErr'));
       return;
     }
 
@@ -245,12 +290,12 @@ export const InterviewRecordingScreen: React.FC<
     const cameraReady = await checkCameraAvailable();
     if (!cameraReady) {
       Alert.alert(
-        'Camera Unavailable',
-        'Camera recording is unavailable on this simulator or device. Switch to Audio Studio?',
+        t('drills.cameraUnavailableTitle'),
+        t('drills.camSwitchPrompt'),
         [
-          {text: 'Cancel', style: 'cancel'},
+          {text: t('common.cancel'), style: 'cancel'},
           {
-            text: 'Use Audio Studio',
+            text: t('drills.useAudioStudio'),
             onPress: () => setRecordingMode('audio'),
           },
         ],
@@ -263,8 +308,8 @@ export const InterviewRecordingScreen: React.FC<
 
     if (!hasCamera || !hasAudio) {
       Alert.alert(
-        'Permissions Needed',
-        'Camera and microphone permissions are required for video interview practice.',
+        t('drills.permissionsNeededTitle'),
+        t('drills.videoPermMsg'),
       );
       return;
     }
@@ -280,19 +325,22 @@ export const InterviewRecordingScreen: React.FC<
       }
       if (err.message === 'CAMERA_UNAVAILABLE') {
         Alert.alert(
-          'Camera Unavailable',
-          'No camera hardware found. Switch to Audio Studio?',
+          t('drills.cameraUnavailableTitle'),
+          t('drills.noCamMsg'),
           [
-            {text: 'Cancel', style: 'cancel'},
+            {text: t('common.cancel'), style: 'cancel'},
             {
-              text: 'Use Audio Studio',
+              text: t('drills.useAudioStudio'),
               onPress: () => setRecordingMode('audio'),
             },
           ],
         );
         return;
       }
-      Alert.alert('Video Capture', err?.message || 'Could not record video.');
+      Alert.alert(
+        t('drills.videoCaptureTitle'),
+        err?.message || t('drills.videoRecordErr'),
+      );
     }
   };
 
@@ -310,7 +358,10 @@ export const InterviewRecordingScreen: React.FC<
       const playback = await startNativeAudioPlayback(recordedResult.uri);
       if (!playback.playing) {
         setIsPlayingAudio(false);
-        Alert.alert('Playback Unavailable', 'Could not play the recorded take.');
+        Alert.alert(
+          t('drills.playbackUnavailableTitle'),
+          t('drills.playbackUnavailableMsg'),
+        );
         return;
       }
       setIsPlayingAudio(true);
@@ -341,14 +392,14 @@ export const InterviewRecordingScreen: React.FC<
     const duration = recordedResult?.durationSeconds ?? secondsElapsed;
     if (!recordedResult || duration < 15) {
       Alert.alert(
-        'Recording Too Short',
-        'Please record at least 15 seconds to receive an accurate AI evaluation.',
+        t('drills.tooShortTitle'),
+        t('drills.tooShortMsg'),
       );
       return;
     }
 
     if (recordedResult.hasAudioSignal === false) {
-      Alert.alert('Microphone Audio Silent', getNoAudioSignalHint());
+      Alert.alert(t('drills.audioSilentTitle'), getNoAudioSignalHint());
       return;
     }
 
@@ -359,8 +410,8 @@ export const InterviewRecordingScreen: React.FC<
 
     if (!mediaBase64 || mediaBase64.length <= 50) {
       Alert.alert(
-        'Recording Audio Missing',
-        'No recorded audio or video data was captured. Please check your microphone and record again.',
+        t('drills.recordingMissingTitle'),
+        t('drills.noAudioCapturedMsg'),
       );
       return;
     }
@@ -369,7 +420,7 @@ export const InterviewRecordingScreen: React.FC<
     setAnalysisStep(0);
 
     const stepInterval = setInterval(() => {
-      setAnalysisStep(prev => (prev + 1) % ANALYZING_STEPS.length);
+      setAnalysisStep(prev => (prev + 1) % analyzingSteps.length);
     }, 2200);
 
     try {
@@ -384,12 +435,23 @@ export const InterviewRecordingScreen: React.FC<
         durationSeconds: duration,
         mediaBase64,
         mimeType,
+        drillTopic,
+        projectContext,
+        language: appLanguage,
       });
 
       clearInterval(stepInterval);
 
       const userId = session?.user?.id || 'guest-user';
-      const savedSession = await saveInterviewSession(userId, analysis);
+      const displayRole =
+        drillTopic === 'intro'
+          ? targetRole
+          : `${targetRole} • ${drillOption.title}`;
+      const savedSession = await saveInterviewSession(userId, {
+        ...analysis,
+        target_role: displayRole,
+      });
+      await recordDailyPracticeActivity(userId);
 
       setAnalyzing(false);
 
@@ -400,9 +462,8 @@ export const InterviewRecordingScreen: React.FC<
       clearInterval(stepInterval);
       setAnalyzing(false);
       Alert.alert(
-        'Analysis Failed',
-        error?.message ||
-          'An error occurred while evaluating your pitch. Please try again.',
+        t('drills.analysisFailedTitle'),
+        error?.message || t('drills.analysisFailedMsg'),
       );
     }
   };
@@ -410,12 +471,12 @@ export const InterviewRecordingScreen: React.FC<
   const handleBack = () => {
     if (isRecording) {
       Alert.alert(
-        'Cancel Recording?',
-        'Are you sure you want to discard your current recording?',
+        t('drills.cancelRecordTitle'),
+        t('drills.cancelRecordMsg'),
         [
-          {text: 'Keep Recording', style: 'cancel'},
+          {text: t('drills.keepRecording'), style: 'cancel'},
           {
-            text: 'Discard',
+            text: t('common.discard'),
             style: 'destructive',
             onPress: () => {
               cancelNativeAudioRecording();
@@ -442,8 +503,20 @@ export const InterviewRecordingScreen: React.FC<
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title={targetRole}
-          subtitle={`${experienceLevel === 'fresher' ? 'Fresher' : 'Experienced'} • ${recordingMode === 'video' ? 'Video Pitch' : 'Audio Pitch'}`}
+          title={
+            drillTopic === 'intro'
+              ? targetRole
+              : `${drillOption.title} • ${targetRole}`
+          }
+          subtitle={`${drillOption.badge} • ${
+            experienceLevel === 'fresher'
+              ? t('drills.fresherShort')
+              : t('drills.expShort')
+          } • ${
+            recordingMode === 'video'
+              ? t('drills.videoPitchLabel')
+              : t('drills.audioPitchLabel')
+          }`}
           onBack={handleBack}
           backIcon="close"
         />
@@ -497,7 +570,7 @@ export const InterviewRecordingScreen: React.FC<
                 />
                 <Text
                   style={[styles.tickLabel, {color: colors.primaryStart}]}>
-                  1:00 optimal
+                  {t('drills.targetMark')}
                 </Text>
               </View>
             </View>
@@ -515,7 +588,7 @@ export const InterviewRecordingScreen: React.FC<
             <View style={styles.cueHeader}>
               <Icon name="bulb-outline" size={15} color={colors.accent} />
               <Text style={[styles.cueLabel, {color: colors.accent}]}>
-                LIVE COACH CUE
+                {t('drills.liveCueLabel')}
               </Text>
             </View>
             <Text style={[styles.cueText, {color: colors.textPrimary}]}>
@@ -547,17 +620,19 @@ export const InterviewRecordingScreen: React.FC<
                       styles.previewReadyTitle,
                       {color: colors.textPrimary},
                     ]}>
-                    Video Intro Captured!
+                    {t('drills.videoCapturedTitle')}
                   </Text>
                   <Text
                     style={[
                       styles.previewReadyDesc,
                       {color: colors.textSecondary},
                     ]}>
-                    Duration: {recordedResult.durationSeconds}s
+                    {t('drills.durationLabel', {
+                      sec: recordedResult.durationSeconds,
+                    })}
                     {recordedResult.durationSeconds >= MIN_DURATION_SECONDS
-                      ? ' • Optimal timing achieved'
-                      : ' • Under 1 min'}
+                      ? ` ${t('drills.optimalAchieved')}`
+                      : ` ${t('drills.under1Min')}`}
                   </Text>
                 </View>
               ) : (
@@ -573,7 +648,7 @@ export const InterviewRecordingScreen: React.FC<
                       end={{x: 1, y: 1}}>
                       <Icon name="videocam" size={40} color="#FFFFFF" />
                       <Text style={styles.cameraLaunchText}>
-                        Open Camera & Record (Max 90s)
+                        {t('drills.openCameraBtn')}
                       </Text>
                     </LinearGradient>
                   </TouchableOpacity>
@@ -582,7 +657,7 @@ export const InterviewRecordingScreen: React.FC<
                       styles.cameraHint,
                       {color: colors.textSecondary},
                     ]}>
-                    Position your phone at eye level. Speak naturally and wrap up within 1:30.
+                    {t('drills.cameraHint')}
                   </Text>
                 </View>
               )
@@ -653,10 +728,10 @@ export const InterviewRecordingScreen: React.FC<
                     },
                   ]}>
                   {isRecording
-                    ? 'Recording Intro... Tap to Finish'
+                    ? t('drills.recordingFinishBtn')
                     : recordedResult
-                    ? 'Recording Completed'
-                    : 'Tap Mic to Start (60–90s)'}
+                    ? t('drills.recordingCompletedToast')
+                    : t('drills.tapMicBtn')}
                 </Text>
 
                 {recordedResult && !isRecording && (
@@ -680,7 +755,9 @@ export const InterviewRecordingScreen: React.FC<
                         styles.playbackBtnText,
                         {color: colors.textPrimary},
                       ]}>
-                      {isPlayingAudio ? 'Pause Playback' : 'Listen to Take'}
+                      {isPlayingAudio
+                        ? t('drills.pausePlayback')
+                        : t('drills.listenTake')}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -713,7 +790,7 @@ export const InterviewRecordingScreen: React.FC<
                 onPress={handleRetake}>
                 <Icon name="refresh" size={17} color={colors.textSecondary} />
                 <Text style={[styles.retakeText, {color: colors.textPrimary}]}>
-                  Retake
+                  {t('drills.retake')}
                 </Text>
               </TouchableOpacity>
 
@@ -727,7 +804,9 @@ export const InterviewRecordingScreen: React.FC<
                   start={{x: 0, y: 0}}
                   end={{x: 1, y: 0}}>
                   <Icon name="sparkles" size={17} color="#FFFFFF" />
-                  <Text style={styles.submitBtnText}>Analyze My Pitch</Text>
+                  <Text style={styles.submitBtnText}>
+                    {t('drills.analyzeBtn')}
+                  </Text>
                 </LinearGradient>
               </TouchableOpacity>
             </View>
@@ -738,14 +817,14 @@ export const InterviewRecordingScreen: React.FC<
               onPress={handleStopRecording}>
               <Icon name="stop-circle" size={21} color="#FFFFFF" />
               <Text style={styles.stopBottomBtnText}>
-                Finish & Review Pitch
+                {t('drills.finishReviewBtn')}
               </Text>
             </TouchableOpacity>
           ) : (
             <View style={styles.hintFooter}>
               <Text
                 style={[styles.hintFooterText, {color: colors.textSecondary}]}>
-                Target duration is 60s–90s. Stops automatically at 01:30.
+                {t('drills.targetHint')}
               </Text>
             </View>
           )}
@@ -769,14 +848,14 @@ export const InterviewRecordingScreen: React.FC<
               />
               <Text
                 style={[styles.analyzingTitle, {color: colors.textPrimary}]}>
-                Evaluating Your Pitch
+                {t('drills.evaluatingTitle')}
               </Text>
               <Text
                 style={[
                   styles.analyzingStepText,
                   {color: colors.textSecondary},
                 ]}>
-                {ANALYZING_STEPS[analysisStep]}
+                {analyzingSteps[analysisStep]}
               </Text>
               <View
                 style={[
@@ -788,7 +867,7 @@ export const InterviewRecordingScreen: React.FC<
                     styles.analyzingProgressBar,
                     {
                       width: `${
-                        ((analysisStep + 1) / ANALYZING_STEPS.length) * 100
+                        ((analysisStep + 1) / analyzingSteps.length) * 100
                       }%`,
                       backgroundColor: colors.primaryStart,
                     },

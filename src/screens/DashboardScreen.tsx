@@ -17,10 +17,18 @@ import WadhwaniBackdrop, {
 } from '../components/WadhwaniBackdrop';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
+import LanguagePickerModal from '../components/LanguagePickerModal';
 import { SPACING, RADIUS, FONTS } from '../lib/theme';
 import { getUserAnalyses } from '../services/resumeService';
 import { getUserJourneys } from '../services/interviewCoachService';
 import { getPersonalPitches } from '../services/pitchTrainerService';
+import { getUserInterviewSessions } from '../services/interviewSessionService';
+import {
+  computeReadinessMetrics,
+  getPracticeStreakDays,
+  ReadinessSummary,
+} from '../services/readinessService';
 import { ResumeAnalysisRecord } from '../types/resume';
 import { useQuota } from '../context/QuotaContext';
 import PaywallModal from '../components/PaywallModal';
@@ -165,6 +173,12 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const {
+    language: appLanguage,
+    languageOption,
+    setLanguage: setAppLanguage,
+    t,
+  } = useLanguage();
+  const {
     isPro,
     creditsRemaining,
     refreshQuota,
@@ -177,26 +191,31 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
   const [recentScans, setRecentScans] = useState<ResumeAnalysisRecord[]>([]);
   const [featuredOpen, setFeaturedOpen] = useState(true);
   const [showTourModal, setShowTourModal] = useState(false);
+  const [showLanguageModal, setShowLanguageModal] = useState(false);
 
   const [activeJourneyCount, setActiveJourneyCount] = useState(0);
   const [completedJourneyCount, setCompletedJourneyCount] = useState(0);
   const [savedPitchCount, setSavedPitchCount] = useState(0);
   const [hasPitchDraft, setHasPitchDraft] = useState(false);
+  const [readiness, setReadiness] = useState<ReadinessSummary | null>(null);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(12)).current;
 
   const user = session.user;
   const userName =
-    user.user_metadata?.full_name || user.user_metadata?.name || 'User';
+    user.user_metadata?.full_name || user.user_metadata?.name || t('common.user');
 
   const loadDashboardData = useCallback(async () => {
     try {
-      const [scans, journeys, pitches] = await Promise.all([
-        getUserAnalyses(session.user.id).catch(() => []),
-        getUserJourneys(session.user.id).catch(() => []),
-        getPersonalPitches(session.user.id).catch(() => []),
-      ]);
+      const [scans, journeys, pitches, sessions, streakDays] =
+        await Promise.all([
+          getUserAnalyses(session.user.id).catch(() => []),
+          getUserJourneys(session.user.id).catch(() => []),
+          getPersonalPitches(session.user.id).catch(() => []),
+          getUserInterviewSessions(session.user.id).catch(() => []),
+          getPracticeStreakDays(session.user.id).catch(() => 0),
+        ]);
 
       setRecentScans(scans);
       setActiveJourneyCount(
@@ -207,6 +226,9 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
       );
       setSavedPitchCount(pitches.filter(p => p.status === 'saved').length);
       setHasPitchDraft(pitches.some(p => p.status === 'draft'));
+      setReadiness(
+        computeReadinessMetrics(scans, journeys, pitches, sessions, streakDays),
+      );
 
       refreshQuota();
     } catch (err) {
@@ -240,14 +262,14 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
   const handlePlanPress = () => {
     if (isPro) {
       Alert.alert(
-        'PrepRole Pro Active',
-        'You have an active Pro subscription with unlimited resume scans, advanced ATS scoring, and interview drills.',
+        t('dashboard.proActiveTitle'),
+        t('dashboard.proActiveMsg'),
         [
           {
-            text: 'Subscription Details',
+            text: t('dashboard.subDetails'),
             onPress: () => openPaywall('pro_info'),
           },
-          { text: 'Awesome', style: 'default' },
+          { text: t('common.awesome'), style: 'default' },
         ],
       );
     } else {
@@ -297,14 +319,16 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
   const exploreItems: ExploreTileItem[] = [
     {
       key: 'interview',
-      title: 'Interview Coach',
-      desc: 'Start 10-round AI mock interview',
+      title: t('dashboard.tileCoachTitle'),
+      desc: t('dashboard.tileCoachDesc'),
       topPill:
-        activeJourneyCount > 0 ? `${activeJourneyCount} active` : '10 Rounds',
+        activeJourneyCount > 0
+          ? t('dashboard.tileCoachActive', { count: activeJourneyCount })
+          : t('dashboard.tileCoachRounds'),
       topPillSolid: colors.primaryEnd,
       bottomPill:
         completedJourneyCount > 0
-          ? `${completedJourneyCount} Completed`
+          ? t('dashboard.tileCoachDone', { count: completedJourneyCount })
           : undefined,
       bottomPillIcon: 'checkmark-circle',
       bottomPillBg: colors.warning,
@@ -313,30 +337,32 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
     },
     {
       key: 'pitch',
-      title: 'Personal Pitch Trainer',
-      desc: 'Practice your 6-part pitch',
-      topPill: hasPitchDraft ? '1 draft' : undefined,
+      title: t('dashboard.tilePitchTitle'),
+      desc: t('dashboard.tilePitchDesc'),
+      topPill: hasPitchDraft ? t('dashboard.tilePitchDraft') : undefined,
       topPillSolid: colors.warning,
       bottomPill:
-        savedPitchCount > 0 ? `${savedPitchCount} Saved` : 'AI Rewrite',
+        savedPitchCount > 0
+          ? t('dashboard.tilePitchSaved', { count: savedPitchCount })
+          : t('dashboard.tilePitchRewrite'),
       bottomPillIcon: savedPitchCount > 0 ? 'ribbon' : 'sparkles',
       bottomPillBg: colors.primaryStart,
       onPress: () => navigation.navigate('PitchTrainerMain'),
     },
     {
       key: 'drill',
-      title: '90-Sec Intro Drill',
-      desc: 'Record & polish your 90s intro',
-      bottomPill: 'Audio · Video',
+      title: t('dashboard.tileDrillTitle'),
+      desc: t('dashboard.tileDrillDesc'),
+      bottomPill: t('dashboard.tileDrillModes'),
       bottomPillIcon: 'mic',
       bottomPillBg: colors.success,
       onPress: () => navigation.navigate('InterviewSetup'),
     },
     {
       key: 'guide',
-      title: 'Prep Guide',
-      desc: 'ATS scoring tips & feature tour',
-      bottomPill: '4 Steps',
+      title: t('dashboard.tileGuideTitle'),
+      desc: t('dashboard.tileGuideDesc'),
+      bottomPill: t('dashboard.tileGuideSteps'),
       bottomPillIcon: 'compass',
       bottomPillBg: colors.accent,
       onPress: () => setShowTourModal(true),
@@ -346,44 +372,44 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
   const starterCards: FeaturedStarterCard[] = [
     {
       id: 'starter-cv',
-      tag: 'Popular',
-      title: 'Run Your First ATS CV Scan',
-      subtitle: 'Check role match & missing skills',
+      tag: t('dashboard.starter1Tag'),
+      title: t('dashboard.starter1Title'),
+      subtitle: t('dashboard.starter1Sub'),
       metaLeftIcon: 'document-text-outline',
-      metaLeftText: 'PDF or Text',
+      metaLeftText: t('dashboard.starter1Left'),
       metaRightIcon: 'analytics-outline',
-      metaRightText: '0-100 Score',
+      metaRightText: t('dashboard.starter1Right'),
       emblemIcon: 'document-text',
-      ctaLabel: 'Scan Resume',
+      ctaLabel: t('dashboard.starter1Cta'),
       ctaVariant: 'solid',
       onPress: () => navigation.navigate('AnalyzeTab'),
     },
     {
       id: 'starter-interview',
-      tag: 'AI Voice',
-      title: '10-Round Interview Practice',
-      subtitle: 'Warmup through Real Interview',
+      tag: t('dashboard.starter2Tag'),
+      title: t('dashboard.starter2Title'),
+      subtitle: t('dashboard.starter2Sub'),
       metaLeftIcon: 'chatbubbles-outline',
-      metaLeftText: '10 Questions',
+      metaLeftText: t('dashboard.starter2Left'),
       metaRightIcon: 'mic-outline',
-      metaRightText: 'Spoken Q&A',
+      metaRightText: t('dashboard.starter2Right'),
       emblemIcon: 'chatbubbles',
-      ctaLabel: 'View Coach',
+      ctaLabel: t('dashboard.starter2Cta'),
       ctaVariant: 'outline',
       onPress: () =>
         navigation.navigate('InterviewCoach', { resumeOngoingFromMenu: true }),
     },
     {
       id: 'starter-pitch',
-      tag: 'Studio',
-      title: 'Build Your Elevator Pitch',
-      subtitle: 'Guided notes + AI speech coach',
+      tag: t('dashboard.starter3Tag'),
+      title: t('dashboard.starter3Title'),
+      subtitle: t('dashboard.starter3Sub'),
       metaLeftIcon: 'videocam-outline',
-      metaLeftText: '60-90s Target',
+      metaLeftText: t('dashboard.starter3Left'),
       metaRightIcon: 'sparkles-outline',
-      metaRightText: 'Gold Script',
+      metaRightText: t('dashboard.starter3Right'),
       emblemIcon: 'easel',
-      ctaLabel: 'Open Studio',
+      ctaLabel: t('dashboard.starter3Cta'),
       ctaVariant: 'outline',
       onPress: () => navigation.navigate('PitchTrainerMain'),
     },
@@ -416,6 +442,27 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
           </View>
 
           <View style={styles.topUtilityCluster}>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => setShowLanguageModal(true)}
+              style={[
+                styles.quotaChip,
+                {
+                  backgroundColor: cardSurface,
+                  borderColor: colors.border,
+                },
+              ]}>
+              <Icon
+                name="language-outline"
+                size={13}
+                color={colors.primaryStart}
+              />
+              <Text
+                style={[styles.quotaChipText, { color: colors.textPrimary }]}>
+                {languageOption.shortCode}
+              </Text>
+            </TouchableOpacity>
+
             <TouchableOpacity
               activeOpacity={0.75}
               onPress={() => setShowTourModal(true)}
@@ -465,10 +512,10 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                   },
                 ]}>
                 {isPro
-                  ? 'PRO'
+                  ? t('common.pro')
                   : creditsRemaining === 0
-                    ? 'Upgrade'
-                    : `${creditsRemaining} Credits`}
+                    ? t('dashboard.upgrade')
+                    : t('dashboard.credits', { count: creditsRemaining })}
               </Text>
             </TouchableOpacity>
           </View>
@@ -485,13 +532,63 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
             {/* Centered Prominent Greeting (Wadhwani ss_1/ss_5/ss_6 style) */}
             <View style={styles.welcomeBlock}>
               <Text style={[styles.welcomeEyebrow, { color: colors.textPrimary }]}>
-                Welcome back,
+                {t('dashboard.welcomeBack')}
               </Text>
               <Text
                 style={[styles.welcomeName, { color: colors.primaryStart }]}
                 numberOfLines={1}>
                 {userName}
               </Text>
+              {readiness && (
+                <View
+                  style={[
+                    styles.readinessPill,
+                    {
+                      backgroundColor: colors.accentTint,
+                      borderColor: colors.accentBorder,
+                    },
+                  ]}>
+                  <Icon
+                    name="pulse-outline"
+                    size={14}
+                    color={colors.primaryStart}
+                  />
+                  <Text
+                    style={[
+                      styles.readinessPillText,
+                      { color: colors.textPrimary },
+                    ]}>
+                    {t('dashboard.readiness', { score: readiness.readinessScore })}
+                  </Text>
+                  <View
+                    style={[
+                      styles.readinessDot,
+                      { backgroundColor: colors.textMuted },
+                    ]}
+                  />
+                  <Icon
+                    name="flame-outline"
+                    size={14}
+                    color={
+                      readiness.streakDays > 0
+                        ? colors.warning
+                        : colors.textMuted
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.readinessPillSub,
+                      { color: colors.textSecondary },
+                    ]}>
+                    {readiness.streakDays > 0
+                      ? t('dashboard.dayStreak', { count: readiness.streakDays })
+                      : t('dashboard.pillarsCount', {
+                          done: readiness.completedPillars,
+                          total: readiness.totalPillars,
+                        })}
+                  </Text>
+                </View>
+              )}
             </View>
 
             {/* Always-Visible Collapsible Featured Carousel (Wadhwani ss_5/ss_6 style) */}
@@ -508,8 +605,8 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                 <Text
                   style={[styles.carouselTitle, { color: colors.textPrimary }]}>
                   {hasSavedScans
-                    ? 'Recent CV Evaluations'
-                    : 'Start preparing now'}
+                    ? t('dashboard.recentCvSection')
+                    : t('dashboard.starterSection')}
                 </Text>
                 <View
                   style={[
@@ -517,7 +614,7 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                     { backgroundColor: colors.primaryStart },
                   ]}>
                   <Text style={styles.carouselBadgeText}>
-                    {hasSavedScans ? recentScans.length : 'New'}
+                    {hasSavedScans ? recentScans.length : t('dashboard.newBadge')}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -538,7 +635,9 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                                 { backgroundColor: colors.primaryEnd },
                               ]}>
                               <Text style={styles.featuredFloatingTagText}>
-                                {index === 0 ? 'Latest Scan' : 'Saved Report'}
+                                {index === 0
+                                  ? t('dashboard.latestScan')
+                                  : t('dashboard.savedReport')}
                               </Text>
                             </View>
 
@@ -572,7 +671,7 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                                       styles.scoreTileUnit,
                                       { color: tone.text },
                                     ]}>
-                                    ATS
+                                    {t('dashboard.atsShort')}
                                   </Text>
                                 </View>
 
@@ -598,7 +697,8 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                                           styles.featuredMetaText,
                                           { color: colors.textSecondary },
                                         ]}>
-                                        {formatDate(scan.created_at) || 'Recent'}
+                                        {formatDate(scan.created_at) ||
+                                          t('dashboard.recentBadge')}
                                       </Text>
                                     </View>
                                     <View
@@ -618,7 +718,9 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                                           styles.featuredMetaText,
                                           { color: colors.textSecondary },
                                         ]}>
-                                        Role {scan.breakdown?.relevance || 0}%
+                                        {t('dashboard.roleMetric', {
+                                          pct: scan.breakdown?.relevance || 0,
+                                        })}
                                       </Text>
                                     </View>
                                   </View>
@@ -637,7 +739,7 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
                                   { backgroundColor: colors.primaryStart },
                                 ]}>
                                 <Text style={styles.featuredPrimaryBtnText}>
-                                  View Report
+                                  {t('dashboard.viewReport')}
                                 </Text>
                               </TouchableOpacity>
                             </View>
@@ -765,7 +867,7 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
             <View style={styles.exploreSection}>
               <Text
                 style={[styles.exploreHeading, { color: colors.textPrimary }]}>
-                Explore things to do
+                {t('dashboard.exploreTitle')}
               </Text>
 
               <View style={styles.bentoGrid}>
@@ -867,6 +969,14 @@ const DashboardScreen = ({ session, navigation }: DashboardScreenProps) => {
         onClose={closePaywall}
         onSuccess={refreshQuota}
       />
+
+      <LanguagePickerModal
+        visible={showLanguageModal}
+        selectedCode={appLanguage}
+        subtitle={t('lang.subtitle')}
+        onSelect={setAppLanguage}
+        onClose={() => setShowLanguageModal(false)}
+      />
     </View>
   );
 };
@@ -940,6 +1050,31 @@ const styles = StyleSheet.create({
     fontSize: 28,
     letterSpacing: -0.5,
     textAlign: 'center',
+  },
+  readinessPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: SPACING.sm,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  readinessPillText: {
+    fontFamily: FONTS.bold,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  readinessDot: {
+    width: 3.5,
+    height: 3.5,
+    borderRadius: 2,
+  },
+  readinessPillSub: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
   },
   carouselSection: {
     marginBottom: SPACING.lg + 2,

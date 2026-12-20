@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
+import {useLanguage} from '../context/LanguageContext';
 import {FONTS, SPACING} from '../lib/theme';
 import {getWadhwaniSurface} from './WadhwaniBackdrop';
 import Icon from './Icon';
@@ -41,6 +42,7 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {t} = useLanguage();
   const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
     colors,
     isDark,
@@ -68,7 +70,7 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
           <TouchableOpacity
             onPress={onBack}
             activeOpacity={0.75}
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('common.back')}
             hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
             style={[
               styles.iconButton,

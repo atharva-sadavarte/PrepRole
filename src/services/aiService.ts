@@ -1,6 +1,9 @@
 import {CVAnalysisResult, ScoreTier} from '../types/resume';
 import {supabase} from '../lib/supabase';
 import {GEMINI_API_KEY} from '../config/env';
+import {callGeminiApi} from './geminiClient';
+import {getLanguagePromptName} from '../i18n/languages';
+import {getActiveLanguageCode} from '../i18n';
 
 const GEMINI_MODEL = 'gemini-3.6-flash';
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
@@ -235,5 +238,104 @@ export async function analyzeCVWithAI({
     console.error('Error analyzing CV:', error);
     throw error;
   }
+}
+
+export interface TailoredBulletItem {
+  focusSkill: string;
+  beforeExample: string;
+  afterMetricBullet: string;
+}
+
+/**
+ * Generates quantified Before -> After resume bullet points tailored for missing skills & JD.
+ */
+export async function generateTailoredBullets(params: {
+  targetRole: string;
+  missingSkills: string[];
+  matchedSkills?: string[];
+  jobDescription?: string;
+  language?: string;
+}): Promise<TailoredBulletItem[]> {
+  const {
+    targetRole,
+    missingSkills,
+    matchedSkills = [],
+    jobDescription,
+    language,
+  } = params;
+  const langName = getLanguagePromptName(language || getActiveLanguageCode());
+  const focusList =
+    missingSkills.length > 0
+      ? missingSkills.slice(0, 5)
+      : matchedSkills.slice(0, 3);
+
+  const prompt = `
+You are an executive ATS Resume Writer.
+Create 3 copy-ready "Before -> After" resume experience/project bullet rewrites for a "${targetRole}" candidate.
+Incorporate these missing/priority skills authentically: ${focusList.join(', ') || targetRole}.
+${jobDescription ? `Target Job Description Excerpt:\n"${jobDescription.slice(0, 600)}"` : ''}
+Write "beforeExample" and "afterMetricBullet" naturally in ${langName} (keep standard tech keywords clear).
+
+RULES:
+- Each "afterMetricBullet" MUST follow Action Verb + Technology/Skill + Measurable Impact (e.g. %, latency ms, user count, time saved) with realistic placeholder numbers inside brackets only where needed.
+- Keep bullets concise (1-2 lines max) and ATS-ready.
+
+STRICT JSON OUTPUT:
+{
+  "bullets": [
+    {
+      "focusSkill": "Skill Name",
+      "beforeExample": "Weak generic bullet",
+      "afterMetricBullet": "Strong quantified ATS-ready bullet"
+    }
+  ]
+}
+`;
+
+  try {
+    const data = await callGeminiApi({
+      contents: [{role: 'user', parts: [{text: prompt}]}],
+      generationConfig: {
+        temperature: 0.3,
+        responseMimeType: 'application/json',
+      },
+    });
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (raw) {
+      const cleaned = raw
+        .trim()
+        .replace(/^```json\s*/i, '')
+        .replace(/```\s*$/i, '')
+        .trim();
+      const parsed = JSON.parse(cleaned);
+      if (Array.isArray(parsed.bullets) && parsed.bullets.length > 0) {
+        return parsed.bullets.slice(0, 3);
+      }
+    }
+  } catch (err) {
+    console.warn('generateTailoredBullets AI fallback:', err);
+  }
+
+  const skill1 = focusList[0] || targetRole;
+  const skill2 = focusList[1] || 'system performance';
+  const skill3 = focusList[2] || 'cross-functional delivery';
+
+  return [
+    {
+      focusSkill: skill1,
+      beforeExample: `Worked on ${skill1} tasks for company projects.`,
+      afterMetricBullet: `Implemented ${skill1} workflows for core ${targetRole} features, cutting manual turnaround time by 35% across sprint releases.`,
+    },
+    {
+      focusSkill: skill2,
+      beforeExample: `Helped improve ${skill2} in the application.`,
+      afterMetricBullet: `Refactored ${skill2} bottlenecks and added automated validation, improving response speed by 28% for 5,000+ monthly sessions.`,
+    },
+    {
+      focusSkill: skill3,
+      beforeExample: `Collaborated with team on ${skill3}.`,
+      afterMetricBullet: `Partnered across product and QA using ${skill3} standards to ship 4 major milestones on schedule with <1% post-release defects.`,
+    },
+  ];
 }
 

@@ -8,6 +8,8 @@ import {
   getScoreBand,
 } from '../types/pitchTrainer';
 import {callGeminiApi} from './geminiClient';
+import {analyzeSpeechTelemetry} from '../utils/speechUtils';
+import {getLanguagePromptName} from '../i18n/languages';
 
 function cleanJson(text: string): any {
   let cleaned = text.trim();
@@ -345,8 +347,11 @@ export async function analyzePersonalPitch(
     ? `Spoken Pitch Transcript: "${pitch.transcript}"`
     : 'No standalone transcript was pre-extracted; listen directly to the attached audio/video pitch recording to evaluate what the candidate actually spoke.';
 
+  const langName = getLanguagePromptName(pitch.language);
   const prompt = `
 You are an executive Speech and Pitch Coach analyzing a candidate's personal elevator pitch for the role of "${pitch.jobRole}".
+Language: ${langName} (${pitch.language || 'en-US'})
+CRITICAL LANGUAGE RULE: Write all "feedback", "strengths", "improvements", and the full "idealPitchScript" naturally in ${langName} (keeping standard technical role/skill terms clear).
 Recording Mode: ${pitch.recordingMode}
 Recorded Duration: ${pitch.durationSeconds} seconds
 ${transcriptBlock}
@@ -375,9 +380,16 @@ STRICT JSON OUTPUT FORMAT:
   },
   "strengths": ["string", "string", "string"],
   "improvements": ["string", "string"],
-  "idealPitchScript": "string" // A full, polished 60-90 second rewrite script the candidate can speak word-for-word
+  "idealPitchScript": "string", // A full, polished 60-90 second rewrite script the candidate can speak word-for-word
+  "pacingWpm": number,
+  "fillerWords": [{"word": "string", "count": number}]
 }
 `;
+
+  const telemetry = analyzeSpeechTelemetry(
+    pitch.transcript,
+    pitch.durationSeconds,
+  );
 
   const parts: Array<any> = [];
   if (hasMedia && mediaOptions?.mediaBase64) {
@@ -414,6 +426,11 @@ STRICT JSON OUTPUT FORMAT:
         strengths: parsed.strengths || ['Good presence and confidence'],
         improvements: parsed.improvements || ['Tie achievements directly to business impact'],
         idealPitchScript: parsed.idealPitchScript || 'Hi, I am passionate about engineering robust systems...',
+        pacingWpm: Number(parsed.pacingWpm) || telemetry.pacingWpm || undefined,
+        fillerWords:
+          Array.isArray(parsed.fillerWords) && parsed.fillerWords.length > 0
+            ? parsed.fillerWords
+            : telemetry.fillerWords,
       };
     }
   } catch (err) {
@@ -455,6 +472,8 @@ STRICT JSON OUTPUT FORMAT:
       'Make your closing call-to-action more assertive',
     ],
     idealPitchScript: `Hello! I am a professional focused on ${pitch.jobRole}. Over the past years, I have spearheaded impactful initiatives, honed my core technical competencies, and delivered measurable results. I am excited to bring this problem-solving mindset and dedication to your organization.`,
+    pacingWpm: telemetry.pacingWpm || undefined,
+    fillerWords: telemetry.fillerWords,
   };
 }
 

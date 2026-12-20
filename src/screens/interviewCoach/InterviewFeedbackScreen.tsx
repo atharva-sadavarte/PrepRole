@@ -12,6 +12,7 @@ import WadhwaniBackdrop, {
 } from '../../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
+import {useLanguage} from '../../context/LanguageContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
 import ScreenHeader from '../../components/ScreenHeader';
 import Icon from '../../components/Icon';
@@ -40,6 +41,7 @@ export const InterviewFeedbackScreen: React.FC<
 > = ({route, navigation}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {language: appLanguage, t} = useLanguage();
   const {journeyId, roundNumber, attempt, jobRole} = route.params;
 
   const [isPlayingSample, setIsPlayingSample] = useState(false);
@@ -85,7 +87,7 @@ export const InterviewFeedbackScreen: React.FC<
     if (!attempt.sampleAnswer) return;
     setIsPlayingSample(true);
     try {
-      await speakQuestionText(attempt.sampleAnswer);
+      await speakQuestionText(attempt.sampleAnswer, appLanguage);
     } catch {}
     setIsPlayingSample(false);
   };
@@ -134,7 +136,7 @@ export const InterviewFeedbackScreen: React.FC<
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title={`Round ${roundNumber} Feedback`}
+          title={t('coach.feedbackTitle', {round: roundNumber})}
           subtitle={jobRole}
           onBack={() =>
             navigation.navigate('InterviewSession', {journeyId, jobRole})
@@ -175,7 +177,9 @@ export const InterviewFeedbackScreen: React.FC<
                       styles.scoreLabel,
                       {color: passed ? colors.success : colors.error},
                     ]}>
-                    {passed ? 'ROUND PASSED' : 'NEEDS IMPROVEMENT'}
+                    {passed
+                      ? t('coach.roundPassed')
+                      : t('coach.roundNeedsWork')}
                   </Text>
                 </View>
                 <Text style={[styles.scoreValue, {color: colors.textPrimary}]}>
@@ -207,9 +211,9 @@ export const InterviewFeedbackScreen: React.FC<
             <Text style={[styles.heroSubText, {color: colors.textSecondary}]}>
               {passed
                 ? isFinalRound
-                  ? 'Outstanding! You have conquered the final interview trial and completed this entire journey!'
-                  : `Score meets passing threshold (≥ 3.0). Round ${roundNumber + 1} is now unlocked.`
-                : 'Pass threshold is 3.0 out of 5.0. Review the coaching notes below and retry this round.'}
+                  ? t('coach.passedCongratsFinal')
+                  : t('coach.passedUnlockedNext', {next: roundNumber + 1})
+                : t('coach.failedThreshold')}
             </Text>
           </View>
 
@@ -220,24 +224,24 @@ export const InterviewFeedbackScreen: React.FC<
               {backgroundColor: colors.bgCard, borderColor: colors.border},
             ]}>
             <Text style={[styles.sectionTitle, {color: colors.textPrimary}]}>
-              Evaluation Breakdown
+              {t('coach.evalBreakdown')}
             </Text>
             <View style={styles.gridRow}>
               {[
                 {
-                  label: 'STRUCTURE',
+                  label: t('coach.evalStructure'),
                   score: attempt.ratings.structure,
-                  desc: 'Opening & Flow',
+                  desc: t('coach.evalClarity'),
                 },
                 {
-                  label: 'RELEVANCE',
+                  label: t('coach.evalRelevance'),
                   score: attempt.ratings.relevance,
-                  desc: 'Role Fit',
+                  desc: t('cvResult.roleFit'),
                 },
                 {
-                  label: 'DELIVERY',
+                  label: t('coach.evalDelivery'),
                   score: attempt.ratings.delivery,
-                  desc: 'Audio & Pace',
+                  desc: t('coach.evalPace'),
                 },
               ].map(col => (
                 <View
@@ -287,7 +291,7 @@ export const InterviewFeedbackScreen: React.FC<
                 <Icon name="sparkles" size={16} color={colors.accent} />
                 <Text
                   style={[styles.cardHeading, {color: colors.textPrimary}]}>
-                  Vocal Delivery Intelligence
+                  {t('coach.vocalDelivery')}
                 </Text>
               </View>
               <View
@@ -304,27 +308,30 @@ export const InterviewFeedbackScreen: React.FC<
               </View>
             </View>
             <Text style={[styles.aiVoiceSub, {color: colors.textSecondary}]}>
-              Spoken audio analyzed for vocal confidence, cadence, and clarity.
+              {t('coach.vocalSub')}
             </Text>
 
             <View style={styles.audioMetricsGrid}>
               {[
                 {
                   icon: 'mic',
-                  label: 'CONFIDENCE',
+                  label: t('coach.evalConfidence'),
                   value:
                     attempt.audioMetrics?.vocalConfidence ||
-                    (passed ? 'High' : 'Developing'),
+                    (passed ? t('common.great') : t('history.tierDeveloping')),
                 },
                 {
                   icon: 'speedometer-outline',
-                  label: 'PACE',
-                  value: attempt.audioMetrics?.speechPace || '125 WPM',
+                  label: t('coach.paceMetricLabel'),
+                  value: attempt.ratings.pacingWpm
+                    ? t('coach.wpmValue', {wpm: attempt.ratings.pacingWpm})
+                    : attempt.audioMetrics?.speechPace ||
+                      t('coach.wpmValue', {wpm: 125}),
                 },
                 {
                   icon: 'volume-high',
-                  label: 'CLARITY',
-                  value: attempt.audioMetrics?.audioClarity || 'Clear',
+                  label: t('coach.evalClarity'),
+                  value: attempt.audioMetrics?.audioClarity || t('common.great'),
                 },
               ].map(m => (
                 <View
@@ -352,6 +359,38 @@ export const InterviewFeedbackScreen: React.FC<
                 </View>
               ))}
             </View>
+
+            {attempt.ratings.fillerWords &&
+              attempt.ratings.fillerWords.length > 0 && (
+                <View style={styles.fillerSummaryRow}>
+                  <Text
+                    style={[
+                      styles.fillerSummaryLabel,
+                      {color: colors.textMuted},
+                    ]}>
+                    {t('coach.fillerWordsLabel')}
+                  </Text>
+                  {attempt.ratings.fillerWords.slice(0, 4).map(fw => (
+                    <View
+                      key={fw.word}
+                      style={[
+                        styles.fillerTagPill,
+                        {
+                          backgroundColor: colors.warningSoft,
+                          borderColor: colors.warningBorder,
+                        },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.fillerTagText,
+                          {color: colors.warning},
+                        ]}>
+                        "{fw.word}" ×{fw.count}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
           </View>
 
           {/* Submitted Answer */}
@@ -362,7 +401,7 @@ export const InterviewFeedbackScreen: React.FC<
             ]}>
             <View style={styles.submittedAnswerHeader}>
               <Text style={[styles.cardHeading, {color: colors.textPrimary}]}>
-                Your Submitted Answer
+                {t('coach.yourAnswer')}
               </Text>
               {attempt.audioUri && (
                 <TouchableOpacity
@@ -394,7 +433,9 @@ export const InterviewFeedbackScreen: React.FC<
                           : colors.primaryStart,
                       },
                     ]}>
-                    {isPlayingUserAudio ? 'Pause' : 'Play Take'}
+                    {isPlayingUserAudio
+                      ? t('common.pause')
+                      : t('coach.playTake')}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -414,7 +455,7 @@ export const InterviewFeedbackScreen: React.FC<
             <View style={styles.cardHeaderWithIcon}>
               <Icon name="sparkles" size={17} color={colors.primaryStart} />
               <Text style={[styles.cardHeading, {color: colors.textPrimary}]}>
-                Coach Feedback
+                {t('drills.coachEvalLabel')}
               </Text>
             </View>
             <Text
@@ -425,7 +466,7 @@ export const InterviewFeedbackScreen: React.FC<
             {attempt.strengths.length > 0 && (
               <View style={styles.pillListWrap}>
                 <Text style={[styles.pillListHeader, {color: colors.success}]}>
-                  KEY STRENGTHS
+                  {t('coach.keyStrengths')}
                 </Text>
                 {attempt.strengths.map((str, idx) => (
                   <View key={idx} style={styles.bulletRow}>
@@ -446,7 +487,7 @@ export const InterviewFeedbackScreen: React.FC<
             {attempt.improvements.length > 0 && (
               <View style={styles.pillListWrap}>
                 <Text style={[styles.pillListHeader, {color: colors.warning}]}>
-                  ACTIONABLE IMPROVEMENTS
+                  {t('coach.needsImprovement')}
                 </Text>
                 {attempt.improvements.map((imp, idx) => (
                   <View key={idx} style={styles.bulletRow}>
@@ -480,7 +521,7 @@ export const InterviewFeedbackScreen: React.FC<
                   <Icon name="star" size={16} color={colors.accent} />
                   <Text
                     style={[styles.sampleTitle, {color: colors.textPrimary}]}>
-                    Gold Standard Model Answer
+                    {t('coach.modelAnswer')}
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -501,7 +542,9 @@ export const InterviewFeedbackScreen: React.FC<
                     color={colors.accent}
                   />
                   <Text style={[styles.listenBtnText, {color: colors.accent}]}>
-                    {isPlayingSample ? 'Playing...' : 'Listen'}
+                    {isPlayingSample
+                      ? t('coach.playing')
+                      : t('coach.listenModel')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -524,7 +567,7 @@ export const InterviewFeedbackScreen: React.FC<
               activeOpacity={0.8}>
               <Icon name="refresh" size={16} color={colors.textPrimary} />
               <Text style={[styles.retryBtnText, {color: colors.textPrimary}]}>
-                Retry
+                {t('common.retry')}
               </Text>
             </TouchableOpacity>
 
@@ -538,9 +581,9 @@ export const InterviewFeedbackScreen: React.FC<
               <Text style={styles.nextBtnText}>
                 {passed
                   ? isFinalRound
-                    ? 'View Dashboard'
-                    : 'Next Round'
-                  : 'Reattempt Round'}
+                    ? t('coach.viewDashboard')
+                    : t('coach.nextRound')
+                  : t('coach.reattemptRound')}
               </Text>
               <Icon name="arrow-forward" size={16} color="#FFFFFF" />
             </TouchableOpacity>
@@ -694,6 +737,27 @@ const styles = StyleSheet.create({
   audioMetricsGrid: {
     flexDirection: 'row',
     gap: 8,
+  },
+  fillerSummaryRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: SPACING.sm + 2,
+  },
+  fillerSummaryLabel: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11.5,
+  },
+  fillerTagPill: {
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  fillerTagText: {
+    fontFamily: FONTS.bold,
+    fontSize: 11,
   },
   metricPillCard: {
     flex: 1,

@@ -24,7 +24,6 @@ import type {Session} from '@supabase/supabase-js';
 import {
   PersonalPitch,
   PitchSectionKey,
-  PITCH_SECTIONS,
 } from '../../types/pitchTrainer';
 import {
   getPersonalPitches,
@@ -33,6 +32,8 @@ import {
   analyzePersonalPitch,
   getPitchShareUrl,
 } from '../../services/pitchTrainerService';
+import {useLanguage} from '../../context/LanguageContext';
+import {localizePitchSections, localizeScoreTier} from '../../i18n/helpers';
 
 interface PitchTrainerFeedbackScreenProps {
   route: {
@@ -54,6 +55,8 @@ export const PitchTrainerFeedbackScreen: React.FC<
 > = ({route, navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {t} = useLanguage();
+  const localizedSections = localizePitchSections(t);
   const userId = session?.user?.id || 'guest_user';
   const {pitchId, isView, initialPitch, mediaBase64, mediaMimeType} =
     route.params;
@@ -66,6 +69,9 @@ export const PitchTrainerFeedbackScreen: React.FC<
   );
   const [showSavedModal, setShowSavedModal] = useState(false);
   const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const [scriptViewMode, setScriptViewMode] = useState<'ideal' | 'spoken'>(
+    'ideal',
+  );
 
   const reattemptsRef = useRef(0);
 
@@ -116,7 +122,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
       setPitch(saved);
       setShowSavedModal(true);
     } catch {
-      Alert.alert('Error', 'Could not save pitch.');
+      Alert.alert(t('common.error'), t('pitch.saveErrorMsg'));
     }
   };
 
@@ -132,7 +138,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
     const url = getPitchShareUrl(pitch.id, pitch.language);
     try {
       await Share.share({
-        message: `Check out my elevator pitch for ${pitch.jobRole} on PrepRole: ${url}`,
+        message: t('pitch.shareMsg', {role: pitch.jobRole, url}),
         url,
       });
     } catch {}
@@ -152,11 +158,11 @@ export const PitchTrainerFeedbackScreen: React.FC<
           ]}>
           <ActivityIndicator size="large" color={colors.primaryStart} />
           <Text style={[styles.intermittentTitle, {color: colors.textPrimary}]}>
-            Analyzing Your Response...
+            {t('pitch.analyzingTitle')}
           </Text>
           <Text
             style={[styles.intermittentSub, {color: colors.textSecondary}]}>
-            Our AI Speech Coach is scoring all 6 pitch pillars, vocal presence, and drafting a custom rewrite.
+            {t('pitch.analyzingSub')}
           </Text>
           <View style={[styles.pulseBar, {backgroundColor: colors.bgInput}]}>
             <View
@@ -175,12 +181,12 @@ export const PitchTrainerFeedbackScreen: React.FC<
     return (
       <View style={[styles.loadingContainer, {backgroundColor: colors.bgDark}]}>
         <Text style={[styles.errorText, {color: colors.textPrimary}]}>
-          Pitch evaluation unavailable.
+          {t('pitch.evalUnavailable')}
         </Text>
         <TouchableOpacity
           style={[styles.retryBtn, {backgroundColor: colors.primaryStart}]}
           onPress={() => navigation.goBack()}>
-          <Text style={styles.btnTextWhite}>Return</Text>
+          <Text style={styles.btnTextWhite}>{t('pitch.returnBtn')}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -213,7 +219,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <WadhwaniBackdrop>
         <ScreenHeader
-          title="Pitch Evaluation"
+          title={t('pitch.evalTitle')}
           subtitle={pitch.jobRole}
           onBack={() => navigation.navigate('PitchTrainerMain')}
           rightSlot={shareButton}
@@ -221,9 +227,9 @@ export const PitchTrainerFeedbackScreen: React.FC<
             !isView ? (
               <StepProgressBar
                 steps={[
-                  {label: 'Target Job & Notes', status: 'done'},
-                  {label: 'Record Pitch', status: 'done'},
-                  {label: 'Feedback', status: 'active'},
+                  {label: t('pitch.stepNotes'), status: 'done'},
+                  {label: t('pitch.stepRecord'), status: 'done'},
+                  {label: t('pitch.stepFeedback'), status: 'active'},
                 ]}
               />
             ) : undefined
@@ -254,7 +260,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
               <View>
                 <Text
                   style={[styles.scoreHeroLabel, {color: colors.primaryStart}]}>
-                  OVERALL PITCH RATING
+                  {t('pitch.overallRating')}
                 </Text>
                 <View style={styles.scoreNumRow}>
                   <Text
@@ -277,8 +283,65 @@ export const PitchTrainerFeedbackScreen: React.FC<
               </View>
             </View>
             <Text style={[styles.scoreBandLabel, {color: colors.textPrimary}]}>
-              {analysis.scoreBandLabel}
+              {localizeScoreTier(analysis.scoreBandLabel, t)}
             </Text>
+
+            {(analysis.pacingWpm ||
+              (analysis.fillerWords && analysis.fillerWords.length > 0)) && (
+              <View style={styles.telemetryChipsRow}>
+                {analysis.pacingWpm ? (
+                  <View
+                    style={[
+                      styles.telemetryChip,
+                      {
+                        backgroundColor: colors.bgCard,
+                        borderColor: colors.accentBorder,
+                      },
+                    ]}>
+                    <Icon
+                      name="speedometer-outline"
+                      size={13}
+                      color={colors.primaryStart}
+                    />
+                    <Text
+                      style={[
+                        styles.telemetryChipText,
+                        {color: colors.textPrimary},
+                      ]}>
+                      {t('pitch.wpmSuffix', {wpm: analysis.pacingWpm})}{' '}
+                      {analysis.pacingWpm >= 115 && analysis.pacingWpm <= 155
+                        ? t('pitch.paceIdeal')
+                        : analysis.pacingWpm < 115
+                        ? t('pitch.paceCalm')
+                        : t('pitch.paceFast')}
+                    </Text>
+                  </View>
+                ) : null}
+                {analysis.fillerWords && analysis.fillerWords.length > 0 ? (
+                  <View
+                    style={[
+                      styles.telemetryChip,
+                      {
+                        backgroundColor: colors.warningSoft,
+                        borderColor: colors.warningBorder,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.telemetryChipText,
+                        {color: colors.warning},
+                      ]}>
+                      {t('pitch.fillersPrefix', {
+                        list: analysis.fillerWords
+                          .slice(0, 3)
+                          .map(f => `${f.word} (${f.count})`)
+                          .join(', '),
+                      })}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            )}
           </View>
 
           {/* 6 Pitch Sections */}
@@ -289,14 +352,14 @@ export const PitchTrainerFeedbackScreen: React.FC<
               {backgroundColor: cardSurface, borderColor: cardBorder},
             ]}>
             <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
-              Section-by-Section Scoring
+              {t('pitch.sectionScoring')}
             </Text>
             <Text style={[styles.cardSub, {color: colors.textSecondary}]}>
-              Evaluation of the 6 core pillars of an executive pitch
+              {t('pitch.sectionScoringSub')}
             </Text>
 
             <View style={styles.sectionsList}>
-              {PITCH_SECTIONS.map((sec, idx) => {
+              {localizedSections.map((sec, idx) => {
                 const secScore =
                   analysis.sectionScores?.[sec.key as PitchSectionKey];
                 const isCovered = secScore?.covered ?? true;
@@ -340,7 +403,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
                           ]}>
                           <Text
                             style={[styles.naText, {color: colors.textMuted}]}>
-                            Not Applicable
+                            {t('pitch.notApplicable')}
                           </Text>
                         </View>
                       )}
@@ -352,7 +415,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
                         {color: colors.textSecondary},
                       ]}>
                       {secScore?.feedback ||
-                        `Solid presentation of your ${sec.title}.`}
+                        t('pitch.solidPresentation', {section: sec.title})}
                     </Text>
                   </View>
                 );
@@ -368,12 +431,12 @@ export const PitchTrainerFeedbackScreen: React.FC<
               {backgroundColor: cardSurface, borderColor: cardBorder},
             ]}>
             <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
-              Coaching Highlights
+              {t('pitch.highlights')}
             </Text>
 
             <View style={styles.subPillSection}>
               <Text style={[styles.subPillHeader, {color: colors.success}]}>
-                STRENGTHS
+                {t('pitch.strengthsHeader')}
               </Text>
               {analysis.strengths.map((str, i) => (
                 <View key={i} style={styles.bulletRow}>
@@ -392,7 +455,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
 
             <View style={styles.subPillSection}>
               <Text style={[styles.subPillHeader, {color: colors.warning}]}>
-                KEY IMPROVEMENT AREAS
+                {t('pitch.improvementsHeader')}
               </Text>
               {analysis.improvements.map((imp, i) => (
                 <View key={i} style={styles.bulletRow}>
@@ -410,25 +473,88 @@ export const PitchTrainerFeedbackScreen: React.FC<
             </View>
           </View>
 
-          {/* Gold Standard Script Rewrite */}
+          {/* Gold Standard Script Rewrite + Spoken Comparison */}
           {analysis.idealPitchScript && (
             <View
               style={[
                 styles.card,
+                cardShadowStyle,
                 {
                   backgroundColor: colors.accentTint,
                   borderColor: colors.accentBorder,
                 },
               ]}>
-              <View style={styles.goldHeader}>
-                <Icon name="sparkles" size={17} color={colors.accent} />
-                <Text style={[styles.goldTitle, {color: colors.textPrimary}]}>
-                  Gold Standard Rewrite Script
-                </Text>
+              <View style={styles.goldHeaderRow}>
+                <View style={styles.goldHeader}>
+                  <Icon name="sparkles" size={17} color={colors.accent} />
+                  <Text style={[styles.goldTitle, {color: colors.textPrimary}]}>
+                    {scriptViewMode === 'ideal'
+                      ? t('pitch.goldScriptTitle')
+                      : t('pitch.yourSpokenTitle')}
+                  </Text>
+                </View>
+
+                {Boolean(pitch.transcript?.trim()) && (
+                  <View
+                    style={[
+                      styles.scriptSwitchPill,
+                      {
+                        backgroundColor: cardSurface,
+                        borderColor: colors.accentBorder,
+                      },
+                    ]}>
+                    <TouchableOpacity
+                      onPress={() => setScriptViewMode('ideal')}
+                      style={[
+                        styles.scriptSwitchBtn,
+                        scriptViewMode === 'ideal' && {
+                          backgroundColor: colors.primaryStart,
+                        },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.scriptSwitchText,
+                          {
+                            color:
+                              scriptViewMode === 'ideal'
+                                ? '#FFFFFF'
+                                : colors.textSecondary,
+                          },
+                        ]}>
+                        {t('pitch.scriptIdeal')}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setScriptViewMode('spoken')}
+                      style={[
+                        styles.scriptSwitchBtn,
+                        scriptViewMode === 'spoken' && {
+                          backgroundColor: colors.primaryStart,
+                        },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.scriptSwitchText,
+                          {
+                            color:
+                              scriptViewMode === 'spoken'
+                                ? '#FFFFFF'
+                                : colors.textSecondary,
+                          },
+                        ]}>
+                        {t('pitch.scriptYouSaid')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
               <Text
                 style={[styles.goldScriptBody, {color: colors.textPrimary}]}>
-                "{analysis.idealPitchScript}"
+                "
+                {scriptViewMode === 'spoken' && pitch.transcript?.trim()
+                  ? pitch.transcript.trim()
+                  : analysis.idealPitchScript}
+                "
               </Text>
             </View>
           )}
@@ -457,7 +583,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
               activeOpacity={0.8}>
               <Icon name="trash-outline" size={16} color={colors.error} />
               <Text style={[styles.discardBtnText, {color: colors.error}]}>
-                Discard
+                {t('common.discard')}
               </Text>
             </TouchableOpacity>
 
@@ -466,7 +592,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
               onPress={handleSavePitch}
               activeOpacity={0.88}>
               <Icon name="bookmark" size={17} color="#FFFFFF" />
-              <Text style={styles.saveBtnText}>Save Pitch</Text>
+              <Text style={styles.saveBtnText}>{t('pitch.savePitch')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -495,10 +621,10 @@ export const PitchTrainerFeedbackScreen: React.FC<
               />
             </View>
             <Text style={[styles.savedModalTitle, {color: colors.textPrimary}]}>
-              Pitch Saved!
+              {t('pitch.savedModalTitle')}
             </Text>
             <Text style={[styles.savedModalSub, {color: colors.textSecondary}]}>
-              Your pitch and AI scorecard are stored in your library and ready to share.
+              {t('pitch.savedModalSub')}
             </Text>
 
             <TouchableOpacity
@@ -517,7 +643,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
               />
               <Text
                 style={[styles.shareModalText, {color: colors.primaryStart}]}>
-                Share Public Pitch Link
+                {t('pitch.shareLink')}
               </Text>
             </TouchableOpacity>
 
@@ -530,7 +656,9 @@ export const PitchTrainerFeedbackScreen: React.FC<
                 setShowSavedModal(false);
                 navigation.navigate('PitchTrainerMain');
               }}>
-              <Text style={styles.savedModalDoneText}>Back to Pitch Hub</Text>
+              <Text style={styles.savedModalDoneText}>
+                {t('pitch.backToHub')}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -559,10 +687,10 @@ export const PitchTrainerFeedbackScreen: React.FC<
               />
             </View>
             <Text style={[styles.savedModalTitle, {color: colors.textPrimary}]}>
-              Discard This Pitch?
+              {t('pitch.discardPitchTitle')}
             </Text>
             <Text style={[styles.savedModalSub, {color: colors.textSecondary}]}>
-              This permanently deletes this recording and evaluation.
+              {t('pitch.discardPitchMsg')}
             </Text>
             <View style={styles.modalBtnRow}>
               <TouchableOpacity
@@ -573,13 +701,13 @@ export const PitchTrainerFeedbackScreen: React.FC<
                 onPress={() => setShowDiscardModal(false)}>
                 <Text
                   style={[styles.modalSecText, {color: colors.textSecondary}]}>
-                  Cancel
+                  {t('common.cancel')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalPriBtn, {backgroundColor: colors.error}]}
                 onPress={handleConfirmDiscard}>
-                <Text style={styles.modalPriText}>Discard</Text>
+                <Text style={styles.modalPriText}>{t('common.discard')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -793,7 +921,47 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    marginBottom: 8,
+  },
+  goldHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 10,
+  },
+  scriptSwitchPill: {
+    flexDirection: 'row',
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    padding: 2,
+  },
+  scriptSwitchBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+  },
+  scriptSwitchText: {
+    fontFamily: FONTS.bold,
+    fontSize: 10.5,
+  },
+  telemetryChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10,
+  },
+  telemetryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  telemetryChipText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11,
   },
   goldTitle: {
     fontSize: 14.5,
