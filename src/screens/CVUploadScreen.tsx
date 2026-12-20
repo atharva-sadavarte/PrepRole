@@ -15,7 +15,9 @@ import {
   NativeModules,
   KeyboardAvoidingView,
 } from 'react-native';
-import LinearGradient from '../components/LinearGradient';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {RADIUS, SPACING, ICON_SIZES, FONTS} from '../lib/theme';
@@ -357,11 +359,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
           },
         ]}
         numberOfLines={1}>
-        {isPro
-          ? 'PRO'
-          : creditsRemaining === 0
-          ? '0 LEFT • UPGRADE'
-          : `${creditsRemaining} LEFT`}
+        {isPro ? 'PRO' : `${creditsRemaining} LEFT`}
       </Text>
     </TouchableOpacity>
   );
@@ -374,16 +372,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
           status: hasRole ? 'done' : 'active',
         },
         {
-          label: 'Job Details',
-          status:
-            jobDescription.trim().length > 0
-              ? 'done'
-              : hasRole
-              ? 'active'
-              : 'pending',
-        },
-        {
-          label: 'Your Resume',
+          label: 'Resume & JD',
           status: hasResumeContent
             ? 'done'
             : hasRole
@@ -394,12 +383,15 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
     />
   );
 
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
+
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Resume Analyzer"
           subtitle="Instant ATS match & role diagnostics"
@@ -423,12 +415,20 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
               <View
                 style={[
                   styles.sectionCard,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
+                    backgroundColor: cardSurface,
+                    borderColor: cardBorder,
                   },
                 ]}>
                 <View style={styles.sectionHeader}>
+                  <View
+                    style={[
+                      styles.stepNumberPill,
+                      {backgroundColor: colors.primaryStart},
+                    ]}>
+                    <Text style={styles.stepNumberText}>1</Text>
+                  </View>
                   <Text
                     style={[styles.sectionTitle, {color: colors.textPrimary}]}>
                     Target Job Role
@@ -534,9 +534,10 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
               <View
                 style={[
                   styles.sectionCard,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
+                    backgroundColor: cardSurface,
+                    borderColor: cardBorder,
                   },
                 ]}>
                 <TouchableOpacity
@@ -548,15 +549,17 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                       style={[
                         styles.stepBadgeOptional,
                         {
-                          backgroundColor: colors.bgInput,
-                          borderColor: colors.border,
+                          backgroundColor: colors.accentTint,
+                          borderColor: colors.accentBorder,
                         },
                       ]}>
-                      <Icon
-                        name="document-attach-outline"
-                        size={13}
-                        color={colors.textSecondary}
-                      />
+                      <Text
+                        style={[
+                          styles.stepNumberOptionalText,
+                          {color: colors.primaryStart},
+                        ]}>
+                        2
+                      </Text>
                     </View>
                     <View style={styles.accordionTitleCol}>
                       <View style={styles.accordionTitleRow}>
@@ -629,12 +632,20 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
               <View
                 style={[
                   styles.sectionCard,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
+                    backgroundColor: cardSurface,
+                    borderColor: cardBorder,
                   },
                 ]}>
                 <View style={styles.sectionHeader}>
+                  <View
+                    style={[
+                      styles.stepNumberPill,
+                      {backgroundColor: colors.primaryStart},
+                    ]}>
+                    <Text style={styles.stepNumberText}>3</Text>
+                  </View>
                   <Text
                     style={[styles.sectionTitle, {color: colors.textPrimary}]}>
                     Your Resume / CV
@@ -904,25 +915,19 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
                 disabled={loading}
                 activeOpacity={0.88}
                 style={[
-                  styles.analyzeButtonWrapper,
-                  {shadowColor: colors.primaryStart},
+                  styles.analyzeButton,
+                  {backgroundColor: colors.primaryStart},
                 ]}>
-                <LinearGradient
-                  colors={[colors.primaryStart, colors.primaryEnd]}
-                  style={styles.analyzeButton}
-                  start={{x: 0, y: 0}}
-                  end={{x: 1, y: 0}}>
-                  <Icon
-                    name={!isPro && creditsRemaining <= 0 ? 'diamond' : 'sparkles'}
-                    size={19}
-                    color="#FFFFFF"
-                  />
-                  <Text style={styles.analyzeButtonText}>
-                    {!isPro && creditsRemaining <= 0
-                      ? 'Upgrade to Pro to Analyze'
-                      : 'Analyze & Score Resume'}
-                  </Text>
-                </LinearGradient>
+                <Icon
+                  name={!isPro && creditsRemaining <= 0 ? 'diamond' : 'sparkles'}
+                  size={18}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.analyzeButtonText}>
+                  {!isPro && creditsRemaining <= 0
+                    ? 'Upgrade to Pro to Analyze'
+                    : 'Analyze & Score Resume'}
+                </Text>
               </TouchableOpacity>
             </Animated.View>
           </ScrollView>
@@ -934,17 +939,23 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
             <Animated.View
               style={[
                 styles.loadingCard,
+                cardShadowStyle,
                 {
-                  backgroundColor: colors.bgCard,
-                  borderColor: colors.border,
+                  backgroundColor: cardSurface,
+                  borderColor: cardBorder,
                   transform: [{scale: pulseAnim}],
                 },
               ]}>
-              <LinearGradient
-                colors={[colors.primaryStart, colors.primaryEnd]}
-                style={styles.loadingCircle}>
-                <Icon name="sparkles" size={30} color="#FFFFFF" />
-              </LinearGradient>
+              <View
+                style={[
+                  styles.loadingCircle,
+                  {
+                    backgroundColor: colors.accentTint,
+                    borderColor: colors.accentBorder,
+                  },
+                ]}>
+                <Icon name="sparkles" size={28} color={colors.primaryStart} />
+              </View>
               <ActivityIndicator
                 size="small"
                 color={colors.accent}
@@ -959,7 +970,7 @@ export const CVUploadScreen: React.FC<CVUploadScreenProps> = ({
             </Animated.View>
           </View>
         )}
-      </LinearGradient>
+      </WadhwaniBackdrop>
 
       <PdfPreviewModal
         visible={showPdfPreview}
@@ -986,9 +997,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  gradient: {
-    flex: 1,
-  },
   flex: {
     flex: 1,
   },
@@ -1011,20 +1019,37 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.md + 4,
   },
   sectionCard: {
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.lg + 2,
     padding: SPACING.md + 2,
     marginBottom: SPACING.md,
-    borderWidth: 1,
+    borderWidth: 1.5,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 4,
+    gap: 8,
+  },
+  stepNumberPill: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepNumberText: {
+    fontFamily: FONTS.bold,
+    fontSize: 11.5,
+    color: '#FFFFFF',
+  },
+  stepNumberOptionalText: {
+    fontFamily: FONTS.bold,
+    fontSize: 12,
   },
   stepBadgeOptional: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -1245,17 +1270,10 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.semiBold,
     fontSize: 12,
   },
-  analyzeButtonWrapper: {
-    marginTop: SPACING.xs,
-    borderRadius: RADIUS.lg,
-    overflow: 'hidden',
-    shadowOffset: {width: 0, height: 6},
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 6,
-  },
   analyzeButton: {
-    height: 54,
+    marginTop: SPACING.xs,
+    height: 52,
+    borderRadius: RADIUS.full,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -1264,7 +1282,7 @@ const styles = StyleSheet.create({
   analyzeButtonText: {
     fontFamily: FONTS.bold,
     color: '#FFFFFF',
-    fontSize: 15.5,
+    fontSize: 15,
     letterSpacing: 0.2,
   },
   loadingOverlay: {
@@ -1277,16 +1295,16 @@ const styles = StyleSheet.create({
   loadingCard: {
     width: '100%',
     maxWidth: 320,
-    borderRadius: RADIUS.xl,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     padding: SPACING.xl,
     alignItems: 'center',
-    elevation: 10,
   },
   loadingCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },

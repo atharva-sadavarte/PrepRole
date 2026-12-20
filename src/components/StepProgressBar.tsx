@@ -21,7 +21,11 @@ export const StepProgressBar: React.FC<StepProgressBarProps> = ({steps}) => {
   const {colors} = useTheme();
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        steps.length === 2 && styles.containerTwoSteps,
+      ]}>
       {steps.map((step, index) => {
         const isDone = step.status === 'done';
         const isActive = step.status === 'active';
@@ -102,6 +106,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: SPACING.xs,
     paddingHorizontal: SPACING.xs,
+  },
+  containerTwoSteps: {
+    paddingHorizontal: SPACING.xl,
   },
   stepCol: {
     alignItems: 'center',

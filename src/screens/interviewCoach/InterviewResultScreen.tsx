@@ -7,7 +7,9 @@ import {
   StatusBar,
   ActivityIndicator,
 } from 'react-native';
-import LinearGradient from '../../components/LinearGradient';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
@@ -33,6 +35,10 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
   const {journeyId, roundNumber, jobRole} = route.params;
 
   const [attempts, setAttempts] = useState<InterviewAttempt[]>([]);
@@ -70,9 +76,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Attempt History"
           subtitle={`${jobRole}${roundNumber ? ` • Round ${roundNumber}` : ''}`}
@@ -96,7 +100,8 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
             <View
               style={[
                 styles.emptyBox,
-                {backgroundColor: colors.bgCard, borderColor: colors.border},
+                cardShadowStyle,
+                {backgroundColor: cardSurface, borderColor: cardBorder},
               ]}>
               <View
                 style={[
@@ -118,7 +123,8 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
                 key={att.id}
                 style={[
                   styles.attemptCard,
-                  {backgroundColor: colors.bgCard, borderColor: colors.border},
+                  cardShadowStyle,
+                  {backgroundColor: cardSurface, borderColor: cardBorder},
                 ]}>
                 <View style={styles.attemptCardTop}>
                   <View style={styles.attemptTitleCol}>
@@ -216,16 +222,13 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
             ))
           )}
         </ScrollView>
-      </LinearGradient>
+      </WadhwaniBackdrop>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-  },
-  gradient: {
     flex: 1,
   },
   scroll: {

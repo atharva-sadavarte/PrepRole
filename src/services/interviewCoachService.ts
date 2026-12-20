@@ -6,7 +6,6 @@ import {
   InterviewAttempt,
   JobRoleValidationResponse,
   SocraticMessage,
-  ROUND_SKELETON_CONFIG,
 } from '../types/interviewCoach';
 import {callGeminiApi} from './geminiClient';
 
@@ -39,6 +38,30 @@ export function isAutoResumeSuppressed(): boolean {
   return isAutoResumeSuppressedThisSession;
 }
 
+const SINGLE_WORD_BASIC_ROLES = new Set([
+  'accountant',
+  'architect',
+  'banker',
+  'consultant',
+  'designer',
+  'recruiter',
+  'tester',
+  'teacher',
+  'nurse',
+  'pharmacist',
+  'marketer',
+  'analyst',
+  'devops',
+]);
+
+function toTitleCaseRole(raw: string): string {
+  return raw
+    .trim()
+    .split(/\s+/)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 /**
  * AI Socratic Dialogue for Job Role Validation
  */
@@ -48,18 +71,35 @@ export async function validateJobRoleSocratic(
   language: string = 'en-US',
   learnerCountry: string = 'India',
 ): Promise<JobRoleValidationResponse> {
-  const promptHistory = history.map(m => `${m.role === 'user' ? 'Candidate' : 'Coach'}: ${m.content}`).join('\n');
+  const cleanInput = newMessage.trim();
+  const userTurnCount = Math.max(
+    1,
+    history.filter(m => m.role === 'user').length,
+  );
+  const priorHistory = (
+    history.length > 0 &&
+    history[history.length - 1].role === 'user' &&
+    history[history.length - 1].content.trim() === cleanInput
+      ? history.slice(0, -1)
+      : history
+  )
+    .map(m => `${m.role === 'user' ? 'Candidate' : 'Coach'}: ${m.content}`)
+    .join('\n');
 
   const systemInstruction = `
-You are an expert Socratic Career Coach conducting an intake dialogue with a job candidate.
-Your goal is to identify and confirm their EXACT target job title and domain (e.g. "Senior React Native Engineer", "Associate Product Manager", "Backend Java Developer", "Cloud DevOps Engineer").
+You are a helpful AI Interview Coach conducting a brief intake check with a job candidate.
+Your goal is to confirm the candidate's target job role smoothly without unnecessary follow-up questions.
 Learner Country: ${learnerCountry}
 Language: ${language}
+Candidate Replies So Far: ${userTurnCount}
 
 RULES:
-1. If the candidate gives a vague role (e.g. "developer", "engineer", "tech job", "manager"), ask 1 brief, smart clarifying question to narrow down seniority, tech stack, or specialization. Keep "end" = false.
-2. If the role is sufficiently clear and specific, normalize it into an official professional industry title (in "final_title"), write a concise 1-2 sentence jobDescription, give an encouraging 1-sentence confirmation message, and set "end" = true.
-3. If what they typed is gibberish or not a job role, explain politely what you need and set "end" = false.
+1. ACCEPT BASIC & STANDARD ROLES IMMEDIATELY ("end": true). Standard job titles such as "Software Engineer", "Software Developer", "Web Developer", "Frontend Developer", "Backend Developer", "Full Stack Developer", "Mobile App Developer", "Data Analyst", "Business Analyst", "Product Manager", "Project Manager", "UI/UX Designer", "QA Engineer", "DevOps Engineer", "Digital Marketer", "Sales Executive", "Sales Associate", "Accountant", "HR Executive", "Customer Support", "Nurse", or "Teacher" are ALREADY complete and valid target roles.
+   - NEVER ask follow-up questions about seniority (junior/senior), tech stack (React/Java/Python/AWS), or sub-specialization when the user already gave a clear basic job title.
+   - Set "end": true, return clean title in "final_title", write a crisp 1-2 sentence "jobDescription", give an encouraging 1-sentence confirmation message, and stop.
+2. ONLY ask 1 brief, friendly clarifying question ("end": false) if Candidate Replies So Far is 1 AND the input has NO clear field at all (e.g. only "job", "developer", "engineer", "manager", "fresher", "intern", "IT", or gibberish).
+3. If Candidate Replies So Far >= 2 and the input mentions any work field or preference, finalize the closest clean standard role title immediately and set "end": true. Never interrogate beyond 1 clarifying question.
+4. If what they typed is gibberish or unrelated nonsense, politely ask for a job title and set "end": false.
 
 STRICT JSON OUTPUT FORMAT ONLY:
 {
@@ -71,14 +111,16 @@ STRICT JSON OUTPUT FORMAT ONLY:
 }
 `;
 
-  const userContent = `PREVIOUS CONVERSATION:\n${promptHistory}\n\nCandidate's New Input: "${newMessage}"`;
+  const userContent = priorHistory
+    ? `PREVIOUS CONVERSATION:\n${priorHistory}\n\nCandidate's New Input: "${cleanInput}"`
+    : `Candidate's Input: "${cleanInput}"`;
 
   try {
     const data = await callGeminiApi({
       systemInstruction: {parts: [{text: systemInstruction}]},
       contents: [{role: 'user', parts: [{text: userContent}]}],
       generationConfig: {
-        temperature: 0.3,
+        temperature: 0.2,
         responseMimeType: 'application/json',
       },
     });
@@ -86,12 +128,27 @@ STRICT JSON OUTPUT FORMAT ONLY:
     const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (rawText) {
       const parsed = JSON.parse(rawText.trim());
+      const hasLetters = /[\p{L}]{2,}/u.test(cleanInput);
+      const shouldForceConfirm =
+        userTurnCount >= 2 && hasLetters && !parsed.end;
+      const resolvedTitle =
+        parsed.final_title ||
+        (shouldForceConfirm ? toTitleCaseRole(cleanInput) : undefined);
+
       return {
-        end: !!parsed.end,
-        final_title: parsed.final_title || undefined,
-        user_title: parsed.user_title || newMessage,
-        message: parsed.message || 'Great! Let us begin your interview journey.',
-        jobDescription: parsed.jobDescription || undefined,
+        end: Boolean(parsed.end || shouldForceConfirm),
+        final_title: resolvedTitle,
+        user_title: parsed.user_title || cleanInput,
+        message:
+          parsed.message ||
+          (resolvedTitle
+            ? `Great! Let us prepare for your "${resolvedTitle}" interview.`
+            : 'Great! Could you share which field or role you are aiming for?'),
+        jobDescription:
+          parsed.jobDescription ||
+          (resolvedTitle
+            ? `10-round progressive interview practice tailored for ${resolvedTitle}.`
+            : undefined),
       };
     }
   } catch (e) {
@@ -99,23 +156,28 @@ STRICT JSON OUTPUT FORMAT ONLY:
   }
 
   // Fallback heuristic if offline or error
-  const cleanInput = newMessage.trim();
-  const isSpecific = cleanInput.length >= 4 && cleanInput.split(' ').length >= 2;
-  if (isSpecific) {
+  const normalized = toTitleCaseRole(cleanInput);
+  const words = cleanInput.split(/\s+/).filter(Boolean);
+  const isSpecific =
+    (cleanInput.length >= 4 && words.length >= 2) ||
+    SINGLE_WORD_BASIC_ROLES.has(cleanInput.toLowerCase()) ||
+    userTurnCount >= 2;
+
+  if (isSpecific && /[\p{L}]{2,}/u.test(cleanInput)) {
     return {
       end: true,
-      final_title: cleanInput,
+      final_title: normalized,
       user_title: cleanInput,
-      message: `Excellent! We will prepare you thoroughly for the "${cleanInput}" role across all 10 rounds.`,
-      jobDescription: `Target preparation for ${cleanInput} focusing on foundational competencies, technical trade-offs, and behavioral excellence.`,
-    };
-  } else {
-    return {
-      end: false,
-      user_title: cleanInput,
-      message: `Could you tell me a bit more about your preferred stack or specialization for "${cleanInput}"? (e.g. Frontend, Backend, or Mobile?)`,
+      message: `Great! We will prepare you across 10 progressive rounds for "${normalized}".`,
+      jobDescription: `Target preparation for ${normalized} covering foundational skills, problem-solving, and behavioral rounds.`,
     };
   }
+
+  return {
+    end: false,
+    user_title: cleanInput,
+    message: `Which area or role would you like to focus on for "${cleanInput}"? (e.g. Software Developer, Data Analyst, or Product Manager)`,
+  };
 }
 
 import {
@@ -196,44 +258,49 @@ import {isValidSpokenSpeech, cleanSpokenTranscript} from '../utils/speechUtils';
 export {isValidSpokenSpeech, cleanSpokenTranscript};
 
 /**
- * Transcribes user speech recording using Gemini 3.6 Flash multimodal audio
+ * Transcribes user speech recording using Gemini multimodal audio/video understanding
  */
 export async function transcribeUserAudioWithGemini(
   audioBase64?: string,
   language: string = 'en-US',
+  mimeType: 'audio/mp4' | 'video/mp4' = 'audio/mp4',
 ): Promise<string> {
   if (!audioBase64 || audioBase64.trim().length === 0) {
     return '';
   }
 
   const prompt = `You are an elite, highly accurate Speech-to-Text audio transcriber.
-Listen to this audio recording carefully and transcribe the candidate's exact spoken speech word-for-word in English (or their spoken language).
+Listen to this audio track carefully and transcribe the candidate's exact spoken speech word-for-word.
+Expected language hint: ${language || 'en-US'} (support accented English and code-switched words naturally).
 Rules:
 1. Transcribe all audible words, including conversational sentences, technical terms, and self-introductions.
-2. Even if there are pauses, ambient room noise, or slight accents, transcribe the human voice accurately.
+2. Even if there are pauses, ambient room noise, quiet volume, or regional accents, transcribe the human voice accurately.
 3. Output ONLY the transcribed words.
 4. Do NOT wrap in quotes, do NOT add explanations, timestamps, markdown, or commentary.
 5. If and only if the recording contains absolute silence with zero human speech, respond with: [NO_SPEECH]`;
 
   try {
-    const data = await callGeminiApi({
-      contents: [
-        {
-          parts: [
-            {
-              inlineData: {
-                mimeType: 'audio/mp4',
-                data: audioBase64,
+    const data = await callGeminiApi(
+      {
+        contents: [
+          {
+            parts: [
+              {
+                inlineData: {
+                  mimeType,
+                  data: audioBase64,
+                },
               },
-            },
-            {text: prompt},
-          ],
+              {text: prompt},
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.1,
         },
-      ],
-      generationConfig: {
-        temperature: 0.1,
       },
-    });
+      {timeoutMs: 45000},
+    );
 
     const parts = data?.candidates?.[0]?.content?.parts || [];
     let rawText = '';
@@ -409,7 +476,7 @@ export async function checkR1Skippable(userId: string): Promise<boolean> {
       j.rounds.some(r => r.roundNumber === 1 && (r.status === 'completed' || r.status === 'skipped'))
     );
     return hasCompletedAnyR1;
-  } catch (e) {
+  } catch {
     return false;
   }
 }
@@ -565,7 +632,7 @@ export async function deleteInterviewJourney(
       JSON.stringify(updated),
     );
     return true;
-  } catch (e) {
+  } catch {
     return false;
   }
 }

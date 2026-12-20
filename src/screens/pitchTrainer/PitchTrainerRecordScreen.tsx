@@ -11,7 +11,9 @@ import {
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
-import LinearGradient from '../../components/LinearGradient';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
@@ -27,17 +29,23 @@ import {
 } from '../../types/pitchTrainer';
 import {updatePitch} from '../../services/pitchTrainerService';
 import {
+  checkCameraAvailable,
   requestAudioPermission,
   requestCameraPermission,
   startNativeAudioRecording,
   stopNativeAudioRecording,
   cancelNativeAudioRecording,
-  playNativeAudio,
+  startNativeAudioPlayback,
   stopNativeAudio,
   captureNativeVideo,
   readMediaFileAsBase64,
+  getNoAudioSignalHint,
+  MediaRecordingResult,
 } from '../../services/interviewMediaService';
-import {transcribeUserAudioWithGemini} from '../../services/interviewCoachService';
+import {
+  transcribeUserAudioWithGemini,
+  isValidSpokenSpeech,
+} from '../../services/interviewCoachService';
 
 interface PitchTrainerRecordScreenProps {
   route: {
@@ -57,6 +65,10 @@ export const PitchTrainerRecordScreen: React.FC<
 > = ({route, navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
   const userId = session?.user?.id || 'guest_user';
   const {pitchId, jobRole, notes, language} = route.params;
 
@@ -66,6 +78,10 @@ export const PitchTrainerRecordScreen: React.FC<
   const [isRecording, setIsRecording] = useState(false);
   const [secondsElapsed, setSecondsElapsed] = useState(0);
   const [recordedUri, setRecordedUri] = useState<string | null>(null);
+  const [recordedBase64, setRecordedBase64] = useState<string | null>(null);
+  const [recordedMimeType, setRecordedMimeType] = useState<
+    'audio/mp4' | 'video/mp4'
+  >('audio/mp4');
   const [transcript, setTranscript] = useState('');
   const [activeToast, setActiveToast] = useState<string | null>(null);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -75,11 +91,15 @@ export const PitchTrainerRecordScreen: React.FC<
 
   const [showAudioNotDetectedModal, setShowAudioNotDetectedModal] =
     useState(false);
+  const [audioNotDetectedReason, setAudioNotDetectedReason] = useState<
+    string | null
+  >(null);
   const [showRestartModal, setShowRestartModal] = useState(false);
   const [showLeaveGuardModal, setShowLeaveGuardModal] = useState(false);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
 
   const timerRef = useRef<any>(null);
+  const previewTimerRef = useRef<any>(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -107,8 +127,17 @@ export const PitchTrainerRecordScreen: React.FC<
   }, [isRecording, pulseAnim]);
 
   useEffect(() => {
+    let mounted = true;
+    checkCameraAvailable().then(available => {
+      if (mounted && !available) {
+        setRecordingMode('audio');
+      }
+    });
+
     return () => {
+      mounted = false;
       if (timerRef.current) clearInterval(timerRef.current);
+      if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
       stopNativeAudio();
       cancelNativeAudioRecording();
     };
@@ -120,33 +149,106 @@ export const PitchTrainerRecordScreen: React.FC<
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  const generateTranscriptFromTake = useCallback(() => {
-    const introPart =
-      notes.introduction ||
-      `Hello, I am a candidate targeting ${jobRole}.`;
-    const expPart =
-      notes.workExperience ||
-      'Over my career, I have delivered impactful systems and led key initiatives.';
-    const skillPart =
-      notes.skills ||
-      'My core strengths span architecture, performance, and execution.';
-    const goalPart =
-      notes.conclusion ||
-      'I am excited to bring this impact and passion to your team.';
+  const resetCaptureState = useCallback(() => {
+    if (previewTimerRef.current) {
+      clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    setIsPlayingPreview(false);
+    setSecondsElapsed(0);
+    secondsElapsedRef.current = 0;
+    setRecordedUri(null);
+    setRecordedBase64(null);
+    setTranscript('');
+    setActiveToast(null);
+  }, []);
 
-    setTranscript(`${introPart} ${expPart} ${skillPart} ${goalPart}`.trim());
-  }, [notes, jobRole]);
+  const finalizeRecordedTake = useCallback(
+    async (result: MediaRecordingResult) => {
+      if (result.durationSeconds < MIN_PITCH_DURATION_SECONDS) {
+        resetCaptureState();
+        Alert.alert(
+          'Recording Too Short',
+          `Pitches must be at least ${MIN_PITCH_DURATION_SECONDS} seconds long. Please record a complete take.`,
+        );
+        return;
+      }
+
+      setRecordedUri(result.uri);
+      setRecordedMimeType(result.mimeType);
+      setSecondsElapsed(result.durationSeconds);
+      secondsElapsedRef.current = result.durationSeconds;
+      setIsTranscribing(true);
+
+      let b64 = result.base64;
+      if (!b64 && result.uri) {
+        b64 = await readMediaFileAsBase64(result.uri);
+      }
+
+      if (!b64 || b64.length <= 50) {
+        setIsTranscribing(false);
+        resetCaptureState();
+        setAudioNotDetectedReason(getNoAudioSignalHint());
+        setShowAudioNotDetectedModal(true);
+        return;
+      }
+
+      if (result.hasAudioSignal === false) {
+        setIsTranscribing(false);
+        resetCaptureState();
+        setAudioNotDetectedReason(getNoAudioSignalHint());
+        setShowAudioNotDetectedModal(true);
+        return;
+      }
+
+      setRecordedBase64(b64);
+
+      try {
+        const transcribed = await transcribeUserAudioWithGemini(
+          b64,
+          language || 'en-US',
+          result.mimeType,
+        );
+        if (isValidSpokenSpeech(transcribed)) {
+          setAudioNotDetectedReason(null);
+          setTranscript(transcribed.trim());
+        } else {
+          resetCaptureState();
+          setAudioNotDetectedReason(null);
+          setShowAudioNotDetectedModal(true);
+        }
+      } catch (err) {
+        console.warn('Pitch speech transcription error:', err);
+        setTranscript('');
+        setActiveToast(
+          'Audio captured — AI will analyze directly from your voice.',
+        );
+      } finally {
+        setIsTranscribing(false);
+      }
+    },
+    [language, resetCaptureState],
+  );
 
   const handleToggleMode = async () => {
-    if (isRecording) return;
+    if (isRecording || isTranscribing) return;
     if (recordingMode === 'audio') {
+      const cameraReady = await checkCameraAvailable();
+      if (!cameraReady) {
+        Alert.alert(
+          'Camera Unavailable',
+          'No hardware camera was detected on this device or simulator. Audio Studio lets you record your pitch live with the microphone.',
+        );
+        return;
+      }
       const hasCam = await requestCameraPermission();
-      if (hasCam) {
+      const hasMic = await requestAudioPermission();
+      if (hasCam && hasMic) {
         setRecordingMode('video');
       } else {
         Alert.alert(
           'Camera Permission Denied',
-          'Falling back to audio-only recording mode.',
+          'Camera and microphone permissions are needed for Video Studio. Continuing in Audio Studio.',
         );
       }
     } else {
@@ -166,43 +268,29 @@ export const PitchTrainerRecordScreen: React.FC<
         return;
       }
 
-      if (timerRef.current) clearInterval(timerRef.current);
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
       setIsRecording(false);
       setActiveToast(null);
-      setIsTranscribing(true);
 
-      const result = await stopNativeAudioRecording(elapsed);
-
-      let b64 = result.base64;
-      if (!b64 && result.uri) {
-        b64 = await readMediaFileAsBase64(result.uri);
+      try {
+        const result = await stopNativeAudioRecording(elapsed);
+        await finalizeRecordedTake(result);
+      } catch (err: any) {
+        setIsTranscribing(false);
+        Alert.alert(
+          'Recording Error',
+          err?.message || 'Could not finalize audio recording.',
+        );
       }
-
-      if (b64 && b64.length > 50) {
-        try {
-          const transcribed = await transcribeUserAudioWithGemini(
-            b64,
-            language || 'en-US',
-          );
-          if (transcribed && transcribed.trim().length > 0) {
-            setTranscript(transcribed.trim());
-            setRecordedUri(result.uri);
-            setIsTranscribing(false);
-            return;
-          }
-        } catch (err) {
-          console.warn('Pitch speech transcription error:', err);
-        }
-      }
-
-      generateTranscriptFromTake();
-      setRecordedUri(result.uri);
-      setIsTranscribing(false);
     },
-    [language, generateTranscriptFromTake],
+    [finalizeRecordedTake],
   );
 
-  const handleStopRecording = () => handleStopRecordingInternal(secondsElapsed);
+  const handleStopRecording = () =>
+    handleStopRecordingInternal(secondsElapsedRef.current);
 
   const handleStartRecording = async () => {
     const hasMic = await requestAudioPermission();
@@ -215,16 +303,56 @@ export const PitchTrainerRecordScreen: React.FC<
     }
 
     if (recordingMode === 'video') {
+      const cameraReady = await checkCameraAvailable();
+      if (!cameraReady) {
+        Alert.alert(
+          'Camera Unavailable',
+          'Camera recording is unavailable on this simulator or device. Switch to Audio Studio to record live with your microphone?',
+          [
+            {text: 'Cancel', style: 'cancel'},
+            {
+              text: 'Use Audio Studio',
+              onPress: () => setRecordingMode('audio'),
+            },
+          ],
+        );
+        return;
+      }
+
+      const hasCam = await requestCameraPermission();
+      if (!hasCam) {
+        Alert.alert(
+          'Camera Permission Denied',
+          'Allow camera access in Settings or switch to Audio Studio.',
+        );
+        return;
+      }
+
       try {
-        const videoRes = await captureNativeVideo(60);
-        setRecordedUri(videoRes.uri);
-        setSecondsElapsed(videoRes.durationSeconds);
-        generateTranscriptFromTake();
+        const videoRes = await captureNativeVideo(MAX_PITCH_DURATION_SECONDS);
+        await finalizeRecordedTake(videoRes);
       } catch (err: any) {
-        if (err?.message !== 'USER_CANCELLED') {
-          console.warn('Video capture fallback to audio:', err);
-          setRecordingMode('audio');
+        if (err?.message === 'USER_CANCELLED') {
+          return;
         }
+        if (err?.message === 'CAMERA_UNAVAILABLE') {
+          Alert.alert(
+            'Camera Unavailable',
+            'No camera hardware found. Switch to Audio Studio to record your pitch live?',
+            [
+              {text: 'Cancel', style: 'cancel'},
+              {
+                text: 'Use Audio Studio',
+                onPress: () => setRecordingMode('audio'),
+              },
+            ],
+          );
+          return;
+        }
+        Alert.alert(
+          'Video Capture Failed',
+          err?.message || 'Could not record video pitch.',
+        );
       }
       return;
     }
@@ -235,58 +363,75 @@ export const PitchTrainerRecordScreen: React.FC<
       return;
     }
 
+    resetCaptureState();
     setIsRecording(true);
-    setSecondsElapsed(0);
-    secondsElapsedRef.current = 0;
-    setRecordedUri(null);
-    setTranscript('');
-    setActiveToast(null);
     setIsTranscribing(false);
 
     timerRef.current = setInterval(() => {
-      setSecondsElapsed(sec => {
-        const next = sec + 1;
-        secondsElapsedRef.current = next;
-        if (next === 10) {
-          setActiveToast('Strong opening! Project with confidence.');
-        } else if (next === 105) {
-          setActiveToast('Great momentum. Highlight your key wins.');
-        } else if (next === 165) {
-          setActiveToast('Final 15 seconds. Deliver your closing!');
-        } else if (next >= MAX_PITCH_DURATION_SECONDS) {
-          handleStopRecordingInternal();
-        }
-        return next;
-      });
+      const next = secondsElapsedRef.current + 1;
+      secondsElapsedRef.current = next;
+      setSecondsElapsed(next);
+
+      if (next === 10) {
+        setActiveToast('Strong opening! Project with confidence.');
+      } else if (next === 105) {
+        setActiveToast('Great momentum. Highlight your key wins.');
+      } else if (next === 165) {
+        setActiveToast('Final 15 seconds. Deliver your closing!');
+      } else if (next >= MAX_PITCH_DURATION_SECONDS) {
+        handleStopRecordingInternal(next);
+      }
     }, 1000);
   };
 
   const handleConfirmRestart = async () => {
     setShowRestartModal(false);
-    if (timerRef.current) clearInterval(timerRef.current);
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
     setIsRecording(false);
-    setSecondsElapsed(0);
-    secondsElapsedRef.current = 0;
-    setRecordedUri(null);
-    setTranscript('');
-    setActiveToast(null);
+    resetCaptureState();
+    await stopNativeAudio();
     await cancelNativeAudioRecording();
   };
 
   const handleTogglePreviewAudio = async () => {
     if (!recordedUri) return;
     if (isPlayingPreview) {
+      if (previewTimerRef.current) {
+        clearTimeout(previewTimerRef.current);
+        previewTimerRef.current = null;
+      }
       await stopNativeAudio();
       setIsPlayingPreview(false);
     } else {
+      const playback = await startNativeAudioPlayback(recordedUri);
+      if (!playback.playing) {
+        Alert.alert(
+          'Playback Unavailable',
+          'Could not play the recorded take.',
+        );
+        return;
+      }
       setIsPlayingPreview(true);
-      await playNativeAudio(recordedUri);
-      setTimeout(() => setIsPlayingPreview(false), 4000);
+      const resetAfterMs =
+        playback.durationMs > 0
+          ? playback.durationMs + 250
+          : Math.max(2000, secondsElapsed * 1000);
+      previewTimerRef.current = setTimeout(() => {
+        setIsPlayingPreview(false);
+        previewTimerRef.current = null;
+      }, resetAfterMs);
     }
   };
 
   const handleAnalyzePitch = async () => {
-    if (!transcript.trim()) {
+    const hasTranscript = transcript.trim().length > 0;
+    const hasMedia =
+      Boolean(recordedBase64) && (recordedBase64?.length || 0) > 50;
+
+    if (!hasTranscript && !hasMedia) {
       setShowAudioNotDetectedModal(true);
       return;
     }
@@ -298,7 +443,7 @@ export const PitchTrainerRecordScreen: React.FC<
         notes,
         language,
         transcript: transcript.trim(),
-        durationSeconds: secondsElapsed || 60,
+        durationSeconds: secondsElapsed || 15,
         recordingMode,
         audioUri: recordedUri || undefined,
       });
@@ -306,6 +451,8 @@ export const PitchTrainerRecordScreen: React.FC<
       navigation.navigate('PitchTrainerFeedback', {
         pitchId,
         jobRole,
+        mediaBase64: recordedBase64 || undefined,
+        mediaMimeType: recordedMimeType,
       });
     } catch {
       Alert.alert('Submission Error', 'Failed to submit pitch for analysis.');
@@ -337,9 +484,7 @@ export const PitchTrainerRecordScreen: React.FC<
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Create Your Pitch"
           subtitle={`${recordingMode === 'video' ? 'Video' : 'Audio'} Studio`}
@@ -390,11 +535,12 @@ export const PitchTrainerRecordScreen: React.FC<
           <View
             style={[
               styles.recordCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
+                backgroundColor: cardSurface,
                 borderColor: isRecording
                   ? colors.errorBorder
-                  : colors.border,
+                  : cardBorder,
               },
             ]}>
             <View style={styles.recordCardHeader}>
@@ -555,7 +701,13 @@ export const PitchTrainerRecordScreen: React.FC<
                   ]}
                   activeOpacity={0.85}>
                   <Icon
-                    name={isRecording ? 'stop' : 'mic-outline'}
+                    name={
+                      isRecording
+                        ? 'stop'
+                        : recordingMode === 'video'
+                        ? 'videocam-outline'
+                        : 'mic-outline'
+                    }
                     size={17}
                     color={isRecording ? colors.error : colors.primaryStart}
                   />
@@ -632,6 +784,33 @@ export const PitchTrainerRecordScreen: React.FC<
                   </TouchableOpacity>
                 </View>
 
+                {!isTranscribing && transcript.trim().length > 0 && (
+                  <View
+                    style={[
+                      styles.transcriptPreviewBox,
+                      {
+                        backgroundColor: colors.bgInput,
+                        borderColor: colors.border,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.transcriptPreviewLabel,
+                        {color: colors.textMuted},
+                      ]}>
+                      Spoken Transcript
+                    </Text>
+                    <Text
+                      style={[
+                        styles.transcriptPreviewText,
+                        {color: colors.textSecondary},
+                      ]}
+                      numberOfLines={3}>
+                      {transcript}
+                    </Text>
+                  </View>
+                )}
+
                 <TouchableOpacity
                   style={[
                     styles.analyzeSubmitBtn,
@@ -661,9 +840,10 @@ export const PitchTrainerRecordScreen: React.FC<
           <View
             style={[
               styles.outlineCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
+                backgroundColor: cardSurface,
+                borderColor: cardBorder,
               },
             ]}>
             <View style={styles.outlineHeaderRow}>
@@ -767,7 +947,7 @@ export const PitchTrainerRecordScreen: React.FC<
             )}
           </View>
         </ScrollView>
-      </LinearGradient>
+      </WadhwaniBackdrop>
 
       {/* Audio Not Detected Modal */}
       <Modal
@@ -795,7 +975,8 @@ export const PitchTrainerRecordScreen: React.FC<
             </Text>
             <Text
               style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              No clear speech was recognized in your recording. Check your microphone and try again.
+              {audioNotDetectedReason ||
+                'No clear speech was recognized in your recording. Check your microphone and try again.'}
             </Text>
             <TouchableOpacity
               style={[
@@ -1109,6 +1290,22 @@ const styles = StyleSheet.create({
   },
   capturedActionsBlock: {
     gap: 10,
+  },
+  transcriptPreviewBox: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    paddingHorizontal: SPACING.sm + 4,
+    paddingVertical: SPACING.xs + 4,
+    gap: 3,
+  },
+  transcriptPreviewLabel: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11,
+  },
+  transcriptPreviewText: {
+    fontFamily: FONTS.regular,
+    fontSize: 12.5,
+    lineHeight: 17,
   },
   analyzeSubmitBtn: {
     flexDirection: 'row',

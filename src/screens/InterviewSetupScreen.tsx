@@ -11,6 +11,9 @@ import {
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../components/WadhwaniBackdrop';
 import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
@@ -38,6 +41,10 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
 
   const [experienceLevel, setExperienceLevel] =
     useState<ExperienceLevel>('fresher');
@@ -74,9 +81,7 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="90-Second Intro Drill"
           subtitle="Tell Me About Yourself Studio"
@@ -168,11 +173,12 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                       key={item.key}
                       style={[
                         styles.optionCard,
+                        cardShadowStyle,
                         {
-                          backgroundColor: colors.bgCard,
+                          backgroundColor: cardSurface,
                           borderColor: active
                             ? colors.primaryStart
-                            : colors.border,
+                            : cardBorder,
                         },
                       ]}
                       activeOpacity={0.85}
@@ -263,11 +269,12 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
                       key={item.key}
                       style={[
                         styles.optionCard,
+                        cardShadowStyle,
                         {
-                          backgroundColor: colors.bgCard,
+                          backgroundColor: cardSurface,
                           borderColor: active
                             ? colors.primaryStart
-                            : colors.border,
+                            : cardBorder,
                         },
                       ]}
                       activeOpacity={0.85}
@@ -337,11 +344,12 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
               <View
                 style={[
                   styles.inputWrapper,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
+                    backgroundColor: cardSurface,
                     borderColor: focusedRole
                       ? colors.primaryStart
-                      : colors.border,
+                      : cardBorder,
                   },
                 ]}>
                 <Icon
@@ -402,9 +410,10 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
               <View
                 style={[
                   styles.guideCard,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
+                    backgroundColor: cardSurface,
+                    borderColor: cardBorder,
                   },
                 ]}>
                 <View style={styles.guideCardHeader}>
@@ -501,7 +510,7 @@ export const InterviewSetupScreen: React.FC<InterviewSetupScreenProps> = ({
             </LinearGradient>
           </TouchableOpacity>
         </View>
-      </LinearGradient>
+      </WadhwaniBackdrop>
     </View>
   );
 };

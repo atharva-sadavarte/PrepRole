@@ -1,8 +1,11 @@
 package com.preprole.media
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.MediaRecorder
@@ -35,6 +38,10 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
     private var isTtsInitialized: Boolean = false
     private var currentAudioFile: File? = null
     private var recordingStartTime: Long = 0L
+    private val meterHandler = Handler(Looper.getMainLooper())
+    private var meterRunnable: Runnable? = null
+    private var maxAmplitudeSeen: Int = 0
+    private var hasMeterSample: Boolean = false
 
     private var videoCapturePromise: Promise? = null
     private val VIDEO_CAPTURE_REQUEST_CODE = 4421
@@ -137,7 +144,23 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
     fun startAudioRecording(promise: Promise) {
         try {
             stopAudioPlaybackInternal()
+            try {
+                textToSpeech?.stop()
+            } catch (e: Exception) {}
             stopAudioRecordingInternal()
+
+            try {
+                val audioManager =
+                    reactContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (audioManager != null) {
+                    if (audioManager.mode != AudioManager.MODE_NORMAL) {
+                        audioManager.mode = AudioManager.MODE_NORMAL
+                    }
+                    if (audioManager.isMicrophoneMute) {
+                        audioManager.isMicrophoneMute = false
+                    }
+                }
+            } catch (e: Exception) {}
 
             val dir = File(reactContext.cacheDir, "interview_recordings")
             if (!dir.exists()) {
@@ -156,11 +179,35 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
             recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioChannels(1)
             recorder.setAudioSamplingRate(44100)
-            recorder.setAudioEncodingBitRate(128000)
+            recorder.setAudioEncodingBitRate(96000)
             recorder.setOutputFile(audioFile.absolutePath)
             recorder.prepare()
             recorder.start()
+
+            // Prime Android amplitude tracking and sample periodically during recording
+            maxAmplitudeSeen = 0
+            hasMeterSample = false
+            try {
+                recorder.maxAmplitude
+            } catch (e: Exception) {}
+
+            val runnable = object : Runnable {
+                override fun run() {
+                    val activeRecorder = mediaRecorder ?: return
+                    try {
+                        val amp = activeRecorder.maxAmplitude
+                        hasMeterSample = true
+                        if (amp > maxAmplitudeSeen) {
+                            maxAmplitudeSeen = amp
+                        }
+                    } catch (e: Exception) {}
+                    meterHandler.postDelayed(this, 150L)
+                }
+            }
+            meterRunnable = runnable
+            meterHandler.postDelayed(runnable, 150L)
 
             mediaRecorder = recorder
             recordingStartTime = System.currentTimeMillis()
@@ -170,6 +217,7 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
             map.putString("filePath", audioFile.absolutePath)
             promise.resolve(map)
         } catch (e: Exception) {
+            stopMeteringInternal()
             currentAudioFile = null
             mediaRecorder = null
             promise.reject("ERR_START_RECORD", e.message, e)
@@ -186,6 +234,16 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
             promise.reject("ERR_NO_RECORDING", "No active audio recording session found")
             return
         }
+
+        stopMeteringInternal()
+        var finalMaxAmplitude = maxAmplitudeSeen
+        val sampledAny = hasMeterSample
+        try {
+            val tailAmp = recorder.maxAmplitude
+            if (tailAmp > finalMaxAmplitude) {
+                finalMaxAmplitude = tailAmp
+            }
+        } catch (e: Exception) {}
 
         try {
             recorder.stop()
@@ -204,12 +262,16 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
             try {
                 val bytes = audioFile.readBytes()
                 val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val hasAudioSignal =
+                    bytes.size > 512 && (!sampledAny || finalMaxAmplitude > 0)
 
                 val result = WritableNativeMap()
                 result.putString("uri", "file://${audioFile.absolutePath}")
                 result.putInt("durationSeconds", durationSeconds)
                 result.putString("mimeType", "audio/mp4")
                 result.putString("base64", base64)
+                result.putInt("maxAmplitude", finalMaxAmplitude)
+                result.putBoolean("hasAudioSignal", hasAudioSignal)
                 promise.resolve(result)
             } catch (e: Exception) {
                 promise.reject("ERR_READ_FILE", e.message, e)
@@ -285,7 +347,20 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
-    fun captureVideo(promise: Promise) {
+    fun isCameraAvailable(promise: Promise) {
+        try {
+            val pm = reactContext.packageManager
+            val hasCameraHardware = pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+            val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE)
+            val canResolve = intent.resolveActivity(pm) != null
+            promise.resolve(hasCameraHardware && canResolve)
+        } catch (e: Exception) {
+            promise.resolve(false)
+        }
+    }
+
+    @ReactMethod
+    fun captureVideo(maxDurationSeconds: Int, promise: Promise) {
         val activity = reactContext.currentActivity
         if (activity == null) {
             promise.reject("ERR_NO_ACTIVITY", "No current activity to launch camera")
@@ -299,7 +374,12 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
 
         try {
             val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE)
-            intent.putExtra(MediaStore.EXTRA_DURATION_LIMIT, 90) // 90 seconds limit
+            if (intent.resolveActivity(reactContext.packageManager) == null) {
+                promise.reject("ERR_CAMERA_UNAVAILABLE", "No camera app is available on this device.")
+                return
+            }
+            val durationLimit = if (maxDurationSeconds > 0) maxDurationSeconds else 90
+            intent.putExtra(MediaStore.EXTRA_DURATION_LIMIT, durationLimit)
             intent.putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 0) // 0 = low/compact quality for efficient upload
             intent.putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
             intent.putExtra("android.intent.extras.CAMERA_FACING", 1) // Front camera
@@ -334,7 +414,13 @@ class InterviewMediaModule(private val reactContext: ReactApplicationContext) :
         }.start()
     }
 
+    private fun stopMeteringInternal() {
+        meterRunnable?.let { meterHandler.removeCallbacks(it) }
+        meterRunnable = null
+    }
+
     private fun stopAudioRecordingInternal() {
+        stopMeteringInternal()
         try {
             mediaRecorder?.stop()
         } catch (e: Exception) {}

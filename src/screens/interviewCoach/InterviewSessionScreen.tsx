@@ -14,7 +14,9 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import LinearGradient from '../../components/LinearGradient';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
@@ -45,6 +47,7 @@ import {
   speakQuestionText,
   stopQuestionSpeech,
   readMediaFileAsBase64,
+  getNoAudioSignalHint,
 } from '../../services/interviewMediaService';
 
 interface InterviewSessionScreenProps {
@@ -94,6 +97,9 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
   const [showDropOffModal, setShowDropOffModal] = useState(false);
   const [showAudioNotDetectedModal, setShowAudioNotDetectedModal] =
     useState(false);
+  const [audioNotDetectedReason, setAudioNotDetectedReason] = useState<
+    string | null
+  >(null);
 
   const timerRef = useRef<any>(null);
   const recordingSecondsRef = useRef(0);
@@ -264,18 +270,17 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     setAudioPromptToast(null);
 
     timerRef.current = setInterval(() => {
-      setRecordingSeconds(sec => {
-        const next = sec + 1;
-        recordingSecondsRef.current = next;
-        if (next === 30) {
-          setAudioPromptToast('Keep going! Elaborate with concrete examples.');
-        } else if (next === 105) {
-          setAudioPromptToast('Almost done! Wrap up your conclusion.');
-        } else if (next >= 120) {
-          handleStopRecordingInternal();
-        }
-        return next;
-      });
+      const next = recordingSecondsRef.current + 1;
+      recordingSecondsRef.current = next;
+      setRecordingSeconds(next);
+
+      if (next === 30) {
+        setAudioPromptToast('Keep going! Elaborate with concrete examples.');
+      } else if (next === 105) {
+        setAudioPromptToast('Almost done! Wrap up your conclusion.');
+      } else if (next >= 120) {
+        handleStopRecordingInternal(next);
+      }
     }, 1000);
   };
 
@@ -298,6 +303,15 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     }
     setRecordedBase64(b64 || null);
 
+    if (result.hasAudioSignal === false) {
+      setIsTranscribing(false);
+      setTranscriptText('');
+      setShowTranscriptModal(false);
+      setAudioNotDetectedReason(getNoAudioSignalHint());
+      setShowAudioNotDetectedModal(true);
+      return;
+    }
+
     try {
       if (b64 && b64.length > 50) {
         const transcribed = await transcribeUserAudioWithGemini(
@@ -305,20 +319,24 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
           journey?.language || 'en-US',
         );
         if (transcribed && isValidSpokenSpeech(transcribed)) {
+          setAudioNotDetectedReason(null);
           setTranscriptText(transcribed.trim());
         } else {
           setTranscriptText('');
+          setAudioNotDetectedReason(null);
           setShowTranscriptModal(false);
           setShowAudioNotDetectedModal(true);
         }
       } else {
         setTranscriptText('');
+        setAudioNotDetectedReason(getNoAudioSignalHint());
         setShowTranscriptModal(false);
         setShowAudioNotDetectedModal(true);
       }
     } catch (e: any) {
       console.warn('Speech transcription error:', e);
       setTranscriptText('');
+      setAudioNotDetectedReason(null);
       setShowTranscriptModal(false);
       setShowAudioNotDetectedModal(true);
     } finally {
@@ -479,13 +497,19 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
     );
   }
 
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
+
   const closePracticeBtn =
     activeView === 'practice' ? (
       <TouchableOpacity
         onPress={() => setActiveView('dashboard')}
         style={[
           styles.headerIconBtn,
-          {backgroundColor: colors.bgCard, borderColor: colors.border},
+          cardShadowStyle,
+          {backgroundColor: cardSurface, borderColor: cardBorder},
         ]}>
         <Icon name="close" size={18} color={colors.textPrimary} />
       </TouchableOpacity>
@@ -494,9 +518,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Interview Coach"
           subtitle={
@@ -553,9 +575,10 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                   <View
                     style={[
                       styles.progressPillCard,
+                      cardShadowStyle,
                       {
-                        backgroundColor: colors.bgCard,
-                        borderColor: colors.border,
+                        backgroundColor: cardSurface,
+                        borderColor: cardBorder,
                       },
                     ]}>
                     <View
@@ -710,13 +733,14 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                           onPress={() => handleRoundPress(round)}
                           style={[
                             styles.roundRowCard,
+                            !isLocked && cardShadowStyle,
                             {
-                              backgroundColor: colors.bgCard,
+                              backgroundColor: cardSurface,
                               borderColor: isActionable
                                 ? isFailed
                                   ? colors.errorBorder
                                   : colors.primaryStart
-                                : colors.border,
+                                : cardBorder,
                               opacity: isLocked ? 0.62 : 1,
                             },
                           ]}
@@ -726,19 +750,17 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
                               style={[
                                 styles.upNextPill,
                                 {
-                                  backgroundColor: colors.bgCard,
-                                  borderColor: isFailed
-                                    ? colors.errorBorder
-                                    : colors.accentBorder,
+                                  backgroundColor: isFailed
+                                    ? colors.error
+                                    : colors.primaryStart,
+                                  borderColor: cardBorder,
                                 },
                               ]}>
                               <Text
                                 style={[
                                   styles.upNextText,
                                   {
-                                    color: isFailed
-                                      ? colors.error
-                                      : colors.primaryStart,
+                                    color: '#FFFFFF',
                                   },
                                 ]}>
                                 {isFailed ? 'Retry Round' : 'Up Next'}
@@ -847,7 +869,8 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
             <View
               style={[
                 styles.questionCard,
-                {backgroundColor: colors.bgCard, borderColor: colors.border},
+                cardShadowStyle,
+                {backgroundColor: cardSurface, borderColor: cardBorder},
               ]}>
               <View style={styles.hearHeaderRow}>
                 <Text
@@ -952,7 +975,8 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
             <View
               style={[
                 styles.recordingCard,
-                {backgroundColor: colors.bgCard, borderColor: colors.border},
+                cardShadowStyle,
+                {backgroundColor: cardSurface, borderColor: cardBorder},
               ]}>
               <Text style={[styles.recHeaderTitle, {color: colors.textPrimary}]}>
                 Record your answer
@@ -1060,7 +1084,7 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
             </View>
           </ScrollView>
         )}
-      </LinearGradient>
+      </WadhwaniBackdrop>
 
       {/* Review & Edit Transcript Modal */}
       <Modal visible={showTranscriptModal} transparent animationType="slide">
@@ -1263,7 +1287,8 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
             </Text>
             <Text
               style={[styles.promptModalBody, {color: colors.textSecondary}]}>
-              No clear speech was recognized in your recording. Please check your microphone and try recording again.
+              {audioNotDetectedReason ||
+                'No clear speech was recognized in your recording. Please check your microphone and try recording again.'}
             </Text>
             <TouchableOpacity
               style={[
@@ -1350,9 +1375,6 @@ export const InterviewSessionScreen: React.FC<InterviewSessionScreenProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-  },
-  gradient: {
     flex: 1,
   },
   loadingContainer: {

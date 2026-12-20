@@ -5,7 +5,6 @@ import {
   PitchNotes,
   PitchAnalysisResult,
   PitchSectionKey,
-  MAX_PERSONAL_PITCHES,
   getScoreBand,
 } from '../types/pitchTrainer';
 import {callGeminiApi} from './geminiClient';
@@ -324,15 +323,33 @@ export async function deletePitch(userId: string, pitchId: string): Promise<bool
 }
 
 /**
- * AI Pitch Analysis across all 6 sections
+ * AI Pitch Analysis across all 6 sections (supports transcript + optional raw audio/video media)
  */
 export async function analyzePersonalPitch(
   pitch: PersonalPitch,
+  mediaOptions?: {
+    mediaBase64?: string;
+    mimeType?: 'audio/mp4' | 'video/mp4';
+  },
 ): Promise<PitchAnalysisResult> {
+  const hasTranscript = pitch.transcript.trim().length > 0;
+  const hasMedia =
+    Boolean(mediaOptions?.mediaBase64) &&
+    (mediaOptions?.mediaBase64?.length || 0) > 50;
+
+  if (!hasTranscript && !hasMedia) {
+    throw new Error('NO_SPEECH_OR_MEDIA');
+  }
+
+  const transcriptBlock = hasTranscript
+    ? `Spoken Pitch Transcript: "${pitch.transcript}"`
+    : 'No standalone transcript was pre-extracted; listen directly to the attached audio/video pitch recording to evaluate what the candidate actually spoke.';
+
   const prompt = `
 You are an executive Speech and Pitch Coach analyzing a candidate's personal elevator pitch for the role of "${pitch.jobRole}".
 Recording Mode: ${pitch.recordingMode}
-Spoken Pitch Transcript: "${pitch.transcript}"
+Recorded Duration: ${pitch.durationSeconds} seconds
+${transcriptBlock}
 Candidate's Prepared Notes:
 - Introduction: "${pitch.notes.introduction}"
 - Goals: "${pitch.notes.goals}"
@@ -341,7 +358,7 @@ Candidate's Prepared Notes:
 - Achievements: "${pitch.notes.achievements}"
 - Conclusion: "${pitch.notes.conclusion}"
 
-Evaluate each section on a 1.0 to 5.0 scale.
+Evaluate each section on a 1.0 to 5.0 scale based on what was actually spoken in the recording/transcript compared with the prepared notes.
 If a section was completely skipped or not spoken, mark "covered": false, and score: 1.0.
 Calculate overallRating (1.0 to 5.0 average of covered sections).
 
@@ -362,9 +379,22 @@ STRICT JSON OUTPUT FORMAT:
 }
 `;
 
+  const parts: Array<any> = [];
+  if (hasMedia && mediaOptions?.mediaBase64) {
+    parts.push({
+      inlineData: {
+        mimeType:
+          mediaOptions.mimeType ||
+          (pitch.recordingMode === 'video' ? 'video/mp4' : 'audio/mp4'),
+        data: mediaOptions.mediaBase64,
+      },
+    });
+  }
+  parts.push({text: prompt});
+
   try {
     const data = await callGeminiApi({
-      contents: [{role: 'user', parts: [{text: prompt}]}],
+      contents: [{role: 'user', parts}],
       generationConfig: {
         temperature: 0.3,
         responseMimeType: 'application/json',

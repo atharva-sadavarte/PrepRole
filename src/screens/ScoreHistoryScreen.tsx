@@ -10,7 +10,9 @@ import {
   Alert,
   ScrollView,
 } from 'react-native';
-import LinearGradient from '../components/LinearGradient';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {RADIUS, SPACING, ICON_SIZES, FONTS} from '../lib/theme';
@@ -103,9 +105,15 @@ export const ScoreHistoryScreen: React.FC<ScoreHistoryScreenProps> = ({
     });
   };
 
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
+
   const getScoreTheme = (score: number) => {
     if (score >= 80) {
       return {
+        label: 'Strong Match',
         bg: colors.successSoft,
         border: colors.successBorder,
         text: colors.success,
@@ -113,12 +121,14 @@ export const ScoreHistoryScreen: React.FC<ScoreHistoryScreenProps> = ({
     }
     if (score >= 65) {
       return {
+        label: 'Developing',
         bg: colors.warningSoft,
         border: colors.warningBorder,
         text: colors.warning,
       };
     }
     return {
+      label: 'Needs Boost',
       bg: colors.errorSoft,
       border: colors.errorBorder,
       text: colors.error,
@@ -127,103 +137,133 @@ export const ScoreHistoryScreen: React.FC<ScoreHistoryScreenProps> = ({
 
   const renderItem = ({item}: {item: ResumeAnalysisRecord}) => {
     const scoreStyle = getScoreTheme(item.overall_score);
+    const scoreVal = Math.min(100, Math.max(0, item.overall_score || 0));
 
     return (
-      <TouchableOpacity
-        style={[
-          styles.historyCard,
-          {
-            backgroundColor: colors.bgCard,
-            borderColor: colors.border,
-          },
-        ]}
-        activeOpacity={0.82}
-        onPress={() => navigation.navigate('CVScoreResult', {analysis: item})}>
-        <View style={styles.cardTop}>
-          <View style={styles.roleInfo}>
-            <Text
-              style={[styles.roleTitle, {color: colors.textPrimary}]}
-              numberOfLines={1}>
-              {item.target_role}
-            </Text>
-            <Text style={[styles.dateText, {color: colors.textMuted}]}>
-              {formatDate(item.created_at)}
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.scoreBadge,
-              {
-                backgroundColor: scoreStyle.bg,
-                borderColor: scoreStyle.border,
-              },
-            ]}>
-            <Text style={[styles.scoreText, {color: scoreStyle.text}]}>
-              {item.overall_score}
-            </Text>
-          </View>
-        </View>
-
-        <Text
-          style={[styles.summarySnippet, {color: colors.textSecondary}]}
-          numberOfLines={2}>
-          {item.summary}
-        </Text>
-
-        {/* Subtle Progress/Stats Strip */}
+      <View style={styles.cardWrap}>
         <View
           style={[
-            styles.statsStrip,
-            {backgroundColor: colors.bgInput},
+            styles.floatingTagPill,
+            {backgroundColor: scoreStyle.text},
           ]}>
-          <Text style={[styles.statStripText, {color: colors.textSecondary}]}>
-            Role {item.breakdown?.relevance || 0}%  •  Skills{' '}
-            {item.breakdown?.skills || 0}%  •  ATS {item.breakdown?.ats || 0}%
-          </Text>
+          <Text style={styles.floatingTagText}>{scoreStyle.label}</Text>
         </View>
 
-        <View style={styles.cardBottom}>
-          <View style={styles.cardActionsLeft}>
-            {item.file_url ? (
-              <TouchableOpacity
-                onPress={() => openResumeInViewer(item.file_url!)}
-                style={styles.textLinkBtn}>
-                <Icon name="eye-outline" size={15} color={colors.primaryStart} />
-                <Text style={[styles.textLinkLabel, {color: colors.primaryStart}]}>
-                  View PDF
-                </Text>
-              </TouchableOpacity>
-            ) : null}
+        <View
+          style={[
+            styles.historyCard,
+            cardShadowStyle,
+            {
+              backgroundColor: cardSurface,
+              borderColor: cardBorder,
+            },
+          ]}>
+          <View style={styles.cardTop}>
+            <View style={styles.roleInfo}>
+              <Text
+                style={[styles.roleTitle, {color: colors.textPrimary}]}
+                numberOfLines={1}>
+                {item.target_role}
+              </Text>
+              <Text style={[styles.dateText, {color: colors.textMuted}]}>
+                {formatDate(item.created_at)}
+              </Text>
+            </View>
             <TouchableOpacity
               onPress={() => handleDelete(item.id, item.target_role)}
-              style={styles.textLinkBtn}>
+              hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+              style={[
+                styles.deleteIconBtn,
+                {backgroundColor: colors.bgInput},
+              ]}>
               <Icon name="trash-outline" size={15} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
+          <Text
+            style={[styles.summarySnippet, {color: colors.textSecondary}]}
+            numberOfLines={2}>
+            {item.summary}
+          </Text>
+
+          {/* Wadhwani ss_2-style Progress Block */}
           <View
             style={[
-              styles.openReportBtn,
-              {backgroundColor: colors.primaryStart},
+              styles.progressCardBox,
+              {
+                backgroundColor: colors.bgInput,
+                borderColor: colors.border,
+              },
             ]}>
-            <Text style={styles.openReportBtnText}>View Report</Text>
+            <View style={styles.progressHeaderRow}>
+              <Text
+                style={[styles.progressLabel, {color: colors.textPrimary}]}>
+                ATS Match Score
+              </Text>
+              <View
+                style={[
+                  styles.scorePillBadge,
+                  {backgroundColor: scoreStyle.text},
+                ]}>
+                <Text style={styles.scorePillBadgeText}>{scoreVal}%</Text>
+              </View>
+            </View>
+            <View
+              style={[styles.progressTrack, {backgroundColor: colors.border}]}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {width: `${scoreVal}%`, backgroundColor: scoreStyle.text},
+                ]}
+              />
+            </View>
+            <Text style={[styles.statStripText, {color: colors.textSecondary}]}>
+              Role {item.breakdown?.relevance || 0}%  •  Skills{' '}
+              {item.breakdown?.skills || 0}%  •  ATS {item.breakdown?.ats || 0}%
+            </Text>
+          </View>
+
+          {/* Side-by-side Wadhwani Action Footer */}
+          <View style={styles.cardBottomRow}>
+            {item.file_url ? (
+              <TouchableOpacity
+                onPress={() => openResumeInViewer(item.file_url!)}
+                activeOpacity={0.8}
+                style={[
+                  styles.outlineActionBtn,
+                  {borderColor: colors.primaryStart},
+                ]}>
+                <Icon
+                  name="document-text-outline"
+                  size={14}
+                  color={colors.primaryStart}
+                />
+                <Text
+                  style={[
+                    styles.outlineActionText,
+                    {color: colors.primaryStart},
+                  ]}>
+                  View PDF
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
+            <TouchableOpacity
+              onPress={() =>
+                navigation.navigate('CVScoreResult', {analysis: item})
+              }
+              activeOpacity={0.85}
+              style={[
+                styles.solidActionBtn,
+                {backgroundColor: colors.primaryStart},
+              ]}>
+              <Text style={styles.solidActionText}>View Report</Text>
+            </TouchableOpacity>
           </View>
         </View>
-      </TouchableOpacity>
+      </View>
     );
   };
-
-  const newScanButton = (
-    <TouchableOpacity
-      onPress={() =>
-        navigation.getParent()?.navigate('AnalyzeTab', {screen: 'CVUploadMain'})
-      }
-      activeOpacity={0.85}
-      style={[styles.newScanBtn, {backgroundColor: colors.primaryStart}]}>
-      <Icon name="add" size={15} color="#FFFFFF" />
-      <Text style={styles.newScanText}>New Scan</Text>
-    </TouchableOpacity>
-  );
 
   const filterSlot =
     analyses.length > 0 ? (
@@ -280,17 +320,10 @@ export const ScoreHistoryScreen: React.FC<ScoreHistoryScreenProps> = ({
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Resume History"
-          subtitle={
-            analyses.length === 1
-              ? '1 saved evaluation'
-              : `${analyses.length} saved evaluations`
-          }
-          rightSlot={newScanButton}
+          subtitle="Past ATS evaluations & rewrites"
           bottomSlot={filterSlot}
         />
 
@@ -362,7 +395,7 @@ export const ScoreHistoryScreen: React.FC<ScoreHistoryScreenProps> = ({
             showsVerticalScrollIndicator={false}
           />
         )}
-      </LinearGradient>
+      </WadhwaniBackdrop>
     </View>
   );
 };
@@ -370,22 +403,6 @@ export const ScoreHistoryScreen: React.FC<ScoreHistoryScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  gradient: {
-    flex: 1,
-  },
-  newScanBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: RADIUS.full,
-  },
-  newScanText: {
-    fontFamily: FONTS.bold,
-    color: '#FFFFFF',
-    fontSize: 12,
   },
   filterContainer: {
     flexDirection: 'row',
@@ -406,19 +423,37 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: SPACING.md + 4,
-    paddingTop: SPACING.md + 2,
+    paddingTop: SPACING.md + 6,
+  },
+  cardWrap: {
+    position: 'relative',
+    marginBottom: SPACING.lg,
+  },
+  floatingTagPill: {
+    position: 'absolute',
+    top: -10,
+    left: 14,
+    zIndex: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 2.5,
+    borderRadius: RADIUS.full,
+  },
+  floatingTagText: {
+    fontFamily: FONTS.bold,
+    fontSize: 10,
+    color: '#FFFFFF',
   },
   historyCard: {
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.lg + 2,
     padding: SPACING.md + 2,
-    marginBottom: SPACING.sm + 4,
-    borderWidth: 1,
+    paddingTop: SPACING.md + 6,
+    borderWidth: 1.5,
   },
   cardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   roleInfo: {
     flex: 1,
@@ -433,18 +468,12 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     marginTop: 2,
   },
-  scoreBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    borderWidth: 1,
-    justifyContent: 'center',
+  deleteIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
-  },
-  scoreText: {
-    fontFamily: FONTS.extraBold,
-    fontSize: 16,
-    fontVariant: ['tabular-nums'],
+    justifyContent: 'center',
   },
   summarySnippet: {
     fontFamily: FONTS.regular,
@@ -452,44 +481,75 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginBottom: SPACING.sm + 2,
   },
-  statsStrip: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: RADIUS.sm,
-    marginBottom: SPACING.sm + 4,
+  progressCardBox: {
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    padding: SPACING.sm + 4,
+    marginBottom: SPACING.md,
+    gap: 7,
   },
-  statStripText: {
-    fontFamily: FONTS.medium,
-    fontSize: 11.5,
-  },
-  cardBottom: {
+  progressHeaderRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
   },
-  cardActionsLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  textLinkBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-  },
-  textLinkLabel: {
+  progressLabel: {
     fontFamily: FONTS.semiBold,
     fontSize: 12.5,
   },
-  openReportBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: RADIUS.md,
+  scorePillBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
   },
-  openReportBtnText: {
+  scorePillBadgeText: {
     fontFamily: FONTS.bold,
-    fontSize: 12,
+    fontSize: 11,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+  },
+  progressTrack: {
+    height: 7,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  statStripText: {
+    fontFamily: FONTS.medium,
+    fontSize: 11,
+  },
+  cardBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  outlineActionBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: RADIUS.md,
+    borderWidth: 1.25,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  outlineActionText: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+  },
+  solidActionBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: RADIUS.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  solidActionText: {
+    fontFamily: FONTS.bold,
+    fontSize: 13,
     color: '#FFFFFF',
   },
   emptyContainer: {

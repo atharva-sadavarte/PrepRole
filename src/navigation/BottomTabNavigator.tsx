@@ -284,12 +284,25 @@ const TabIcon: React.FC<{
   focused: boolean;
   color: string;
 }> = ({ name, focusedName, focused, color }) => {
+  const { colors, isDark } = useTheme();
+  const activeIconColor = isDark ? colors.bgDark : '#FFFFFF';
+
   return (
-    <View style={styles.tabIconWrap}>
+    <View
+      style={[
+        styles.tabIconWrap,
+        focused && [
+          styles.tabIconPillActive,
+          {
+            backgroundColor: colors.primaryStart,
+            shadowColor: colors.primaryStart,
+          },
+        ],
+      ]}>
       <Icon
         name={focused ? focusedName : name}
-        size={21}
-        color={color}
+        size={focused ? 18 : 21}
+        color={focused ? activeIconColor : color}
       />
     </View>
   );
@@ -301,24 +314,24 @@ interface TabIconRenderProps {
 }
 
 const renderHomeTabIcon = ({ focused, color }: TabIconRenderProps) => (
-  <TabIcon name="home-outline" focusedName="home-outline" focused={focused} color={color} />
+  <TabIcon name="home-outline" focusedName="home" focused={focused} color={color} />
 );
 
 const renderAnalyzeTabIcon = ({ focused, color }: TabIconRenderProps) => (
-  <TabIcon name="document-text-outline" focusedName="document-text-outline" focused={focused} color={color} />
+  <TabIcon name="document-text-outline" focusedName="document-text" focused={focused} color={color} />
 );
 
 const renderHistoryTabIcon = ({ focused, color }: TabIconRenderProps) => (
-  <TabIcon name="time-outline" focusedName="time-outline" focused={focused} color={color} />
+  <TabIcon name="time-outline" focusedName="time" focused={focused} color={color} />
 );
 
 const renderProfileTabIcon = ({ focused, color }: TabIconRenderProps) => (
-  <TabIcon name="person-outline" focusedName="person-outline" focused={focused} color={color} />
+  <TabIcon name="person-outline" focusedName="person" focused={focused} color={color} />
 );
 
 const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({ session }) => {
   const insets = useSafeAreaInsets();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const bottomPadding = Math.max(insets.bottom, 8);
 
   return (
@@ -327,19 +340,24 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({ session }) => {
         screenOptions={{
           headerShown: false,
           tabBarStyle: {
-            backgroundColor: colors.bgCard,
+            backgroundColor: isDark
+              ? colors.bgCard
+              : 'rgba(255, 255, 255, 0.96)',
             borderTopWidth: StyleSheet.hairlineWidth,
             borderTopColor: colors.border,
-            paddingTop: 6,
-            elevation: 0,
-            shadowOpacity: 0,
-            height: TAB_BAR.height + bottomPadding + 6,
+            paddingTop: 7,
+            elevation: isDark ? 0 : 6,
+            shadowColor: colors.cardShadow,
+            shadowOffset: { width: 0, height: -2 },
+            shadowOpacity: isDark ? 0 : 0.06,
+            shadowRadius: 8,
+            height: TAB_BAR.height + bottomPadding + 8,
             paddingBottom: bottomPadding,
-            paddingHorizontal: 10,
+            paddingHorizontal: 12,
           },
           tabBarActiveTintColor: colors.primaryStart,
           tabBarInactiveTintColor: colors.textMuted,
-          tabBarActiveBackgroundColor: colors.accentTint,
+          tabBarActiveBackgroundColor: 'transparent',
           tabBarLabelStyle: styles.tabLabel,
           tabBarItemStyle: styles.tabItem,
           tabBarHideOnKeyboard: true,
@@ -386,19 +404,26 @@ const BottomTabNavigator: React.FC<BottomTabNavigatorProps> = ({ session }) => {
 
 const styles = StyleSheet.create({
   tabLabel: {
-    fontFamily: FONTS.semiBold,
+    fontFamily: FONTS.bold,
     fontSize: 11,
-    marginTop: 2,
+    marginTop: 4,
     letterSpacing: 0.1,
   },
   tabItem: {
-    borderRadius: 12,
-    marginHorizontal: 4,
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   tabIconWrap: {
+    width: 50,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  tabIconPillActive: {
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.22,
+    shadowRadius: 5,
+    elevation: 2,
   },
 });
 

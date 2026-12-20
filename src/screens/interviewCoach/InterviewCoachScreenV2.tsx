@@ -14,7 +14,9 @@ import {
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
-import LinearGradient from '../../components/LinearGradient';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
@@ -36,6 +38,17 @@ import {
   deleteInterviewJourney,
   setAutoResumeSuppressed,
 } from '../../services/interviewCoachService';
+
+const QUICK_COACH_ROLES = [
+  'Software Engineer',
+  'Frontend Developer',
+  'Backend Developer',
+  'Full Stack Developer',
+  'Data Analyst',
+  'Product Manager',
+  'UI/UX Designer',
+  'Sales Associate',
+];
 
 interface InterviewCoachScreenV2Props {
   navigation: any;
@@ -61,7 +74,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
       id: 'welcome',
       role: 'assistant',
       content:
-        'Hello! I am your AI Interview Coach. What specific job role or specialization are you preparing to interview for?',
+        'Hello! What role are you preparing for? Type any basic role (e.g. Software Engineer, Data Analyst) or tap a quick role below.',
       timestamp: new Date().toISOString(),
     },
   ]);
@@ -142,8 +155,8 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
     setShowLanguageModal(false);
   };
 
-  const handleSendMessage = async () => {
-    const text = inputText.trim();
+  const submitRoleInput = async (rawText: string) => {
+    const text = rawText.trim();
     if (!text || isAiTyping) return;
 
     const userMsg: SocraticMessage = {
@@ -200,6 +213,8 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
       }, 100);
     }
   };
+
+  const handleSendMessage = () => submitRoleInput(inputText);
 
   const handleStartJourney = async () => {
     if (!confirmedRole) return;
@@ -273,12 +288,18 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
   const displayedJourneys =
     activeTab === 'ongoing' ? ongoingJourneys : completedJourneys;
 
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
+
   const languagePill = (
     <TouchableOpacity
       onPress={() => setShowLanguageModal(true)}
       style={[
         styles.langPill,
-        {backgroundColor: colors.bgCard, borderColor: colors.border},
+        cardShadowStyle,
+        {backgroundColor: cardSurface, borderColor: cardBorder},
       ]}
       activeOpacity={0.75}>
       <Icon name="globe-outline" size={14} color={colors.primaryStart} />
@@ -292,9 +313,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Interview Coach"
           subtitle="10-Round Progressive AI Journey"
@@ -342,9 +361,10 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
               <View
                 style={[
                   styles.card,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
+                    backgroundColor: cardSurface,
+                    borderColor: cardBorder,
                   },
                 ]}>
                 <View style={styles.cardHeader}>
@@ -373,6 +393,36 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                     </Text>
                   </View>
                 </View>
+
+                {!confirmedRole && (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.quickRolesRow}>
+                    {QUICK_COACH_ROLES.map(role => (
+                      <TouchableOpacity
+                        key={role}
+                        disabled={isAiTyping}
+                        onPress={() => submitRoleInput(role)}
+                        activeOpacity={0.75}
+                        style={[
+                          styles.quickRoleChip,
+                          {
+                            backgroundColor: colors.accentTint,
+                            borderColor: colors.accentBorder,
+                          },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.quickRoleText,
+                            {color: colors.primaryStart},
+                          ]}>
+                          {role}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                )}
 
                 <View
                   style={[
@@ -456,7 +506,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                     ]}>
                     <TextInput
                       style={[styles.chatInput, {color: colors.textPrimary}]}
-                      placeholder="e.g. Senior Frontend Engineer..."
+                      placeholder="e.g. Software Engineer, Data Analyst..."
                       placeholderTextColor={colors.textMuted}
                       value={inputText}
                       onChangeText={setInputText}
@@ -638,9 +688,10 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                   <View
                     style={[
                       styles.emptyStateCard,
+                      cardShadowStyle,
                       {
-                        backgroundColor: colors.bgCard,
-                        borderColor: colors.border,
+                        backgroundColor: cardSurface,
+                        borderColor: cardBorder,
                       },
                     ]}>
                     <View
@@ -680,9 +731,10 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
                         key={j.id}
                         style={[
                           styles.journeyCard,
+                          cardShadowStyle,
                           {
-                            backgroundColor: colors.bgCard,
-                            borderColor: colors.border,
+                            backgroundColor: cardSurface,
+                            borderColor: cardBorder,
                           },
                         ]}>
                         <View style={styles.journeyCardTop}>
@@ -768,7 +820,7 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
             </Animated.View>
           </ScrollView>
         </KeyboardAvoidingView>
-      </LinearGradient>
+      </WadhwaniBackdrop>
 
       {/* Language Picker Modal */}
       <Modal visible={showLanguageModal} transparent animationType="fade">
@@ -832,9 +884,6 @@ export const InterviewCoachScreenV2: React.FC<InterviewCoachScreenV2Props> = ({
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-  },
-  gradient: {
     flex: 1,
   },
   flex: {
@@ -904,6 +953,20 @@ const styles = StyleSheet.create({
   cardSubtitle: {
     fontSize: 12,
     fontFamily: FONTS.regular,
+  },
+  quickRolesRow: {
+    gap: 8,
+    paddingBottom: SPACING.sm + 2,
+  },
+  quickRoleChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  quickRoleText: {
+    fontFamily: FONTS.semiBold,
+    fontSize: 11.5,
   },
   chatArea: {
     borderRadius: RADIUS.lg,

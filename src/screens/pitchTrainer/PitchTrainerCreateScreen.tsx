@@ -13,6 +13,9 @@ import {
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../../components/WadhwaniBackdrop';
 import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
@@ -222,6 +225,10 @@ export const PitchTrainerCreateScreen: React.FC<
     navigation.goBack();
   };
 
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
   const currentSection = PITCH_SECTIONS.find(s => s.key === activeTabKey)!;
   const currentNoteContent = notes[activeTabKey] || '';
   const currentTabIdx = PITCH_SECTIONS.findIndex(s => s.key === activeTabKey);
@@ -229,9 +236,7 @@ export const PitchTrainerCreateScreen: React.FC<
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Create Your Pitch"
           subtitle="Target Job & 6-Part Notes"
@@ -260,7 +265,8 @@ export const PitchTrainerCreateScreen: React.FC<
             <View
               style={[
                 styles.card,
-                {backgroundColor: colors.bgCard, borderColor: colors.border},
+                cardShadowStyle,
+                {backgroundColor: cardSurface, borderColor: cardBorder},
               ]}>
               <View style={styles.stepTitleRow}>
                 <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
@@ -360,7 +366,8 @@ export const PitchTrainerCreateScreen: React.FC<
             <View
               style={[
                 styles.card,
-                {backgroundColor: colors.bgCard, borderColor: colors.border},
+                cardShadowStyle,
+                {backgroundColor: cardSurface, borderColor: cardBorder},
               ]}>
               <View style={styles.stepTitleRow}>
                 <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
@@ -521,7 +528,7 @@ export const PitchTrainerCreateScreen: React.FC<
             </LinearGradient>
           </TouchableOpacity>
         </View>
-      </LinearGradient>
+      </WadhwaniBackdrop>
 
       {/* Pre-Pitch Tips Modal */}
       <Modal visible={showPreTipsModal} transparent animationType="fade">

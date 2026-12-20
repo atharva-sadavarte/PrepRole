@@ -10,6 +10,7 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
 import {FONTS, SPACING} from '../lib/theme';
+import {getWadhwaniSurface} from './WadhwaniBackdrop';
 import Icon from './Icon';
 
 interface ScreenHeaderProps {
@@ -35,11 +36,15 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
   backIcon = 'arrow-back',
   rightSlot,
   align = 'left',
-  transparent = false,
+  transparent = true,
   bottomSlot,
 }) => {
   const insets = useSafeAreaInsets();
-  const {colors} = useTheme();
+  const {colors, isDark} = useTheme();
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
   const topInset = Math.max(
     insets.top,
     Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 12,
@@ -54,8 +59,8 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
         {
           paddingTop: topInset + SPACING.xs + 4,
           backgroundColor: transparent ? 'transparent' : colors.bgDark,
-          borderBottomColor: transparent || !bottomSlot ? 'transparent' : colors.border,
-          borderBottomWidth: transparent || !bottomSlot ? 0 : StyleSheet.hairlineWidth,
+          borderBottomColor: !bottomSlot ? 'transparent' : colors.border,
+          borderBottomWidth: !bottomSlot ? 0 : StyleSheet.hairlineWidth,
         },
       ]}>
       <View style={styles.row}>
@@ -67,9 +72,10 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({
             hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
             style={[
               styles.iconButton,
+              cardShadowStyle,
               {
-                backgroundColor: colors.accentTint,
-                borderColor: colors.accentBorder,
+                backgroundColor: cardSurface,
+                borderColor: cardBorder,
               },
             ]}>
             <Icon name={backIcon} size={18} color={colors.primaryStart} />
@@ -130,8 +136,8 @@ const styles = StyleSheet.create({
   iconButton: {
     width: 36,
     height: 36,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 18,
+    borderWidth: 1.25,
     alignItems: 'center',
     justifyContent: 'center',
   },

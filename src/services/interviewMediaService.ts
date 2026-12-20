@@ -1,142 +1,220 @@
-import {NativeModules, Platform, PermissionsAndroid, Alert} from 'react-native';
+import {NativeModules, Platform, PermissionsAndroid} from 'react-native';
 
-const {InterviewMediaModule} = NativeModules;
+function getMediaModule() {
+  return NativeModules.InterviewMediaModule;
+}
 
 export interface MediaRecordingResult {
   uri: string;
   durationSeconds: number;
   mimeType: 'audio/mp4' | 'video/mp4';
   base64?: string;
+  hasAudioSignal?: boolean;
 }
 
 /**
- * Request audio recording permission on Android
+ * Returns a platform-specific troubleshooting hint when captured audio contains digital silence.
  */
-export async function requestAudioPermission(): Promise<boolean> {
-  if (Platform.OS !== 'android') return true;
-
-  try {
-    const granted = await PermissionsAndroid.request(
-      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-      {
-        title: 'Microphone Permission',
-        message:
-          'PrepRole needs access to your microphone so you can record your interview introduction.',
-        buttonNeutral: 'Ask Me Later',
-        buttonNegative: 'Cancel',
-        buttonPositive: 'OK',
-      },
-    );
-    return granted === PermissionsAndroid.RESULTS.GRANTED;
-  } catch (err) {
-    console.warn('Error requesting audio permission:', err);
-    return false;
+export function getNoAudioSignalHint(): string {
+  if (Platform.OS === 'ios') {
+    return 'No audio signal reached the microphone. On iOS Simulator, allow Microphone for Simulator in macOS System Settings -> Privacy & Security -> Microphone and check Simulator -> I/O -> Audio Input. On a device, check microphone permissions and mute status.';
   }
+  return 'No audio signal reached the microphone. Check that your microphone is not muted, no Bluetooth headset or active call is holding mic focus, and Microphone permission is enabled.';
+}
+
+export interface AudioPlaybackResult {
+  playing: boolean;
+  durationMs: number;
 }
 
 /**
- * Request camera permission on Android
+ * Check whether the current device (or simulator) supports hardware video camera capture.
  */
-export async function requestCameraPermission(): Promise<boolean> {
-  if (Platform.OS !== 'android') return true;
-
-  try {
-    const granted = await PermissionsAndroid.request(
-      PermissionsAndroid.PERMISSIONS.CAMERA,
-      {
-        title: 'Camera Permission',
-        message:
-          'PrepRole needs access to your camera so you can record your video interview pitch.',
-        buttonNeutral: 'Ask Me Later',
-        buttonNegative: 'Cancel',
-        buttonPositive: 'OK',
-      },
-    );
-    return granted === PermissionsAndroid.RESULTS.GRANTED;
-  } catch (err) {
-    console.warn('Error requesting camera permission:', err);
-    return false;
-  }
-}
-
-/**
- * Starts recording audio natively
- */
-export async function startNativeAudioRecording(): Promise<boolean> {
-  if (Platform.OS === 'android' && InterviewMediaModule?.startAudioRecording) {
-    const res = await InterviewMediaModule.startAudioRecording();
-    return !!res?.success;
-  }
-
-  // Simulated fallback for simulator/testing
-  console.log('[InterviewMediaService] Audio recording started (simulated or web/iOS)');
-  return true;
-}
-
-/**
- * Stops recording audio and returns the recorded file with base64 data
- */
-export async function stopNativeAudioRecording(
-  simulatedDurationSeconds: number = 60,
-): Promise<MediaRecordingResult> {
-  if (Platform.OS === 'android' && InterviewMediaModule?.stopAudioRecording) {
+export async function checkCameraAvailable(): Promise<boolean> {
+  const mod = getMediaModule();
+  if (mod?.isCameraAvailable) {
     try {
-      const res = await InterviewMediaModule.stopAudioRecording();
-      return {
-        uri: res.uri,
-        durationSeconds: res.durationSeconds || simulatedDurationSeconds,
-        mimeType: 'audio/mp4',
-        base64: res.base64,
-      };
-    } catch (err) {
-      console.warn('Native stopAudioRecording error:', err);
-    }
-  }
-
-  // Fallback simulator payload
-  return {
-    uri: 'file://simulated_audio_recording.m4a',
-    durationSeconds: simulatedDurationSeconds,
-    mimeType: 'audio/mp4',
-    base64: '',
-  };
-}
-
-/**
- * Cancels current audio recording session
- */
-export async function cancelNativeAudioRecording(): Promise<void> {
-  if (Platform.OS === 'android' && InterviewMediaModule?.cancelAudioRecording) {
-    try {
-      await InterviewMediaModule.cancelAudioRecording();
-    } catch (e) {
-      console.warn('cancelNativeAudioRecording error:', e);
-    }
-  }
-}
-
-/**
- * Plays an audio recording
- */
-export async function playNativeAudio(uri: string): Promise<boolean> {
-  if (Platform.OS === 'android' && InterviewMediaModule?.startAudioPlayback) {
-    try {
-      await InterviewMediaModule.startAudioPlayback(uri);
-      return true;
-    } catch (e) {
-      console.warn('playNativeAudio error:', e);
+      const available = await mod.isCameraAvailable();
+      return Boolean(available);
+    } catch {
+      return false;
     }
   }
   return false;
 }
 
 /**
- * Stops audio playback
+ * Request microphone permission on Android or iOS.
+ */
+export async function requestAudioPermission(): Promise<boolean> {
+  if (Platform.OS === 'android') {
+    try {
+      const granted = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+        {
+          title: 'Microphone Permission',
+          message:
+            'PrepRole needs access to your microphone so you can record your interview introduction and pitches.',
+          buttonNeutral: 'Ask Me Later',
+          buttonNegative: 'Cancel',
+          buttonPositive: 'OK',
+        },
+      );
+      return granted === PermissionsAndroid.RESULTS.GRANTED;
+    } catch (err) {
+      console.warn('Error requesting audio permission:', err);
+      return false;
+    }
+  }
+
+  const mod = getMediaModule();
+  if (mod?.requestAudioPermission) {
+    try {
+      const granted = await mod.requestAudioPermission();
+      return Boolean(granted);
+    } catch (err) {
+      console.warn('Error requesting iOS audio permission:', err);
+      return false;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Request camera permission on Android or iOS.
+ */
+export async function requestCameraPermission(): Promise<boolean> {
+  if (Platform.OS === 'android') {
+    try {
+      const granted = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.CAMERA,
+        {
+          title: 'Camera Permission',
+          message:
+            'PrepRole needs access to your camera so you can record your video interview pitch.',
+          buttonNeutral: 'Ask Me Later',
+          buttonNegative: 'Cancel',
+          buttonPositive: 'OK',
+        },
+      );
+      return granted === PermissionsAndroid.RESULTS.GRANTED;
+    } catch (err) {
+      console.warn('Error requesting camera permission:', err);
+      return false;
+    }
+  }
+
+  const mod = getMediaModule();
+  if (mod?.requestCameraPermission) {
+    try {
+      const granted = await mod.requestCameraPermission();
+      return Boolean(granted);
+    } catch (err) {
+      console.warn('Error requesting iOS camera permission:', err);
+      return false;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Starts native audio recording on Android and iOS.
+ */
+export async function startNativeAudioRecording(): Promise<boolean> {
+  const mod = getMediaModule();
+  if (!mod?.startAudioRecording) {
+    console.warn('Native InterviewMediaModule.startAudioRecording is not linked.');
+    return false;
+  }
+
+  try {
+    const res = await mod.startAudioRecording();
+    return Boolean(res?.success);
+  } catch (err) {
+    console.warn('startAudioRecording failed:', err);
+    return false;
+  }
+}
+
+/**
+ * Stops native audio recording and returns uri, durationSeconds, mimeType, and base64.
+ */
+export async function stopNativeAudioRecording(
+  fallbackDurationSeconds: number = 1,
+): Promise<MediaRecordingResult> {
+  const mod = getMediaModule();
+  if (!mod?.stopAudioRecording) {
+    throw new Error(
+      'Native audio recorder is unavailable on this build. Please rebuild the app.',
+    );
+  }
+
+  const res = await mod.stopAudioRecording();
+  return {
+    uri: res.uri,
+    durationSeconds: res.durationSeconds || fallbackDurationSeconds,
+    mimeType: 'audio/mp4',
+    base64: res.base64,
+    hasAudioSignal:
+      typeof res.hasAudioSignal === 'boolean' ? res.hasAudioSignal : undefined,
+  };
+}
+
+/**
+ * Cancels and cleans up active native audio recording.
+ */
+export async function cancelNativeAudioRecording(): Promise<void> {
+  const mod = getMediaModule();
+  if (mod?.cancelAudioRecording) {
+    try {
+      await mod.cancelAudioRecording();
+    } catch {
+      // Ignore cleanup errors when no recording is active
+    }
+  }
+}
+
+/**
+ * Starts audio playback from a local file URI or remote URL and returns duration metadata.
+ */
+export async function startNativeAudioPlayback(
+  uri: string,
+): Promise<AudioPlaybackResult> {
+  const mod = getMediaModule();
+  if (!mod?.startAudioPlayback) {
+    return {playing: false, durationMs: 0};
+  }
+
+  try {
+    const res = await mod.startAudioPlayback(uri);
+    return {
+      playing: Boolean(res?.playing),
+      durationMs: Number(res?.durationMs) || 0,
+    };
+  } catch (e) {
+    console.warn('startNativeAudioPlayback error:', e);
+    return {playing: false, durationMs: 0};
+  }
+}
+
+/**
+ * Plays recorded audio/video sound from a local URI.
+ */
+export async function playNativeAudio(uri: string): Promise<boolean> {
+  const res = await startNativeAudioPlayback(uri);
+  return res.playing;
+}
+
+/**
+ * Stops active audio playback.
  */
 export async function stopNativeAudio(): Promise<void> {
-  if (Platform.OS === 'android' && InterviewMediaModule?.stopAudioPlayback) {
+  const mod = getMediaModule();
+  if (mod?.stopAudioPlayback) {
     try {
-      await InterviewMediaModule.stopAudioPlayback();
+      await mod.stopAudioPlayback();
     } catch (e) {
       console.warn('stopNativeAudio error:', e);
     }
@@ -144,90 +222,97 @@ export async function stopNativeAudio(): Promise<void> {
 }
 
 /**
- * Launches native video recording intent (max 90s duration limit)
+ * Launches the native camera recorder (front-facing video) on Android or iOS.
+ * Throws normalized Error codes: 'USER_CANCELLED', 'CAMERA_UNAVAILABLE', 'CAMERA_PERMISSION_DENIED'.
  */
 export async function captureNativeVideo(
-  fallbackDuration: number = 60,
+  maxDurationSeconds: number = 90,
 ): Promise<MediaRecordingResult> {
-  if (Platform.OS === 'android' && InterviewMediaModule?.captureVideo) {
-    try {
-      const res = await InterviewMediaModule.captureVideo();
-      return {
-        uri: res.uri,
-        durationSeconds: res.durationSeconds || fallbackDuration,
-        mimeType: 'video/mp4',
-        base64: res.base64,
-      };
-    } catch (err: any) {
-      if (err?.message?.includes('cancelled')) {
-        throw new Error('USER_CANCELLED');
-      }
-      console.warn('Native captureVideo error:', err);
-      throw err;
-    }
+  const mod = getMediaModule();
+  if (!mod?.captureVideo) {
+    throw new Error('CAMERA_UNAVAILABLE');
   }
 
-  // Simulator fallback
-  return {
-    uri: 'file://simulated_video_recording.mp4',
-    durationSeconds: fallbackDuration,
-    mimeType: 'video/mp4',
-    base64: '',
-  };
+  try {
+    const res = await mod.captureVideo(maxDurationSeconds);
+    return {
+      uri: res.uri,
+      durationSeconds: res.durationSeconds || 1,
+      mimeType: 'video/mp4',
+      base64: res.base64,
+    };
+  } catch (err: any) {
+    if (err?.code === 'ERR_CANCELLED') {
+      throw new Error('USER_CANCELLED');
+    }
+    if (err?.code === 'ERR_CAMERA_UNAVAILABLE') {
+      throw new Error('CAMERA_UNAVAILABLE');
+    }
+    if (err?.code === 'ERR_PERMISSION_DENIED') {
+      throw new Error('CAMERA_PERMISSION_DENIED');
+    }
+    console.warn('Native captureVideo error:', err);
+    throw err;
+  }
 }
 
 /**
- * Speaks question text using native Android TTS (with fallback simulated speech).
- * Default speechRate = 0.83 provides a calm, clear, standard interview interviewer cadence
- * so candidates can comfortably absorb and understand every part of the question.
+ * Speaks question text using native TTS engine (Android TextToSpeech / iOS AVSpeechSynthesizer).
+ * Default speechRate = 0.83 provides a calm, clear interviewer cadence.
  */
 export async function speakQuestionText(
   text: string,
   languageTag: string = 'en-US',
   speechRate: number = 0.83,
 ): Promise<boolean> {
-  // 1. Try native Android TextToSpeech engine with custom calm speech rate
-  if (Platform.OS === 'android' && InterviewMediaModule?.speakTextWithRate) {
+  const mod = getMediaModule();
+  if (mod?.speakTextWithRate) {
     try {
-      const res = await InterviewMediaModule.speakTextWithRate(text, languageTag, speechRate);
+      const res = await mod.speakTextWithRate(text, languageTag, speechRate);
       if (res?.success) return true;
     } catch (e) {
-      console.warn('Native speakTextWithRate failed, trying standard speakText:', e);
+      console.warn(
+        'Native speakTextWithRate failed, trying standard speakText:',
+        e,
+      );
     }
   }
 
-  if (Platform.OS === 'android' && InterviewMediaModule?.speakText) {
+  if (mod?.speakText) {
     try {
-      const res = await InterviewMediaModule.speakText(text, languageTag);
+      const res = await mod.speakText(text, languageTag);
       if (res?.success) return true;
     } catch (e) {
-      console.warn('Native speakText failed, falling back to audio playback stream:', e);
+      console.warn(
+        'Native speakText failed, falling back to audio playback stream:',
+        e,
+      );
     }
   }
 
-  // 2. High-fidelity audio stream fallback via MediaPlayer
   try {
     const langCode = languageTag.split('-')[0] || 'en';
     const cleanText = encodeURIComponent(text.substring(0, 180));
     const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${langCode}&client=tw-ob&q=${cleanText}`;
-    if (Platform.OS === 'android' && InterviewMediaModule?.startAudioPlayback) {
-      const res = await InterviewMediaModule.startAudioPlayback(ttsUrl);
-      return !!res?.playing;
+    if (mod?.startAudioPlayback) {
+      const res = await mod.startAudioPlayback(ttsUrl);
+      return Boolean(res?.playing);
     }
   } catch (err) {
     console.warn('Google TTS audio playback failed:', err);
   }
 
-  return true;
+  return false;
 }
 
 /**
- * Stops question speech playback
+ * Stops question speech playback.
  */
 export async function stopQuestionSpeech(): Promise<void> {
-  if (Platform.OS === 'android' && InterviewMediaModule?.stopSpeech) {
+  const mod = getMediaModule();
+  if (mod?.stopSpeech) {
     try {
-      await InterviewMediaModule.stopSpeech();
+      await mod.stopSpeech();
     } catch (e) {
       console.warn('stopQuestionSpeech error:', e);
     }
@@ -235,16 +320,16 @@ export async function stopQuestionSpeech(): Promise<void> {
 }
 
 /**
- * Reads local media file as base64 string
+ * Reads local media file as base64 string.
  */
 export async function readMediaFileAsBase64(uriString: string): Promise<string> {
-  if (Platform.OS === 'android' && InterviewMediaModule?.readFileAsBase64) {
+  const mod = getMediaModule();
+  if (mod?.readFileAsBase64) {
     try {
-      return await InterviewMediaModule.readFileAsBase64(uriString);
+      return await mod.readFileAsBase64(uriString);
     } catch (e) {
       console.warn('readMediaFileAsBase64 error:', e);
     }
   }
   return '';
 }
-

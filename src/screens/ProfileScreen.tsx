@@ -14,12 +14,14 @@ import {
   Linking,
   Platform,
 } from 'react-native';
-import LinearGradient from '../components/LinearGradient';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../components/WadhwaniBackdrop';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../context/ThemeContext';
-import { SPACING, RADIUS, ICON_SIZES, FONTS, SHADOWS } from '../lib/theme';
+import { SPACING, RADIUS, ICON_SIZES, FONTS } from '../lib/theme';
 import { getUserAnalyses } from '../services/resumeService';
 import {
   restorePurchases,
@@ -36,7 +38,6 @@ import LegalDocumentModal, {
   LegalDocumentType,
 } from '../components/LegalDocumentModal';
 import { LEGAL_CONFIG } from '../config/legal';
-import OnboardingScreen from './OnboardingScreen';
 import type { Session } from '@supabase/supabase-js';
 
 interface ProfileScreenProps {
@@ -82,7 +83,6 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
 
   const [showSignOutModal, setShowSignOutModal] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const [showTourModal, setShowTourModal] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
   const [legalModalType, setLegalModalType] =
     useState<LegalDocumentType | null>(null);
@@ -249,11 +249,6 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
 
   const accountMenuItems = [
     {
-      icon: 'sparkles-outline',
-      label: 'App Tour & Feature Guide',
-      onPress: () => setShowTourModal(true),
-    },
-    {
       icon: 'lock-closed-outline',
       label: 'Change / Reset Password',
       onPress: () => setShowResetModal(true),
@@ -296,24 +291,17 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
         );
       },
     },
-    {
-      icon: 'information-circle-outline',
-      label: 'About PrepRole',
-      onPress: () => {
-        Alert.alert(
-          'About PrepRole',
-          'PrepRole v1.0.0\nAI-powered career coaching & ATS resume optimization platform.',
-        );
-      },
-    },
   ];
+
+  const { cardSurface, cardBorder, cardShadowStyle } = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bgDark }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Profile"
           subtitle="Account, subscription & preferences"
@@ -325,29 +313,33 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
             styles.scrollContent,
             { paddingBottom: Math.max(insets.bottom, 24) + SPACING.lg },
           ]}>
-          {/* Compact Horizontal Identity Card */}
+          {/* Compact Horizontal Identity Card (pure identity — plan lives below) */}
           <Animated.View
             style={[
               styles.profileCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
+                backgroundColor: cardSurface,
+                borderColor: cardBorder,
                 opacity: fadeAnim,
                 transform: [{ translateY: slideAnim }],
               },
             ]}>
-            <LinearGradient
-              colors={[colors.primaryStart, colors.primaryEnd]}
-              style={styles.avatarGradientRing}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}>
+            <View
+              style={[
+                styles.avatarFrame,
+                {
+                  borderColor: colors.accentBorder,
+                  backgroundColor: colors.bgCardLight,
+                },
+              ]}>
               {userAvatar ? (
                 <Image source={{ uri: userAvatar }} style={styles.avatar} />
               ) : (
                 <View
                   style={[
                     styles.avatarPlaceholder,
-                    { backgroundColor: colors.bgCardLight },
+                    { backgroundColor: colors.accentTint },
                   ]}>
                   <Text
                     style={[
@@ -358,7 +350,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                   </Text>
                 </View>
               )}
-            </LinearGradient>
+            </View>
 
             <View style={styles.identityTextCol}>
               <Text
@@ -371,50 +363,6 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                 numberOfLines={1}>
                 {userEmail}
               </Text>
-
-              {isPro ? (
-                <View
-                  style={[
-                    styles.memberBadge,
-                    {
-                      backgroundColor: colors.accentTint,
-                      borderColor: colors.accentBorder,
-                    },
-                  ]}>
-                  <Icon
-                    name="diamond"
-                    size={12}
-                    color={colors.primaryStart}
-                  />
-                  <Text
-                    style={[styles.memberText, { color: colors.primaryStart }]}>
-                    PrepRole Pro Member
-                  </Text>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    openPaywall(
-                      creditsRemaining === 0 ? 'out_of_credits' : 'upgrade',
-                    )
-                  }
-                  style={[
-                    styles.memberBadge,
-                    {
-                      backgroundColor: colors.accentTint,
-                      borderColor: colors.accentBorder,
-                    },
-                  ]}>
-                  <Icon name="sparkles" size={12} color={colors.accent} />
-                  <Text style={[styles.memberText, { color: colors.accent }]}>
-                    Free Plan •{' '}
-                    {creditsRemaining === 1
-                      ? '1 Scan Left'
-                      : `${creditsRemaining} Scans Left`}
-                  </Text>
-                </TouchableOpacity>
-              )}
             </View>
           </Animated.View>
 
@@ -422,9 +370,10 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
           <View
             style={[
               styles.statsStripCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
+                backgroundColor: cardSurface,
+                borderColor: cardBorder,
               },
             ]}>
             {statItems.map((stat, idx) => (
@@ -464,20 +413,24 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
           <View
             style={[
               styles.planSectionCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: isPro ? colors.accentBorder : colors.border,
+                backgroundColor: cardSurface,
+                borderColor: isPro ? colors.accentBorder : cardBorder,
               },
             ]}>
             <View style={styles.planSectionHeader}>
               <View style={styles.planTitleWrap}>
-                <LinearGradient
-                  colors={[colors.primaryStart, colors.primaryEnd]}
-                  style={styles.planCrownIcon}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}>
-                  <Icon name="diamond" size={16} color="#FFFFFF" />
-                </LinearGradient>
+                <View
+                  style={[
+                    styles.planCrownIcon,
+                    {
+                      backgroundColor: colors.accentTint,
+                      borderColor: colors.accentBorder,
+                    },
+                  ]}>
+                  <Icon name="diamond" size={16} color={colors.primaryStart} />
+                </View>
                 <View style={styles.planTitleCopy}>
                   <Text
                     style={[styles.planCardTitle, { color: colors.textPrimary }]}>
@@ -558,17 +511,14 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                     creditsRemaining === 0 ? 'out_of_credits' : 'upgrade',
                   )
                 }
-                style={styles.upgradeCtaButton}>
-                <LinearGradient
-                  colors={[colors.primaryStart, colors.primaryEnd]}
-                  style={styles.upgradeCtaGradient}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}>
-                  <Icon name="diamond" size={16} color="#FFFFFF" />
-                  <Text style={styles.upgradeCtaText}>
-                    Upgrade to Pro — {displayPrice}/mo
-                  </Text>
-                </LinearGradient>
+                style={[
+                  styles.upgradeCtaButton,
+                  { backgroundColor: colors.primaryStart },
+                ]}>
+                <Icon name="diamond" size={16} color="#FFFFFF" />
+                <Text style={styles.upgradeCtaText}>
+                  Upgrade to Pro — {displayPrice}/mo
+                </Text>
               </TouchableOpacity>
             )}
           </View>
@@ -580,9 +530,10 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
           <View
             style={[
               styles.appearanceCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
+                backgroundColor: cardSurface,
+                borderColor: cardBorder,
               },
             ]}>
             <View
@@ -643,9 +594,10 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
           <View
             style={[
               styles.groupedCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
+                backgroundColor: cardSurface,
+                borderColor: cardBorder,
               },
             ]}>
             {accountMenuItems.map((item, idx) => (
@@ -693,9 +645,10 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
           <View
             style={[
               styles.groupedCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
+                backgroundColor: cardSurface,
+                borderColor: cardBorder,
               },
             ]}>
             {supportMenuItems.map((item, idx) => (
@@ -761,7 +714,7 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
             PrepRole v1.0.0
           </Text>
         </ScrollView>
-      </LinearGradient>
+      </WadhwaniBackdrop>
 
       {/* Sign Out Confirmation Modal */}
       <Modal
@@ -787,7 +740,6 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
                 backgroundColor: colors.bgCard,
                 borderColor: colors.border,
                 transform: [{ scale: modalScaleAnim }],
-                ...SHADOWS.elevated,
               },
             ]}>
             <View
@@ -845,17 +797,6 @@ const ProfileScreen = ({ session, navigation }: ProfileScreenProps) => {
         </Animated.View>
       </Modal>
 
-      <Modal
-        visible={showTourModal}
-        animationType="slide"
-        presentationStyle="fullScreen"
-        onRequestClose={() => setShowTourModal(false)}>
-        <OnboardingScreen
-          onFinish={() => setShowTourModal(false)}
-          isModalMode={true}
-        />
-      </Modal>
-
       <PaywallModal
         visible={showPaywall}
         currentCredits={creditsRemaining}
@@ -893,9 +834,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  gradient: {
-    flex: 1,
-  },
   scrollContent: {
     paddingHorizontal: SPACING.md + 4,
     paddingTop: SPACING.md + 2,
@@ -904,33 +842,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: SPACING.md + 2,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg + 2,
+    borderWidth: 1.5,
     marginBottom: SPACING.md,
   },
-  avatarGradientRing: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    padding: 2,
+  avatarFrame: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
   avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
   },
   avatarPlaceholder: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatarInitial: {
     fontFamily: FONTS.bold,
-    fontSize: 24,
+    fontSize: 22,
   },
   identityTextCol: {
     flex: 1,
@@ -944,26 +883,12 @@ const styles = StyleSheet.create({
   },
   userEmail: {
     fontFamily: FONTS.regular,
-    fontSize: 12.5,
-    marginBottom: 8,
-  },
-  memberBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-  },
-  memberText: {
-    fontFamily: FONTS.bold,
-    fontSize: 11,
+    fontSize: 13,
   },
   statsStripCard: {
     flexDirection: 'row',
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
+    borderRadius: RADIUS.lg + 2,
+    borderWidth: 1.5,
     paddingVertical: SPACING.md,
     marginBottom: SPACING.md,
   },
@@ -995,9 +920,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   planSectionCard: {
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.lg + 2,
     padding: SPACING.md + 2,
-    borderWidth: 1,
+    borderWidth: 1.5,
     marginBottom: SPACING.lg,
   },
   planSectionHeader: {
@@ -1016,6 +941,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 11,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1051,15 +977,12 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.md,
   },
   upgradeCtaButton: {
-    borderRadius: RADIUS.lg,
-    overflow: 'hidden',
-  },
-  upgradeCtaGradient: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
     height: 46,
+    borderRadius: RADIUS.full,
     paddingHorizontal: SPACING.md,
   },
   upgradeCtaText: {

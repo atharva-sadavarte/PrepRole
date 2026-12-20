@@ -9,6 +9,9 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../components/WadhwaniBackdrop';
 import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
@@ -17,14 +20,17 @@ import ScreenHeader from '../components/ScreenHeader';
 import Icon from '../components/Icon';
 import {ExperienceLevel, InterviewMode} from '../types/interview';
 import {
+  checkCameraAvailable,
   requestAudioPermission,
   requestCameraPermission,
   startNativeAudioRecording,
   stopNativeAudioRecording,
   cancelNativeAudioRecording,
-  playNativeAudio,
+  startNativeAudioPlayback,
   stopNativeAudio,
   captureNativeVideo,
+  readMediaFileAsBase64,
+  getNoAudioSignalHint,
   MediaRecordingResult,
 } from '../services/interviewMediaService';
 import {analyzeInterviewIntro} from '../services/interviewAiService';
@@ -59,9 +65,19 @@ export const InterviewRecordingScreen: React.FC<
 > = ({route, navigation, session}) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
 
-  const {experienceLevel, recordingMode, targetRole} = route.params;
+  const {
+    experienceLevel,
+    recordingMode: initialRecordingMode,
+    targetRole,
+  } = route.params;
 
+  const [recordingMode, setRecordingMode] =
+    useState<InterviewMode>(initialRecordingMode);
   const [isRecording, setIsRecording] = useState(false);
   const [recordedResult, setRecordedResult] =
     useState<MediaRecordingResult | null>(null);
@@ -72,6 +88,7 @@ export const InterviewRecordingScreen: React.FC<
   const [analysisStep, setAnalysisStep] = useState(0);
 
   const timerIntervalRef = useRef<any>(null);
+  const playbackTimerRef = useRef<any>(null);
   const secondsElapsedRef = useRef(0);
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -124,14 +141,31 @@ export const InterviewRecordingScreen: React.FC<
   }, [isRecording, pulseAnim, waveAnims]);
 
   useEffect(() => {
+    let mounted = true;
+    if (initialRecordingMode === 'video') {
+      checkCameraAvailable().then(available => {
+        if (mounted && !available) {
+          setRecordingMode('audio');
+          Alert.alert(
+            'Switched to Audio Studio',
+            'No hardware camera was detected on this device or simulator, so Audio Studio is ready for your live microphone recording.',
+          );
+        }
+      });
+    }
+
     return () => {
+      mounted = false;
       if (timerIntervalRef.current) {
         clearInterval(timerIntervalRef.current);
+      }
+      if (playbackTimerRef.current) {
+        clearTimeout(playbackTimerRef.current);
       }
       stopNativeAudio();
       cancelNativeAudioRecording();
     };
-  }, []);
+  }, [initialRecordingMode]);
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -198,19 +232,32 @@ export const InterviewRecordingScreen: React.FC<
     setIsRecording(true);
 
     timerIntervalRef.current = setInterval(() => {
-      setSecondsElapsed(prev => {
-        const next = prev + 1;
-        secondsElapsedRef.current = next;
-        if (next >= MAX_DURATION_SECONDS) {
-          handleStopRecording();
-          return MAX_DURATION_SECONDS;
-        }
-        return next;
-      });
+      const next = secondsElapsedRef.current + 1;
+      secondsElapsedRef.current = next;
+      setSecondsElapsed(next);
+      if (next >= MAX_DURATION_SECONDS) {
+        handleStopRecording();
+      }
     }, 1000);
   };
 
   const handleLaunchVideoRecording = async () => {
+    const cameraReady = await checkCameraAvailable();
+    if (!cameraReady) {
+      Alert.alert(
+        'Camera Unavailable',
+        'Camera recording is unavailable on this simulator or device. Switch to Audio Studio?',
+        [
+          {text: 'Cancel', style: 'cancel'},
+          {
+            text: 'Use Audio Studio',
+            onPress: () => setRecordingMode('audio'),
+          },
+        ],
+      );
+      return;
+    }
+
     const hasCamera = await requestCameraPermission();
     const hasAudio = await requestAudioPermission();
 
@@ -223,13 +270,29 @@ export const InterviewRecordingScreen: React.FC<
     }
 
     try {
-      const result = await captureNativeVideo(75);
+      const result = await captureNativeVideo(MAX_DURATION_SECONDS);
       setRecordedResult(result);
-      setSecondsElapsed(result.durationSeconds || 75);
+      setSecondsElapsed(result.durationSeconds || 1);
+      secondsElapsedRef.current = result.durationSeconds || 1;
     } catch (err: any) {
-      if (err.message !== 'USER_CANCELLED') {
-        Alert.alert('Video Capture', err?.message || 'Could not record video.');
+      if (err.message === 'USER_CANCELLED') {
+        return;
       }
+      if (err.message === 'CAMERA_UNAVAILABLE') {
+        Alert.alert(
+          'Camera Unavailable',
+          'No camera hardware found. Switch to Audio Studio?',
+          [
+            {text: 'Cancel', style: 'cancel'},
+            {
+              text: 'Use Audio Studio',
+              onPress: () => setRecordingMode('audio'),
+            },
+          ],
+        );
+        return;
+      }
+      Alert.alert('Video Capture', err?.message || 'Could not record video.');
     }
   };
 
@@ -237,18 +300,36 @@ export const InterviewRecordingScreen: React.FC<
     if (!recordedResult?.uri) return;
 
     if (isPlayingAudio) {
+      if (playbackTimerRef.current) {
+        clearTimeout(playbackTimerRef.current);
+        playbackTimerRef.current = null;
+      }
       await stopNativeAudio();
       setIsPlayingAudio(false);
     } else {
-      setIsPlayingAudio(true);
-      const ok = await playNativeAudio(recordedResult.uri);
-      if (!ok) {
+      const playback = await startNativeAudioPlayback(recordedResult.uri);
+      if (!playback.playing) {
         setIsPlayingAudio(false);
+        Alert.alert('Playback Unavailable', 'Could not play the recorded take.');
+        return;
       }
+      setIsPlayingAudio(true);
+      const resetAfterMs =
+        playback.durationMs > 0
+          ? playback.durationMs + 250
+          : Math.max(2000, (recordedResult.durationSeconds || 10) * 1000);
+      playbackTimerRef.current = setTimeout(() => {
+        setIsPlayingAudio(false);
+        playbackTimerRef.current = null;
+      }, resetAfterMs);
     }
   };
 
   const handleRetake = () => {
+    if (playbackTimerRef.current) {
+      clearTimeout(playbackTimerRef.current);
+      playbackTimerRef.current = null;
+    }
     stopNativeAudio();
     setIsPlayingAudio(false);
     setRecordedResult(null);
@@ -257,10 +338,29 @@ export const InterviewRecordingScreen: React.FC<
   };
 
   const handleSubmitAnalysis = async () => {
-    if (!recordedResult && secondsElapsed < 10) {
+    const duration = recordedResult?.durationSeconds ?? secondsElapsed;
+    if (!recordedResult || duration < 15) {
       Alert.alert(
-        'Pitch Too Short',
+        'Recording Too Short',
         'Please record at least 15 seconds to receive an accurate AI evaluation.',
+      );
+      return;
+    }
+
+    if (recordedResult.hasAudioSignal === false) {
+      Alert.alert('Microphone Audio Silent', getNoAudioSignalHint());
+      return;
+    }
+
+    let mediaBase64 = recordedResult.base64;
+    if (!mediaBase64 && recordedResult.uri) {
+      mediaBase64 = await readMediaFileAsBase64(recordedResult.uri);
+    }
+
+    if (!mediaBase64 || mediaBase64.length <= 50) {
+      Alert.alert(
+        'Recording Audio Missing',
+        'No recorded audio or video data was captured. Please check your microphone and record again.',
       );
       return;
     }
@@ -273,10 +373,8 @@ export const InterviewRecordingScreen: React.FC<
     }, 2200);
 
     try {
-      const duration = recordedResult?.durationSeconds || secondsElapsed || 60;
-      const mediaBase64 = recordedResult?.base64;
       const mimeType =
-        recordedResult?.mimeType ||
+        recordedResult.mimeType ||
         (recordingMode === 'video' ? 'video/mp4' : 'audio/mp4');
 
       const analysis = await analyzeInterviewIntro({
@@ -342,9 +440,7 @@ export const InterviewRecordingScreen: React.FC<
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title={targetRole}
           subtitle={`${experienceLevel === 'fresher' ? 'Fresher' : 'Experienced'} • ${recordingMode === 'video' ? 'Video Pitch' : 'Audio Pitch'}`}
@@ -358,9 +454,10 @@ export const InterviewRecordingScreen: React.FC<
           <View
             style={[
               styles.timerCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
+                backgroundColor: cardSurface,
+                borderColor: cardBorder,
               },
             ]}>
             <View style={styles.timerContainer}>
@@ -701,7 +798,7 @@ export const InterviewRecordingScreen: React.FC<
             </View>
           </View>
         )}
-      </LinearGradient>
+      </WadhwaniBackdrop>
     </View>
   );
 };

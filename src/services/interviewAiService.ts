@@ -5,9 +5,7 @@ import {
   InterviewScoreTier,
 } from '../types/interview';
 import {GEMINI_API_KEY} from '../config/env';
-
-const GEMINI_MODEL = 'gemini-2.5-flash';
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
+import {callGeminiApi} from './geminiClient';
 
 interface AnalyzeIntroParams {
   experienceLevel: ExperienceLevel;
@@ -110,10 +108,19 @@ You MUST respond strictly with a valid JSON object matching this exact schema:
 }
 `;
 
+  const hasMedia = Boolean(mediaBase64) && (mediaBase64?.length || 0) > 50;
+  const hasTranscript = Boolean(transcriptText?.trim());
+
+  if (!hasMedia && !hasTranscript) {
+    throw new Error(
+      'No recorded audio or video data was captured. Please record your response before analyzing.',
+    );
+  }
+
   // Prepare Gemini payload
   const parts: Array<any> = [];
 
-  if (mediaBase64 && mediaBase64.length > 50) {
+  if (hasMedia && mediaBase64) {
     parts.push({
       inlineData: {
         mimeType: mimeType || (recordingMode === 'video' ? 'video/mp4' : 'audio/mp4'),
@@ -143,12 +150,8 @@ You MUST respond strictly with a valid JSON object matching this exact schema:
   }
 
   try {
-    const response = await fetch(GEMINI_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
+    const data = await callGeminiApi(
+      {
         systemInstruction: {
           parts: [{text: systemInstructionText}],
         },
@@ -162,16 +165,10 @@ You MUST respond strictly with a valid JSON object matching this exact schema:
           temperature: 0.2,
           responseMimeType: 'application/json',
         },
-      }),
-    });
+      },
+      {timeoutMs: 45000},
+    );
 
-    if (!response.ok) {
-      const errText = await response.text();
-      console.error('Gemini API Error:', response.status, errText);
-      return getFallbackAnalysis(experienceLevel, recordingMode, targetRole, durationSeconds);
-    }
-
-    const data = await response.json();
     const candidateText = data.candidates?.[0]?.content?.parts?.[0]?.text;
 
     if (!candidateText) {
@@ -203,7 +200,7 @@ You MUST respond strictly with a valid JSON object matching this exact schema:
       pacing_wpm_estimate: parsed.pacing_wpm_estimate || 135,
     };
   } catch (error) {
-    console.error('Error in analyzeInterviewIntro:', error);
+    console.warn('Error in analyzeInterviewIntro, falling back to offline evaluation:', error);
     return getFallbackAnalysis(experienceLevel, recordingMode, targetRole, durationSeconds);
   }
 }

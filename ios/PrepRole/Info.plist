@@ -35,6 +35,10 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string></string>
+	<key>NSCameraUsageDescription</key>
+	<string>PrepRole uses your front camera so you can practice video pitches and mock interviews.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>PrepRole uses your microphone to record your spoken elevator pitches and mock interview responses for AI feedback.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

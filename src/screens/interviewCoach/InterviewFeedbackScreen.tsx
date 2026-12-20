@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useState, useRef, useEffect} from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,9 @@ import {
   ScrollView,
   StatusBar,
 } from 'react-native';
-import LinearGradient from '../../components/LinearGradient';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
@@ -16,8 +18,9 @@ import Icon from '../../components/Icon';
 import {InterviewAttempt} from '../../types/interviewCoach';
 import {
   speakQuestionText,
-  playNativeAudio,
+  startNativeAudioPlayback,
   stopNativeAudio,
+  stopQuestionSpeech,
 } from '../../services/interviewMediaService';
 
 interface InterviewFeedbackScreenProps {
@@ -41,6 +44,15 @@ export const InterviewFeedbackScreen: React.FC<
 
   const [isPlayingSample, setIsPlayingSample] = useState(false);
   const [isPlayingUserAudio, setIsPlayingUserAudio] = useState(false);
+  const playbackTimerRef = useRef<any>(null);
+
+  useEffect(() => {
+    return () => {
+      if (playbackTimerRef.current) clearTimeout(playbackTimerRef.current);
+      stopNativeAudio();
+      stopQuestionSpeech();
+    };
+  }, []);
 
   const passed = attempt.passed;
   const isFinalRound = roundNumber === 10;
@@ -48,13 +60,24 @@ export const InterviewFeedbackScreen: React.FC<
   const handleToggleUserAudio = async () => {
     if (!attempt.audioUri) return;
     if (isPlayingUserAudio) {
+      if (playbackTimerRef.current) {
+        clearTimeout(playbackTimerRef.current);
+        playbackTimerRef.current = null;
+      }
       await stopNativeAudio();
       setIsPlayingUserAudio(false);
     } else {
+      const res = await startNativeAudioPlayback(attempt.audioUri);
+      if (!res.playing) return;
       setIsPlayingUserAudio(true);
-      await playNativeAudio(attempt.audioUri);
-      const durationMs = (attempt.durationSeconds || 10) * 1000;
-      setTimeout(() => setIsPlayingUserAudio(false), durationMs);
+      const durationMs =
+        res.durationMs > 0
+          ? res.durationMs + 250
+          : Math.max(2000, (attempt.durationSeconds || 10) * 1000);
+      playbackTimerRef.current = setTimeout(() => {
+        setIsPlayingUserAudio(false);
+        playbackTimerRef.current = null;
+      }, durationMs);
     }
   };
 
@@ -89,12 +112,18 @@ export const InterviewFeedbackScreen: React.FC<
     });
   };
 
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
+
   const historyButton = (
     <TouchableOpacity
       onPress={handleViewAllAttempts}
       style={[
         styles.headerIconBtn,
-        {backgroundColor: colors.bgCard, borderColor: colors.border},
+        cardShadowStyle,
+        {backgroundColor: cardSurface, borderColor: cardBorder},
       ]}>
       <Icon name="time-outline" size={18} color={colors.primaryStart} />
     </TouchableOpacity>
@@ -103,9 +132,7 @@ export const InterviewFeedbackScreen: React.FC<
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title={`Round ${roundNumber} Feedback`}
           subtitle={jobRole}
@@ -126,8 +153,9 @@ export const InterviewFeedbackScreen: React.FC<
           <View
             style={[
               styles.heroCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
+                backgroundColor: cardSurface,
                 borderColor: passed ? colors.successBorder : colors.errorBorder,
               },
             ]}>
@@ -489,7 +517,8 @@ export const InterviewFeedbackScreen: React.FC<
             <TouchableOpacity
               style={[
                 styles.retryBtn,
-                {backgroundColor: colors.bgCard, borderColor: colors.border},
+                cardShadowStyle,
+                {backgroundColor: cardSurface, borderColor: cardBorder},
               ]}
               onPress={handleRetryQuestion}
               activeOpacity={0.8}>
@@ -517,7 +546,7 @@ export const InterviewFeedbackScreen: React.FC<
             </TouchableOpacity>
           </View>
         </ScrollView>
-      </LinearGradient>
+      </WadhwaniBackdrop>
     </View>
   );
 };
@@ -526,14 +555,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  gradient: {
-    flex: 1,
-  },
   headerIconBtn: {
     width: 40,
     height: 40,
     borderRadius: RADIUS.full,
-    borderWidth: 1,
+    borderWidth: 1.25,
     alignItems: 'center',
     justifyContent: 'center',
   },

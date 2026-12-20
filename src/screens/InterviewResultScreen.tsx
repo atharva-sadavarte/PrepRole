@@ -9,6 +9,9 @@ import {
   Share,
   Animated,
 } from 'react-native';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../components/WadhwaniBackdrop';
 import LinearGradient from '../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../context/ThemeContext';
@@ -33,6 +36,10 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
 
   const {analysis} = route.params;
 
@@ -151,9 +158,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Pitch Assessment"
           subtitle={analysis.target_role}
@@ -257,9 +262,10 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
             <View
               style={[
                 styles.heroCard,
+                cardShadowStyle,
                 {
-                  backgroundColor: colors.bgCard,
-                  borderColor: colors.border,
+                  backgroundColor: cardSurface,
+                  borderColor: cardBorder,
                 },
               ]}>
               <ScoreGauge
@@ -845,7 +851,7 @@ export const InterviewResultScreen: React.FC<InterviewResultScreenProps> = ({
             </LinearGradient>
           </TouchableOpacity>
         </View>
-      </LinearGradient>
+      </WadhwaniBackdrop>
     </View>
   );
 };

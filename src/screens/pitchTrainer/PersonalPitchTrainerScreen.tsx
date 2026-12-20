@@ -10,6 +10,9 @@ import {
   Alert,
   Modal,
 } from 'react-native';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../../components/WadhwaniBackdrop';
 import LinearGradient from '../../components/LinearGradient';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
@@ -155,12 +158,18 @@ export const PersonalPitchTrainerScreen: React.FC<
     }
   };
 
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
+
   const languagePill = (
     <TouchableOpacity
       onPress={() => setShowLangModal(true)}
       style={[
         styles.langPill,
-        {backgroundColor: colors.bgCard, borderColor: colors.border},
+        cardShadowStyle,
+        {backgroundColor: cardSurface, borderColor: cardBorder},
       ]}
       activeOpacity={0.75}>
       <Icon name="globe-outline" size={14} color={colors.primaryStart} />
@@ -174,9 +183,7 @@ export const PersonalPitchTrainerScreen: React.FC<
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Personal Pitch Trainer"
           subtitle="6-Part Elevator Pitch Studio"
@@ -354,7 +361,8 @@ export const PersonalPitchTrainerScreen: React.FC<
               <View
                 style={[
                   styles.emptyBox,
-                  {backgroundColor: colors.bgCard, borderColor: colors.border},
+                  cardShadowStyle,
+                  {backgroundColor: cardSurface, borderColor: cardBorder},
                 ]}>
                 <View
                   style={[
@@ -377,9 +385,10 @@ export const PersonalPitchTrainerScreen: React.FC<
                   key={pitch.id}
                   style={[
                     styles.pitchCard,
+                    cardShadowStyle,
                     {
-                      backgroundColor: colors.bgCard,
-                      borderColor: colors.border,
+                      backgroundColor: cardSurface,
+                      borderColor: cardBorder,
                     },
                   ]}>
                   <View style={styles.pitchCardTop}>
@@ -487,7 +496,7 @@ export const PersonalPitchTrainerScreen: React.FC<
             </LinearGradient>
           </TouchableOpacity>
         </View>
-      </LinearGradient>
+      </WadhwaniBackdrop>
 
       {/* Modal 1: Resume Draft */}
       <Modal visible={showResumeModal} transparent animationType="fade">

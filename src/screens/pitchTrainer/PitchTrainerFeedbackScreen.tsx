@@ -11,7 +11,9 @@ import {
   Modal,
   Share,
 } from 'react-native';
-import LinearGradient from '../../components/LinearGradient';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../../components/WadhwaniBackdrop';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '../../context/ThemeContext';
 import {SPACING, RADIUS, FONTS} from '../../lib/theme';
@@ -39,6 +41,8 @@ interface PitchTrainerFeedbackScreenProps {
       jobRole: string;
       isView?: boolean;
       initialPitch?: PersonalPitch;
+      mediaBase64?: string;
+      mediaMimeType?: 'audio/mp4' | 'video/mp4';
     };
   };
   navigation: any;
@@ -51,7 +55,8 @@ export const PitchTrainerFeedbackScreen: React.FC<
   const insets = useSafeAreaInsets();
   const {colors, isDark} = useTheme();
   const userId = session?.user?.id || 'guest_user';
-  const {pitchId, isView, initialPitch} = route.params;
+  const {pitchId, isView, initialPitch, mediaBase64, mediaMimeType} =
+    route.params;
 
   const [pitch, setPitch] = useState<PersonalPitch | null>(
     initialPitch || null,
@@ -72,7 +77,12 @@ export const PitchTrainerFeedbackScreen: React.FC<
     if (target) {
       if (!target.analysis) {
         try {
-          const analysisRes = await analyzePersonalPitch(target);
+          const analysisRes = await analyzePersonalPitch(
+            target,
+            mediaBase64
+              ? {mediaBase64, mimeType: mediaMimeType}
+              : undefined,
+          );
           target = await updatePitch(userId, pitchId, {
             status: 'analyzed',
             analysis: analysisRes,
@@ -91,7 +101,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
     } else {
       setIsAnalyzing(false);
     }
-  }, [userId, pitchId]);
+  }, [userId, pitchId, mediaBase64, mediaMimeType]);
 
   useEffect(() => {
     if (!initialPitch || initialPitch.status === 'submitted') {
@@ -176,6 +186,10 @@ export const PitchTrainerFeedbackScreen: React.FC<
     );
   }
 
+  const {cardSurface, cardBorder, cardShadowStyle} = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
   const analysis = pitch.analysis;
 
   const shareButton = isView ? (
@@ -183,7 +197,8 @@ export const PitchTrainerFeedbackScreen: React.FC<
       onPress={handleSharePitch}
       style={[
         styles.headerIconBtn,
-        {backgroundColor: colors.bgCard, borderColor: colors.border},
+        cardShadowStyle,
+        {backgroundColor: cardSurface, borderColor: cardBorder},
       ]}>
       <Icon
         name="share-social-outline"
@@ -196,9 +211,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
   return (
     <View style={[styles.container, {backgroundColor: colors.bgDark}]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Pitch Evaluation"
           subtitle={pitch.jobRole}
@@ -272,7 +285,8 @@ export const PitchTrainerFeedbackScreen: React.FC<
           <View
             style={[
               styles.card,
-              {backgroundColor: colors.bgCard, borderColor: colors.border},
+              cardShadowStyle,
+              {backgroundColor: cardSurface, borderColor: cardBorder},
             ]}>
             <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
               Section-by-Section Scoring
@@ -350,7 +364,8 @@ export const PitchTrainerFeedbackScreen: React.FC<
           <View
             style={[
               styles.card,
-              {backgroundColor: colors.bgCard, borderColor: colors.border},
+              cardShadowStyle,
+              {backgroundColor: cardSurface, borderColor: cardBorder},
             ]}>
             <Text style={[styles.cardTitle, {color: colors.textPrimary}]}>
               Coaching Highlights
@@ -455,7 +470,7 @@ export const PitchTrainerFeedbackScreen: React.FC<
             </TouchableOpacity>
           </View>
         )}
-      </LinearGradient>
+      </WadhwaniBackdrop>
 
       {/* Saved Success Modal */}
       <Modal visible={showSavedModal} transparent animationType="fade">

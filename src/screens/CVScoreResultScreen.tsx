@@ -8,6 +8,9 @@ import {
   StatusBar,
   Share,
 } from 'react-native';
+import WadhwaniBackdrop, {
+  getWadhwaniSurface,
+} from '../components/WadhwaniBackdrop';
 import LinearGradient from '../components/LinearGradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
@@ -134,14 +137,20 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
     },
   ];
 
+  const { cardSurface, cardBorder, cardShadowStyle } = getWadhwaniSurface(
+    colors,
+    isDark,
+  );
+
   const shareButton = (
     <TouchableOpacity
       onPress={handleShare}
       style={[
         styles.headerIconBtn,
+        cardShadowStyle,
         {
-          backgroundColor: colors.bgCard,
-          borderColor: colors.border,
+          backgroundColor: cardSurface,
+          borderColor: cardBorder,
         },
       ]}
       activeOpacity={0.75}
@@ -153,9 +162,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
   return (
     <View style={[styles.container, { backgroundColor: colors.bgDark }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <LinearGradient
-        colors={[colors.bgDark, colors.gradientMiddle, colors.gradientEnd]}
-        style={styles.gradient}>
+      <WadhwaniBackdrop>
         <ScreenHeader
           title="Analysis Report"
           onBack={() => navigation.goBack()}
@@ -172,9 +179,10 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
           <View
             style={[
               styles.heroCard,
+              cardShadowStyle,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
+                backgroundColor: cardSurface,
+                borderColor: cardBorder,
               },
             ]}>
             <View
@@ -365,9 +373,10 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
               <View
                 style={[
                   styles.actionPlanBarCard,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
+                    backgroundColor: cardSurface,
+                    borderColor: cardBorder,
                   },
                 ]}>
                 <View style={styles.progressLabelRow}>
@@ -472,9 +481,10 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
               <View
                 style={[
                   styles.skillsCard,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
+                    backgroundColor: cardSurface,
+                    borderColor: cardBorder,
                   },
                 ]}>
                 <View style={styles.skillsHeader}>
@@ -528,9 +538,10 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
               <View
                 style={[
                   styles.skillsCard,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
+                    backgroundColor: cardSurface,
+                    borderColor: cardBorder,
                   },
                 ]}>
                 <View style={styles.skillsHeader}>
@@ -589,9 +600,10 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
               <View
                 style={[
                   styles.strengthsCard,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
+                    backgroundColor: cardSurface,
+                    borderColor: cardBorder,
                   },
                 ]}>
                 <View style={styles.strengthsHeader}>
@@ -671,9 +683,10 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
                 onPress={() => navigation.goBack()}
                 style={[
                   styles.secondaryActionBtn,
+                  cardShadowStyle,
                   {
-                    backgroundColor: colors.bgCard,
-                    borderColor: colors.border,
+                    backgroundColor: cardSurface,
+                    borderColor: cardBorder,
                   },
                 ]}
                 activeOpacity={0.8}>
@@ -711,7 +724,7 @@ export const CVScoreResultScreen: React.FC<CVScoreResultScreenProps> = ({
             </View>
           </View>
         </ScrollView>
-      </LinearGradient>
+      </WadhwaniBackdrop>
 
       <PaywallModal
         visible={showPaywall}
@@ -729,14 +742,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  gradient: {
-    flex: 1,
-  },
   headerIconBtn: {
     width: 40,
     height: 40,
     borderRadius: RADIUS.full,
-    borderWidth: 1,
+    borderWidth: 1.25,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -745,10 +755,10 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.md + 2,
   },
   heroCard: {
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.lg + 2,
     padding: SPACING.lg - 2,
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 1.5,
     marginBottom: SPACING.md + 2,
   },
   roleBadgePill: {
